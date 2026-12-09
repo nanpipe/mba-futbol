@@ -55,6 +55,27 @@ function partir(ctx: CanvasRenderingContext2D, texto: string, ancho: number): st
 }
 
 export async function dibujarTarjeta(s: TarjetaSpec): Promise<Blob | null> {
+  const c = await pintarTarjeta(s)
+  if (!c) return null
+  // Si el navegador marca el lienzo como "contaminado" por el SVG (Safari a
+  // veces lo hace), toBlob revienta: se repite la tarjeta sin la mascota.
+  try {
+    return await new Promise<Blob | null>((res, rej) => {
+      try { c.toBlob(b => res(b), 'image/png') } catch (e) { rej(e) }
+    })
+  } catch {
+    return s.mascotaSvg ? dibujarTarjeta({ ...s, mascotaSvg: null }) : null
+  }
+}
+
+/** Carga el SVG de una mascota como imagen (o null si no se puede). */
+export function imagenDeSvg(svgHtml: string): Promise<HTMLImageElement | null> {
+  const svg = svgHtml.includes('xmlns=') ? svgHtml : svgHtml.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+  return cargarImagen('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))
+}
+
+/** La tarjeta dibujada en un canvas 1080×1920 (la usan la imagen y el video). */
+export async function pintarTarjeta(s: TarjetaSpec): Promise<HTMLCanvasElement | null> {
   const c = document.createElement('canvas')
   c.width = W; c.height = H
   const ctx = c.getContext('2d')
@@ -74,8 +95,7 @@ export async function dibujarTarjeta(s: TarjetaSpec): Promise<Blob | null> {
   // La mascota va abajo a la derecha, debajo del texto: se dibuja primero.
   // Un <svg> sacado del DOM no trae xmlns y como imagen no carga sin él.
   if (s.mascotaSvg) {
-    const svg = s.mascotaSvg.includes('xmlns=') ? s.mascotaSvg : s.mascotaSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
-    const img = await cargarImagen('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))
+    const img = await imagenDeSvg(s.mascotaSvg)
     if (img) {
       ctx.save()
       ctx.globalAlpha = 0.95
@@ -166,16 +186,7 @@ export async function dibujarTarjeta(s: TarjetaSpec): Promise<Blob | null> {
   final.fillStyle = 'rgba(255,255,255,0.7)'
   final.font = `600 38px ${ui}`
   final.fillText(s.pie, M, H - 110)
-
-  // Si el navegador marca el lienzo como "contaminado" por el SVG (Safari a
-  // veces lo hace), toBlob revienta: se repite la tarjeta sin la mascota.
-  try {
-    return await new Promise<Blob | null>((res, rej) => {
-      try { c.toBlob(b => res(b), 'image/png') } catch (e) { rej(e) }
-    })
-  } catch {
-    return s.mascotaSvg ? dibujarTarjeta({ ...s, mascotaSvg: null }) : null
-  }
+  return c
 }
 
 /**

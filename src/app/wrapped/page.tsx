@@ -8,13 +8,15 @@ import { compartirTarjeta, type TarjetaSpec } from '@/lib/wrappedTarjeta'
 import { Mascota, type MascotaId } from '@/components/wrapped/mascotas'
 import { DEV, NEQUI_DESARROLLADOR, VALOR_CHELA } from '@/lib/wrappedDev'
 import { MusicaWrapped } from '@/lib/wrappedMusica'
+import { puedeGrabarVideo } from '@/lib/wrappedVideo'
+import { VideoWrapped } from '@/components/wrapped/VideoWrapped'
 
 // ── MBA Wrapped: historias del año ──────────────────────────────────────────
 //
-// Se pasan tocando: tercio izquierdo atrás, el resto adelante (como Instagram).
-// Sin avance automático: hay textos largos y un avance con reloj obliga a leer
-// apurado. Cada historia lleva su botón de compartir, que dibuja una imagen
-// 1080×1920 (lib/wrappedTarjeta.ts).
+// Avanzan solas (10–17 s según el texto), con botón de pausa; tocando, tercio
+// izquierdo atrás y el resto adelante (como Instagram). Cada historia lleva su
+// botón de compartir, que dibuja una imagen 1080×1920 (lib/wrappedTarjeta.ts),
+// y al final se puede armar un video con todas (lib/wrappedVideo.ts).
 //
 // Los cálculos viven en lib/wrapped.ts; acá van las frases. El tono lo pidió
 // el club: "todo vale, el que haga bromas soporta".
@@ -698,6 +700,9 @@ export default function WrappedPage() {
   const [error, setError] = useState('')
   const [idx, setIdx] = useState(0)
   const [compartiendo, setCompartiendo] = useState(false)
+  const [haciendoVideo, setHaciendoVideo] = useState(false)
+  const [conVideo, setConVideo] = useState(false)
+  useEffect(() => { setConVideo(puedeGrabarVideo()) }, [])
   const [aviso, setAviso] = useState('')
   const [verComo, setVerComo] = useState('')
   // Arranca con un toque ("Dale play"): los navegadores no dejan sonar música
@@ -769,7 +774,7 @@ export default function WrappedPage() {
     let previo = performance.now()
     let raf = 0
     const paso = (t: number) => {
-      if (!sostenido && !pausado && !compartiendo) transcurrido.current += t - previo
+      if (!sostenido && !pausado && !compartiendo && !haciendoVideo) transcurrido.current += t - previo
       previo = t
       const k = Math.min(1, transcurrido.current / dur)
       if (barra.current) barra.current.style.width = `${k * 100}%`
@@ -778,7 +783,7 @@ export default function WrappedPage() {
     }
     raf = requestAnimationFrame(paso)
     return () => cancelAnimationFrame(raf)
-  }, [idx, empezado, sostenido, pausado, compartiendo, historias.length, ir])
+  }, [idx, empezado, sostenido, pausado, compartiendo, haciendoVideo, historias.length, ir])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -792,6 +797,30 @@ export default function WrappedPage() {
   const alternarPausa = () => {
     if (pausado) { musica.current?.reanudar(); setPausado(false) }
     else { musica.current?.pausar(); setPausado(true) }
+  }
+
+  // Video: las tarjetas personales (o las del club si no jugó) y el cierre.
+  const escenasVideo = useMemo(() => {
+    if (!datos) return []
+    const quien = datos.yo?.username ?? 'mba'
+    const PERSONALES = ['intro', 'primer', 'numeros', 'goles', 'peor', 'mejor', 'rachas', 'puntaje', 'reco', 'pulgares', 'gente', 'amuleto', 'registro', 'factos']
+    const elegidas = datos.yo
+      ? historias.filter(x => PERSONALES.includes(x.key))
+      : historias.filter(x => x.key === 'club' || x.key.startsWith('podio-')).slice(0, 8)
+    const cierre = historias.find(x => x.key === 'cierre')
+    return [...elegidas.slice(0, 13), ...(cierre ? [cierre] : [])].map(x => ({
+      tarjeta: { ...x.tarjeta, colores: x.colores, pie: `MBA Wrapped ${datos.anio} · @${quien}` },
+      mascota: (Array.isArray(x.mascota) ? x.mascota[0] : x.mascota) ?? null,
+      emoji: x.emoji,
+    }))
+  }, [datos, historias])
+
+  const abrirVideo = () => {
+    // La música tiene que estar sonando: es la pista de audio del video.
+    if (!musica.current) musica.current = new MusicaWrapped()
+    musica.current.arrancar()
+    setPausado(false)
+    setHaciendoVideo(true)
   }
 
   const compartir = async () => {
@@ -825,6 +854,9 @@ export default function WrappedPage() {
       </div>
     )
   }
+
+  // En las pantallas finales: el botón del video.
+  const botonVideo = conVideo && empezado && escenasVideo.length > 0 && (actual.key === 'cierre' || idx === historias.length - 1)
 
   return (
     // Cada toque revive el audio si iOS lo dejó suspendido (llamada, otra app…).
@@ -942,7 +974,16 @@ export default function WrappedPage() {
             aria-pressed={pausado}
             style={{ minHeight: 48, minWidth: 48, padding: '0 18px', borderRadius: 999, border: '2px solid #fff', background: pausado ? '#fff' : 'rgba(0,0,0,0.35)', color: pausado ? '#111' : '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><IconoPausa pausado={pausado} />{pausado ? 'Seguir' : 'Pausa'}</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><IconoPausa pausado={pausado} />{!botonVideo && (pausado ? 'Seguir' : 'Pausa')}</span>
+          </button>
+        )}
+        {botonVideo && (
+          <button
+            onClick={abrirVideo}
+            className="w-grande"
+            style={{ minHeight: 48, padding: '0 18px', borderRadius: 999, border: 'none', background: '#facc15', color: '#111', fontSize: 16, fontWeight: 800, cursor: 'pointer' }}
+          >
+            🎬 Video
           </button>
         )}
         <button
@@ -954,6 +995,15 @@ export default function WrappedPage() {
         </button>
         {aviso && <span style={{ fontSize: 14 }}>{aviso}</span>}
       </div>
+
+      {haciendoVideo && (
+        <VideoWrapped
+          escenas={escenasVideo}
+          audio={() => musica.current?.flujoParaGrabar() ?? null}
+          nombre={`mba-wrapped-${datos.anio}-${datos.yo?.username ?? 'club'}`}
+          onCerrar={() => setHaciendoVideo(false)}
+        />
+      )}
     </div>
   )
 }

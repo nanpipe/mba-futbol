@@ -55,6 +55,8 @@ export class MusicaWrapped {
   private paso = 0
   private silencio = false
   private mudo: HTMLAudioElement | null = null
+  private salida: DynamicsCompressorNode | null = null
+  private grabacion: MediaStreamAudioDestinationNode | null = null
 
   /** Llamar desde un toque del usuario. Devuelve false si el navegador no tiene audio. */
   arrancar(): boolean {
@@ -73,6 +75,7 @@ export class MusicaWrapped {
       comp.attack.value = 0.003
       comp.release.value = 0.15
       this.master.connect(comp).connect(this.ctx.destination)
+      this.salida = comp
       const n = this.ctx.sampleRate
       this.ruido = this.ctx.createBuffer(1, n, n)
       const d = this.ruido.getChannelData(0)
@@ -89,6 +92,16 @@ export class MusicaWrapped {
     this.timer = null
     void this.ctx?.suspend()
     this.mudo?.pause()
+  }
+
+  /** La misma música como pista de audio, para grabar el video. null si no hay. */
+  flujoParaGrabar(): MediaStream | null {
+    if (!this.ctx || !this.salida || typeof this.ctx.createMediaStreamDestination !== 'function') return null
+    if (!this.grabacion) {
+      this.grabacion = this.ctx.createMediaStreamDestination()
+      this.salida.connect(this.grabacion)
+    }
+    return this.grabacion.stream
   }
 
   /** Llamar en cada toque: revive el audio si iOS lo dejó suspendido/interrumpido. */

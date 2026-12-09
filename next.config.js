@@ -13,6 +13,8 @@ const cspDirectives = [
   // Supabase storage for avatars + self + data URIs + blobs
   "img-src 'self' data: blob: https://*.supabase.co",
   "font-src 'self' https://fonts.gstatic.com",
+  // Vista previa del video del Wrapped (lo graba el propio navegador como blob:)
+  "media-src 'self' blob:",
   // Supabase (realtime WS + REST + auth) + imgly BG removal CDN
   `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://staticimgly.com${isDev ? ' http://localhost:*' : ''}`,
   "worker-src 'self' blob:",

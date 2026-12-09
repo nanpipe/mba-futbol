@@ -39,7 +39,8 @@ export interface WEquipoJugador { equipo_id: string; player_id: string }
 export interface WBadge { player_id: string; partido_id: string | null; badge_id: string }
 export interface WPulgar { votado_id: string; value: number }
 export interface WInscripcion { player_id: string; partido_id: string; estado: string; created_at: string; added_by: string | null }
-export interface WPerfil { id: string; username: string; avatar_url: string | null }
+export interface WPerfil { id: string; username: string; avatar_url: string | null; created_at?: string | null }
+export interface WInvitado { partido_id: string; nombre: string; estado: string }
 export interface WBadgeConfig { id: string; emoji: string; nombre: string; signo: string }
 /**
  * Una salida de un partido (el jugador se bajó él mismo). Sale del registro
@@ -60,6 +61,7 @@ export interface WEntrada {
   perfiles: WPerfil[]
   badgeConfig: WBadgeConfig[]
   bajas: WBaja[]
+  invitados: WInvitado[]
 }
 
 // ── Salida ──────────────────────────────────────────────────────────────────
@@ -83,6 +85,9 @@ export interface WCorrelacion extends WPersona {
   pct_sin: number
   n_con: number
   n_sin: number
+  /** Ganados en cada lado, para decirlo en partidos y no solo en %. */
+  g_con: number
+  g_sin: number
 }
 
 export interface WFacto { clave: string; texto: string; peso: number }
@@ -146,6 +151,11 @@ export interface WClub {
   mas_abajo: WConteo[]
   goleada: (WPartidoRef & { ganador: string; perdedor: string }) | null
   mas_goles_partido: (WPartidoRef & { total: number }) | null
+  /** Cuentas que se crearon este año. */
+  nuevos_jugadores: number
+  /** Veces que un invitado jugó (confirmado) y cuántos nombres distintos. */
+  invitados_jugaron: number
+  invitados_distintos: number
 }
 
 // ── Utilidades ──────────────────────────────────────────────────────────────
@@ -383,7 +393,7 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
         if (conEl) { nc++; if (res(p) === 'ganó') gcn++ } else { ns++; if (res(p) === 'ganó') gs++ }
       }
       if (nc < MIN_CORRELACION || ns < MIN_CORRELACION) continue
-      const c: WCorrelacion = { ...persona(otro), pct_con: pct(gcn, nc), pct_sin: pct(gs, ns), n_con: nc, n_sin: ns }
+      const c: WCorrelacion = { ...persona(otro), pct_con: pct(gcn, nc), pct_sin: pct(gs, ns), n_con: nc, n_sin: ns, g_con: gcn, g_sin: gs }
       const lift = c.pct_con - c.pct_sin
       if (lift >= 15 && (!amuleto || lift > amuleto.pct_con - amuleto.pct_sin)) amuleto = c
       if (lift <= -15 && (!pavoso || lift < pavoso.pct_con - pavoso.pct_sin)) pavoso = c
@@ -470,6 +480,8 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
   }
 
   const todos = [...jugadores.entries()]
+  const anioIds = new Set(partidosAnio.map(p => p.id))
+  const invitadosAnio = e.invitados.filter(i => i.estado === 'confirmado' && anioIds.has(i.partido_id))
   const podios = e.badgeConfig.map(b => ({
     ...b,
     top: topN(todos.map(([id]) => ({ ...persona(id), n: badgesPorJugador.get(id)?.get(b.id) ?? 0 }))),
@@ -508,6 +520,9 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
     mas_abajo: topN(todos.map(([, j]) => ({ username: j.username, avatar_url: j.avatar_url, n: j.pulgares.abajo }))),
     goleada,
     mas_goles_partido: masGoles,
+    nuevos_jugadores: e.perfiles.filter(p => (p.created_at ?? '').slice(0, 4) === String(e.anio)).length,
+    invitados_jugaron: invitadosAnio.length,
+    invitados_distintos: new Set(invitadosAnio.map(i => i.nombre.trim().toLowerCase())).size,
   }
 
   return { club, jugadores }
@@ -536,7 +551,7 @@ function factosDe(j: WJugador, x: { mvps: number; mvpGanados: number }): WFacto[
     const s = [...dias].sort((a, b) => pct(b.ganados, b.decididos) - pct(a.ganados, a.decididos))
     const a = s[0], b = s[s.length - 1]
     const dif = pct(a.ganados, a.decididos) - pct(b.ganados, b.decididos)
-    if (dif >= 15) f.push({ clave: 'dia', peso: dif, texto: `Los ${a.dia} ganas el ${pct(a.ganados, a.decididos)}%. Los ${b.dia}, el ${pct(b.ganados, b.decididos)}%. Ya sabes qué día no ir.` })
+    if (dif >= 15) f.push({ clave: 'dia', peso: dif, texto: `Los ${a.dia} ganas el ${pct(a.ganados, a.decididos)}% (${a.ganados} de ${a.decididos}). Los ${b.dia}, el ${pct(b.ganados, b.decididos)}% (${b.ganados} de ${b.decididos}). Ya sabes qué día no ir.` })
   }
 
   // Color de camiseta.
@@ -545,11 +560,11 @@ function factosDe(j: WJugador, x: { mvps: number; mvpGanados: number }): WFacto[
     const s = [...colores].sort((a, b) => pct(b.ganados, b.decididos) - pct(a.ganados, a.decididos))
     const a = s[0], b = s[s.length - 1]
     const dif = pct(a.ganados, a.decididos) - pct(b.ganados, b.decididos)
-    if (dif >= 15) f.push({ clave: 'color', peso: dif, texto: `De ${a.color} ganas el ${pct(a.ganados, a.decididos)}%; de ${b.color}, el ${pct(b.ganados, b.decididos)}%. La camiseta sí juega.` })
+    if (dif >= 15) f.push({ clave: 'color', peso: dif, texto: `De ${a.color} ganas el ${pct(a.ganados, a.decididos)}% (${a.ganados} de ${a.decididos}); de ${b.color}, el ${pct(b.ganados, b.decididos)}% (${b.ganados} de ${b.decididos}). La camiseta sí juega.` })
   }
 
-  if (j.amuleto) f.push({ clave: 'amuleto', peso: j.amuleto.pct_con - j.amuleto.pct_sin + 10, texto: `Con ${j.amuleto.username} en tu equipo ganas el ${j.amuleto.pct_con}%. Sin él, el ${j.amuleto.pct_sin}%. Invítalo a todo.` })
-  if (j.pavoso) f.push({ clave: 'pavoso', peso: j.pavoso.pct_sin - j.pavoso.pct_con + 10, texto: `Con ${j.pavoso.username} en tu equipo ganas el ${j.pavoso.pct_con}%. Sin él, el ${j.pavoso.pct_sin}%. No es personal… o sí.` })
+  if (j.amuleto) f.push({ clave: 'amuleto', peso: j.amuleto.pct_con - j.amuleto.pct_sin + 10, texto: `Con ${j.amuleto.username} en tu equipo ganas el ${j.amuleto.pct_con}% (${j.amuleto.g_con} de ${j.amuleto.n_con}). Sin él, el ${j.amuleto.pct_sin}% (${j.amuleto.g_sin} de ${j.amuleto.n_sin}). Invítalo a todo.` })
+  if (j.pavoso) f.push({ clave: 'pavoso', peso: j.pavoso.pct_sin - j.pavoso.pct_con + 10, texto: `Con ${j.pavoso.username} en tu equipo ganas el ${j.pavoso.pct_con}% (${j.pavoso.g_con} de ${j.pavoso.n_con}). Sin él, el ${j.pavoso.pct_sin}% (${j.pavoso.g_sin} de ${j.pavoso.n_sin}). No es personal… o sí.` })
 
   if (x.mvps >= 2) {
     const p = pct(x.mvpGanados, x.mvps)

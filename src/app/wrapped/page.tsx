@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { WJugador, WClub, WPartidoRef, WConteo } from '@/lib/wrapped'
 import { compartirTarjeta, type TarjetaSpec } from '@/lib/wrappedTarjeta'
+import { Mascota, type MascotaId } from '@/components/wrapped/mascotas'
+import { DEV, NEQUI_DESARROLLADOR, VALOR_CHELA } from '@/lib/wrappedDev'
 
 // ── MBA Wrapped: historias del año ──────────────────────────────────────────
 //
@@ -32,6 +34,8 @@ interface Historia {
   /** Sticker gigante de fondo (y el confeti, si hay). Emojis: grandes y a color, sin imágenes que bajar. */
   emoji?: string
   confeti?: boolean
+  /** Mascota animada arriba del título (una o dos). */
+  mascota?: MascotaId | MascotaId[]
 }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -44,7 +48,40 @@ function fechaLarga(f: string): string {
   return `${dia} ${Number(m[3])} de ${MESES[Number(m[2]) - 1]}`
 }
 const fmt = (n: number) => n.toFixed(2)
+/** 49310 → "49.310", a mano (toLocaleString cambia entre servidor y celular). */
+const puntos = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
+/** Reloj en vivo: minutos (y segundos) desde que la app salió al aire. */
+function EnElAire({ desde }: { desde: string }) {
+  const [ahora, setAhora] = useState<number | null>(null)
+  useEffect(() => {
+    setAhora(Date.now())
+    const t = setInterval(() => setAhora(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  if (ahora == null) return <>…</>
+  const seg = Math.max(0, Math.floor((ahora - Date.parse(desde)) / 1000))
+  return <>{puntos(Math.floor(seg / 60))} minutos y {seg % 60} s</>
+}
+
+function CopiarNequi() {
+  const [ok, setOk] = useState(false)
+  return (
+    <button
+      onClick={async e => {
+        e.stopPropagation()   // si no, el toque también pasa de historia
+        try { await navigator.clipboard.writeText(NEQUI_DESARROLLADOR.replace(/\s/g, '')); setOk(true); setTimeout(() => setOk(false), 2000) } catch { /* sin portapapeles */ }
+      }}
+      style={{ minHeight: 44, padding: '0 20px', borderRadius: 999, border: '2px solid #fff', background: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer', margin: '4px 0 14px' }}
+    >
+      {ok ? '✓ Copiado' : '📋 Copiar número'}
+    </button>
+  )
+}
 const signo = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`
+
+// Historias con mucho texto: mascota más chica para que entren sin desplazar.
+const LARGAS = new Set(['chela', 'claude', 'puntaje', 'factos', 'la-app', 'gente', 'cierre'])
 
 // Confeti fijo (no aleatorio en cada render: con Math.random el servidor y el
 // navegador pintarían distinto y React se queja de la hidratación).
@@ -89,9 +126,9 @@ function Contador({ valor }: { valor: string }) {
   }, [meta])
   return <>{meta == null ? valor : `${n}${m![2]}`}</>
 }
-function Grande({ children, temblor }: { children: React.ReactNode; temblor?: boolean }) {
+function Grande({ children, temblor, chico }: { children: React.ReactNode; temblor?: boolean; chico?: boolean }) {
   return (
-    <div className="display" style={{ fontSize: 120, lineHeight: 0.9, margin: '8px 0 16px' }}>
+    <div className="display" style={{ fontSize: chico ? 84 : 120, lineHeight: 0.9, margin: chico ? '4px 0 8px' : '8px 0 16px' }}>
       <span className={temblor ? 'w-temblor' : 'w-grande'} style={{ display: 'inline-block' }}>
         {typeof children === 'string' || typeof children === 'number' ? <Contador valor={String(children)} /> : children}
       </span>
@@ -175,7 +212,9 @@ function armarHistorias(d: Datos): Historia[] {
       })
     }
 
-    const pctTxt = y.pct == null ? null : `${y.pct}%`
+    const decididos = y.ganados + y.perdidos + y.empatados
+    // El % siempre va con los partidos al lado: "65%" solo no dice si fueron 20 o 3.
+    const pctTxt = y.pct == null ? null : `${y.pct}% (${y.ganados} de ${decididos})`
     h.push({
       key: 'numeros', colores: col(),
       cuerpo: <>
@@ -209,7 +248,7 @@ function armarHistorias(d: Datos): Historia[] {
         cuerpo: <>
           <Kicker>{fechaLarga(p.fecha)}</Kicker>
           <Titulo>El día que más te golearon</Titulo>
-          <Grande temblor>{marcador(p)}</Grande>
+          <Grande temblor chico={!!p.foto_url}>{marcador(p)}</Grande>
           <Foto url={p.foto_url} />
           <Texto>{p.foto_url ? 'Ahí estás. Mírate bien.' : 'No hay foto. Por suerte.'} Ese día mejor ni hablamos.</Texto>
         </>,
@@ -224,7 +263,7 @@ function armarHistorias(d: Datos): Historia[] {
         cuerpo: <>
           <Kicker>{fechaLarga(p.fecha)}</Kicker>
           <Titulo>Y el día que la rompieron</Titulo>
-          <Grande>{marcador(p)}</Grande>
+          <Grande chico={!!p.foto_url}>{marcador(p)}</Grande>
           <Foto url={p.foto_url} />
           <Texto>Paliza. Si quieres pide que pongan esta en el grupo cada semana.</Texto>
         </>,
@@ -319,14 +358,14 @@ function armarHistorias(d: Datos): Historia[] {
         key: 'amuleto', colores: col(),
         cuerpo: <>
           <Kicker>Ciencia de datos de camerino</Kicker>
-          {y.amuleto && <><Titulo>🍀 Tu amuleto: {y.amuleto.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.amuleto.pct_con}%</strong>. Sin él, el {y.amuleto.pct_sin}%.</Texto></>}
-          {y.pavoso && <><div style={{ height: y.amuleto ? 22 : 0 }} /><Titulo>🐈‍⬛ Tu pavoso: {y.pavoso.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.pavoso.pct_con}%</strong>. Sin él, el {y.pavoso.pct_sin}%. No es personal… o sí.</Texto></>}
+          {y.amuleto && <><Titulo>🍀 Tu amuleto: {y.amuleto.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.amuleto.pct_con}%</strong> ({y.amuleto.g_con} de {y.amuleto.n_con} partidos). Sin él, el {y.amuleto.pct_sin}% ({y.amuleto.g_sin} de {y.amuleto.n_sin}).</Texto></>}
+          {y.pavoso && <><div style={{ height: y.amuleto ? 22 : 0 }} /><Titulo>🐈‍⬛ Tu pavoso: {y.pavoso.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.pavoso.pct_con}%</strong> ({y.pavoso.g_con} de {y.pavoso.n_con} partidos). Sin él, el {y.pavoso.pct_sin}% ({y.pavoso.g_sin} de {y.pavoso.n_sin}). No es personal… o sí.</Texto></>}
         </>,
         tarjeta: {
           kicker: 'Ciencia de datos de camerino', titulo: y.amuleto ? `Amuleto: ${y.amuleto.username}` : `Pavoso: ${y.pavoso!.username}`,
           lineas: [
-            ...(y.amuleto ? [`🍀 Con ${y.amuleto.username} gano el ${y.amuleto.pct_con}%, sin él el ${y.amuleto.pct_sin}%.`] : []),
-            ...(y.pavoso ? [`🐈‍⬛ Con ${y.pavoso.username} gano el ${y.pavoso.pct_con}%, sin él el ${y.pavoso.pct_sin}%.`] : []),
+            ...(y.amuleto ? [`🍀 Con ${y.amuleto.username} gano el ${y.amuleto.pct_con}% (${y.amuleto.g_con} de ${y.amuleto.n_con}), sin él el ${y.amuleto.pct_sin}% (${y.amuleto.g_sin} de ${y.amuleto.n_sin}).`] : []),
+            ...(y.pavoso ? [`🐈‍⬛ Con ${y.pavoso.username} gano el ${y.pavoso.pct_con}% (${y.pavoso.g_con} de ${y.pavoso.n_con}), sin él el ${y.pavoso.pct_sin}% (${y.pavoso.g_sin} de ${y.pavoso.n_sin}).`] : []),
           ],
         },
       })
@@ -482,13 +521,39 @@ function armarHistorias(d: Datos): Historia[] {
       cuerpo: <>
         <Kicker>{fechaLarga(g.fecha)}</Kicker>
         <Titulo>La goleada del año</Titulo>
-        <Grande>{g.mios}–{g.suyos}</Grande>
+        <Grande chico={!!g.foto_url}>{`${g.mios}–${g.suyos}`}</Grande>
         <Foto url={g.foto_url} />
         <Texto>Ganó {g.ganador}. Los de {g.perdedor} todavía no hablan de eso.</Texto>
       </>,
       tarjeta: { kicker: `La goleada del año · ${fechaLarga(g.fecha)}`, titulo: `Ganó ${g.ganador}`, grande: `${g.mios}–${g.suyos}`, foto: g.foto_url },
     })
   }
+
+  // ── Detrás de la app ──
+  h.push({
+    key: 'la-app', colores: ['#0c4a6e', '#7c3aed'], emoji: '📲',
+    cuerpo: <>
+      <Kicker>Lo que pasó en la app en {anio}</Kicker>
+      <Titulo>Se registraron</Titulo>
+      <Grande>{c.nuevos_jugadores}</Grande>
+      <Texto>jugadores nuevos. Bienvenidos al caos.</Texto>
+      <Texto>🙋 <strong>{c.invitados_distintos}</strong> invitados distintos jugaron <strong>{c.invitados_jugaron}</strong> veces.</Texto>
+      <Texto>⚽ Y se metieron <strong>{puntos(c.goles)}</strong> goles en {c.partidos} partidos ({(c.goles / Math.max(1, c.partidos)).toFixed(1)} por partido).</Texto>
+    </>,
+    tarjeta: { kicker: `MBA FC · la app en ${anio}`, titulo: 'jugadores nuevos', grande: String(c.nuevos_jugadores), lineas: [`🙋 ${c.invitados_distintos} invitados jugaron ${c.invitados_jugaron} veces`, `⚽ ${puntos(c.goles)} goles en ${c.partidos} partidos`] },
+  })
+  h.push({
+    key: 'claude', colores: ['#1c1917', '#c2410c'], emoji: '🤖', confeti: true,
+    cuerpo: <>
+      <Kicker>Y yo qué, ¿no cuento? — Claude & ▲ Vercel</Kicker>
+      <Titulo>Mi año detrás de la app</Titulo>
+      <Texto>⏱️ En el aire desde el 23 de marzo: <strong><EnElAire desde={DEV.desde} /></strong> (si no se cayó nunca; que sepamos, no).</Texto>
+      <Texto>🚀 <strong>{puntos(DEV.cambios)}</strong> cambios publicados en {DEV.dias} días (yo metí mano en <strong>{puntos(DEV.conClaude)}</strong>), <strong>+{puntos(DEV.lineasMas)}</strong> líneas y {DEV.migraciones} cambios a la base.</Texto>
+      <Texto>🌙 Hora favorita para programar: las {DEV.horaFavorita > 12 ? DEV.horaFavorita - 12 : DEV.horaFavorita} {DEV.horaFavorita >= 12 ? 'PM' : 'AM'}. Y {DEV.madrugadas} cambios entre medianoche y las 5 AM. Alguien no duerme.</Texto>
+      <Texto>Hey, me lo merezco. 🫡 <span style={{ opacity: 0.7, fontSize: 15 }}>(datos al {DEV.corteAl})</span></Texto>
+    </>,
+    tarjeta: { kicker: 'Claude & Vercel · detrás de la app', titulo: 'cambios publicados', grande: puntos(DEV.cambios), lineas: [`${DEV.dias} días de trabajo · +${puntos(DEV.lineasMas)} líneas`, `${DEV.madrugadas} cambios entre medianoche y las 5 AM`] },
+  })
 
   if (y) {
     const top = y.reconocimientos[0]
@@ -498,7 +563,7 @@ function armarHistorias(d: Datos): Historia[] {
         <Kicker>Tu {anio} en una tarjeta</Kicker>
         <Titulo>@{y.username}</Titulo>
         <Texto>⚽ {y.jugados} partidos · {y.ganados} ganados</Texto>
-        {y.pct != null && <Texto>📊 Gané el {y.pct}%</Texto>}
+        {y.pct != null && <Texto>📊 Gané el {y.pct}% ({y.ganados} de {y.ganados + y.perdidos + y.empatados})</Texto>}
         {top && <Texto>{top.emoji} {top.nombre} ×{top.n}</Texto>}
         {y.socio && <Texto>🤝 Socio: {y.socio.username}</Texto>}
         {y.puntaje.fin != null && <Texto>⭐ Puntaje: {fmt(y.puntaje.fin)}</Texto>}
@@ -508,7 +573,7 @@ function armarHistorias(d: Datos): Historia[] {
         kicker: `Mi ${anio} en MBA FC`, titulo: `@${y.username}`,
         lineas: [
           `⚽ ${y.jugados} partidos · ${y.ganados} ganados`,
-          ...(y.pct != null ? [`📊 Gané el ${y.pct}%`] : []),
+          ...(y.pct != null ? [`📊 Gané el ${y.pct}% (${y.ganados} de ${y.ganados + y.perdidos + y.empatados})`] : []),
           ...(top ? [`${top.emoji} ${top.nombre} ×${top.n}`] : []),
           ...(y.socio ? [`🤝 Socio: ${y.socio.username}`] : []),
           ...(y.puntaje.fin != null ? [`⭐ Puntaje: ${fmt(y.puntaje.fin)}`] : []),
@@ -516,6 +581,20 @@ function armarHistorias(d: Datos): Historia[] {
       },
     })
   }
+
+  // La última: la chela del desarrollador. Nadie lo hará, pero se intenta.
+  h.push({
+    key: 'chela', colores: ['#422006', '#ca8a04'], emoji: '🍺', confeti: true,
+    cuerpo: <>
+      <Kicker>Un último favor</Kicker>
+      <Titulo>¿Te gustó? Dónale al desarrollador pa&apos; una chela 🍺</Titulo>
+      <Grande>{`$${puntos(VALOR_CHELA)}`}</Grande>
+      <Texto>Nequi: <strong style={{ fontSize: 26, letterSpacing: '0.04em' }}>{NEQUI_DESARROLLADOR}</strong></Texto>
+      <CopiarNequi />
+      <Texto>Nadie lo va a hacer, pero lo intentamos. 😅 Nos vemos en {anio + 1}.</Texto>
+    </>,
+    tarjeta: { kicker: 'Si te gustó el MBA Wrapped', titulo: 'una chela pal desarrollador 🍺', grande: `$${puntos(VALOR_CHELA)}`, lineas: [`Nequi: ${NEQUI_DESARROLLADOR}`] },
+  })
 
   // Sticker y confeti de cada historia. Los podios usan el emoji del premio.
   const DECO: Record<string, { emoji: string; confeti?: boolean }> = {
@@ -526,11 +605,29 @@ function armarHistorias(d: Datos): Historia[] {
     madrugadores: { emoji: '⚡' }, queridos: { emoji: '❤️', confeti: true }, odiados: { emoji: '👎' },
     goleada: { emoji: '💥', confeti: true }, cierre: { emoji: '🏆', confeti: true },
   }
+  // Mascota de cada historia. Los premios positivos son "la más perrota":
+  // perro. Los negativos tienen la suya.
+  const subio = y && y.puntaje.inicio != null && y.puntaje.fin != null ? y.puntaje.fin >= y.puntaje.inicio : true
+  const queridoMasQueOdiado = y ? y.pulgares.arriba >= y.pulgares.abajo : true
+  const MASCOTA: Record<string, MascotaId | MascotaId[]> = {
+    intro: 'trofeo', numeros: 'balon', peor: 'llorando', mejor: 'fuego', rachas: 'fuego',
+    puntaje: subio ? 'cohete' : 'llorando', reco: 'trofeo', pulgares: queridoMasQueOdiado ? 'corazon' : 'pulgarAbajo',
+    amuleto: [...(y?.amuleto ? ['trebol' as const] : []), ...(y?.pavoso ? ['gatoNegro' as const] : [])],
+    registro: 'cronometro', 'mis-bajas': y && y.bajas_tarde > 0 ? 'cerveza' : 'pedo',
+    club: 'balon', firmes: 'musculo', pedo: 'pedo', tajada: 'cerveza', escaladores: 'cohete',
+    madrugadores: 'cronometro', queridos: 'corazon', odiados: 'pulgarAbajo', goleada: 'fuego', cierre: 'trofeo',
+    'la-app': 'balon', claude: 'cohete', chela: 'cerveza',
+  }
+  const MASCOTA_NEGATIVA: Record<string, MascotaId> = { desaparecido: 'fantasma', aizaga: 'colador', discutidor: 'megafono' }
   return h.map(x => {
-    if (x.emoji) return x
     const podio = x.key.startsWith('podio-') ? c.podios.find(p => `podio-${p.id}` === x.key) : null
-    if (podio) return { ...x, emoji: podio.emoji, confeti: podio.signo !== 'negativo' }
-    return { ...x, ...DECO[x.key] }
+    const mascota = podio
+      ? (podio.signo === 'negativo' ? (MASCOTA_NEGATIVA[podio.id] ?? 'pulgarAbajo') : 'perro')
+      : MASCOTA[x.key]
+    const conMascota = { ...x, mascota: Array.isArray(mascota) && mascota.length === 0 ? undefined : mascota }
+    if (x.emoji) return conMascota
+    if (podio) return { ...conMascota, emoji: podio.emoji, confeti: podio.signo !== 'negativo' }
+    return { ...conMascota, ...DECO[x.key] }
   })
 }
 
@@ -574,8 +671,9 @@ export default function WrappedPage() {
     if (!actual || !datos) return
     setCompartiendo(true); setAviso('')
     const quien = datos.yo?.username ?? 'mba'
+    const mascotaSvg = document.querySelector('.w-mascota svg')?.outerHTML ?? null
     const r = await compartirTarjeta(
-      { ...actual.tarjeta, colores: actual.colores, pie: `MBA Wrapped ${datos.anio} · @${quien}` },
+      { ...actual.tarjeta, colores: actual.colores, pie: `MBA Wrapped ${datos.anio} · @${quien}`, mascotaSvg },
       `mba-wrapped-${datos.anio}-${actual.key}`,
     )
     setCompartiendo(false)
@@ -663,7 +761,16 @@ export default function WrappedPage() {
         {/* Centrado vertical como en Spotify; si la historia es larga, crece y
             se desplaza desde arriba (margin: auto no recorta el principio). */}
         <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
-          <div className="w-stagger" style={{ margin: 'auto 0' }}>{actual.cuerpo}</div>
+          <div className="w-stagger" style={{ margin: 'auto 0' }}>
+            {actual.mascota && (
+              <div key={`m-${actual.key}`} className="w-mascota" style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
+                {(Array.isArray(actual.mascota) ? actual.mascota : [actual.mascota]).map((m, k, arr) => (
+                  <Mascota key={m + k} id={m} size={actual.tarjeta.foto || LARGAS.has(actual.key) ? 110 : arr.length > 1 ? 140 : 175} />
+                ))}
+              </div>
+            )}
+            {actual.cuerpo}
+          </div>
         </div>
       </div>
 

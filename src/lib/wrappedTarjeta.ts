@@ -20,6 +20,8 @@ export interface TarjetaSpec {
   podio?: { username: string; n: string }[]
   colores: [string, string]
   pie: string
+  /** SVG de la mascota de la historia (el que está en pantalla), para pegarlo quieto. */
+  mascotaSvg?: string | null
 }
 
 const W = 1080
@@ -68,6 +70,19 @@ export async function dibujarTarjeta(s: TarjetaSpec): Promise<Blob | null> {
   g.addColorStop(0, s.colores[0]); g.addColorStop(1, s.colores[1])
   ctx.fillStyle = g
   ctx.fillRect(0, 0, W, H)
+
+  // La mascota va abajo a la derecha, debajo del texto: se dibuja primero.
+  // Un <svg> sacado del DOM no trae xmlns y como imagen no carga sin él.
+  if (s.mascotaSvg) {
+    const svg = s.mascotaSvg.includes('xmlns=') ? s.mascotaSvg : s.mascotaSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+    const img = await cargarImagen('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))
+    if (img) {
+      ctx.save()
+      ctx.globalAlpha = 0.95
+      ctx.drawImage(img, W - 440, H - 560, 380, 380)
+      ctx.restore()
+    }
+  }
 
   // El contenido se dibuja en un lienzo aparte, desde arriba, y después se
   // pega centrado en el vertical: así una tarjeta con poco texto no queda
@@ -152,7 +167,15 @@ export async function dibujarTarjeta(s: TarjetaSpec): Promise<Blob | null> {
   final.font = `600 38px ${ui}`
   final.fillText(s.pie, M, H - 110)
 
-  return new Promise(res => c.toBlob(b => res(b), 'image/png'))
+  // Si el navegador marca el lienzo como "contaminado" por el SVG (Safari a
+  // veces lo hace), toBlob revienta: se repite la tarjeta sin la mascota.
+  try {
+    return await new Promise<Blob | null>((res, rej) => {
+      try { c.toBlob(b => res(b), 'image/png') } catch (e) { rej(e) }
+    })
+  } catch {
+    return s.mascotaSvg ? dibujarTarjeta({ ...s, mascotaSvg: null }) : null
+  }
 }
 
 /**

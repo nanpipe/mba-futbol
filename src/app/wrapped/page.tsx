@@ -163,6 +163,17 @@ function Podio({ top, unidad }: { top: WConteo[] | { username: string; n: number
   )
 }
 /** Tú y el otro, con avatares, y el símbolo de la relación en el medio. */
+function IconoPausa({ pausado, size = 16 }: { pausado: boolean; size?: number }) {
+  // Dibujado y no con ⏸/▶: según la fuente del teléfono el ⏸ sale como una sola barra.
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden style={{ display: 'block' }}>
+      {pausado
+        ? <path d="M3 1.5 L14 8 L3 14.5 Z" fill="currentColor" />
+        : <><rect x="2.5" y="1.5" width="4" height="13" rx="1" fill="currentColor" /><rect x="9.5" y="1.5" width="4" height="13" rx="1" fill="currentColor" /></>}
+    </svg>
+  )
+}
+
 function Pareja({ yo, otro, simbolo }: { yo: { username: string; avatar_url: string | null }; otro: { username: string; avatar_url: string | null }; simbolo: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '6px 0 10px' }}>
@@ -211,7 +222,7 @@ function armarHistorias(d: Datos): Historia[] {
         <Kicker>MBA Wrapped {anio}</Kicker>
         <Titulo>@{y.username}</Titulo>
         <Texto>Este fue tu año en la cancha. Hay datos lindos, datos feos y datos que nadie pidió.</Texto>
-        <Texto>Avanza solo. Toca a la derecha para saltar, a la izquierda para volver, y deja el dedo encima para pausar. Todo vale: el que haga bromas, soporta.</Texto>
+        <Texto>Avanza solo. Toca a la derecha para saltar, a la izquierda para volver, y con el botón de pausa (abajo) lo paras cuando quieras. Todo vale: el que haga bromas, soporta.</Texto>
       </>,
       tarjeta: { kicker: `MBA Wrapped ${anio}`, titulo: `@${y.username}`, lineas: ['Mi año en la cancha.'] },
     })
@@ -629,8 +640,7 @@ function armarHistorias(d: Datos): Historia[] {
     madrugadores: { emoji: '⚡' }, queridos: { emoji: '❤️', confeti: true }, odiados: { emoji: '👎' },
     goleada: { emoji: '💥', confeti: true }, cierre: { emoji: '🏆', confeti: true },
   }
-  // Mascota de cada historia. Los premios positivos son "la más perrota":
-  // perro. Los negativos tienen la suya.
+  // Mascota de cada historia.
   const subio = y && y.puntaje.inicio != null && y.puntaje.fin != null ? y.puntaje.fin >= y.puntaje.inicio : true
   const queridoMasQueOdiado = y ? y.pulgares.arriba >= y.pulgares.abajo : true
   const MASCOTA: Record<string, MascotaId | MascotaId[]> = {
@@ -642,12 +652,38 @@ function armarHistorias(d: Datos): Historia[] {
     madrugadores: 'cronometro', queridos: 'corazon', odiados: 'pulgarAbajo', goleada: 'fuego', cierre: 'trofeo',
     'la-app': 'balon', claude: 'cohete', chela: 'cerveza',
   }
-  const MASCOTA_NEGATIVA: Record<string, MascotaId> = { desaparecido: 'fantasma', aizaga: 'colador', discutidor: 'megafono' }
+  // Cada categoría trae la suya, sin repetir. El club renombra y crea
+  // categorías ("La más perrota", "El salao"…), así que se busca por id y
+  // por nombre; las que no coinciden con nada toman una de la bolsa que
+  // nadie más esté usando.
+  const POR_NOMBRE: [RegExp, MascotaId][] = [
+    [/perr/, 'perro'], [/portero|arquer|guante/, 'guante'], [/defens|muro/, 'escudo'],
+    [/t[eé]cnic|crack|magia/, 'diana'], [/goleador|gol\b|artiller/, 'balon'], [/mvp|mejor jugador/, 'trofeo'],
+    [/desaparec|fantasma/, 'fantasma'], [/aizaga|colador/, 'colador'], [/discut|bocon|boc[oó]n|grit/, 'megafono'],
+    [/salao|salado|pav|mala suerte/, 'gatoNegro'], [/tronco|patadura/, 'llorando'], [/pedo/, 'pedo'],
+  ]
+  const POR_ID: Record<string, MascotaId> = {
+    mvp: 'trofeo', goleador: 'balon', defensa: 'escudo', portero: 'guante', tecnico: 'diana',
+    desaparecido: 'fantasma', aizaga: 'colador', discutidor: 'megafono',
+  }
+  const BOLSA_POSITIVA: MascotaId[] = ['perro', 'cohete', 'musculo', 'fuego', 'corazon', 'trofeo', 'balon', 'diana', 'escudo', 'guante']
+  const BOLSA_NEGATIVA: MascotaId[] = ['pulgarAbajo', 'llorando', 'pedo', 'gatoNegro', 'fantasma', 'colador', 'megafono']
+  const mascotaPodio = new Map<string, MascotaId>()
+  const usadas = new Set<MascotaId>()
+  for (const p of c.podios) {
+    const n = p.nombre.toLowerCase()
+    const m = POR_ID[p.id] ?? POR_NOMBRE.find(([re]) => re.test(n))?.[1]
+    if (m && !usadas.has(m)) { mascotaPodio.set(p.id, m); usadas.add(m) }
+  }
+  for (const p of c.podios) {
+    if (mascotaPodio.has(p.id)) continue
+    const bolsa = p.signo === 'negativo' ? BOLSA_NEGATIVA : BOLSA_POSITIVA
+    const m = bolsa.find(x => !usadas.has(x)) ?? bolsa[0]
+    mascotaPodio.set(p.id, m); usadas.add(m)
+  }
   return h.map(x => {
     const podio = x.key.startsWith('podio-') ? c.podios.find(p => `podio-${p.id}` === x.key) : null
-    const mascota = podio
-      ? (podio.signo === 'negativo' ? (MASCOTA_NEGATIVA[podio.id] ?? 'pulgarAbajo') : 'perro')
-      : MASCOTA[x.key]
+    const mascota = podio ? mascotaPodio.get(podio.id) : MASCOTA[x.key]
     const conMascota = { ...x, mascota: Array.isArray(mascota) && mascota.length === 0 ? undefined : mascota }
     if (x.emoji) return conMascota
     if (podio) return { ...conMascota, emoji: podio.emoji, confeti: podio.signo !== 'negativo' }
@@ -671,6 +707,8 @@ export default function WrappedPage() {
   // no deja sonar nada sin uno.
   const [empezado, setEmpezado] = useState(false)
   const [sostenido, setSostenido] = useState(false)
+  // Pausa del botón: detiene el paso automático y la música hasta volver a tocarlo.
+  const [pausado, setPausado] = useState(false)
   const musica = useRef<MusicaWrapped | null>(null)
   const barra = useRef<HTMLDivElement | null>(null)
   const transcurrido = useRef(0)
@@ -710,15 +748,15 @@ export default function WrappedPage() {
   useEffect(() => {
     const vis = () => {
       if (document.hidden) musica.current?.pausar()
-      else if (empezado) musica.current?.reanudar()
+      else if (empezado && !pausado) musica.current?.reanudar()
     }
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
-  }, [empezado])
+  }, [empezado, pausado])
   useEffect(() => () => musica.current?.detener(), [])
 
-  // Paso automático: cada historia dura según cuánto texto tiene (5 a 12 s).
-  // Mantener el dedo encima la pausa, como en Instagram. La barra se mueve
+  // Paso automático: cada historia dura según cuánto texto tiene (10 a 17 s).
+  // Se pausa con el botón ⏸ o manteniendo el dedo encima, como en Instagram. La barra se mueve
   // tocando el DOM directo: re-renderizar la página 60 veces por segundo
   // reiniciaría las animaciones.
   useEffect(() => {
@@ -727,11 +765,11 @@ export default function WrappedPage() {
     // innerText y no textContent: este último suma el CSS de la mascota (su
     // <style>) y toda historia salía con la duración máxima.
     const largo = ((document.querySelector('.wrapped-entra') as HTMLElement | null)?.innerText ?? '').length
-    const dur = Math.min(12000, Math.max(5000, 3500 + largo * 30))
+    const dur = Math.min(17000, Math.max(10000, 8500 + largo * 30))
     let previo = performance.now()
     let raf = 0
     const paso = (t: number) => {
-      if (!sostenido && !compartiendo) transcurrido.current += t - previo
+      if (!sostenido && !pausado && !compartiendo) transcurrido.current += t - previo
       previo = t
       const k = Math.min(1, transcurrido.current / dur)
       if (barra.current) barra.current.style.width = `${k * 100}%`
@@ -740,7 +778,7 @@ export default function WrappedPage() {
     }
     raf = requestAnimationFrame(paso)
     return () => cancelAnimationFrame(raf)
-  }, [idx, empezado, sostenido, compartiendo, historias.length, ir])
+  }, [idx, empezado, sostenido, pausado, compartiendo, historias.length, ir])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -750,6 +788,11 @@ export default function WrappedPage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+
+  const alternarPausa = () => {
+    if (pausado) { musica.current?.reanudar(); setPausado(false) }
+    else { musica.current?.pausar(); setPausado(true) }
+  }
 
   const compartir = async () => {
     if (!actual || !datos) return
@@ -811,6 +854,11 @@ export default function WrappedPage() {
         ))}
       </div>
 
+      {pausado && (
+        <div style={{ position: 'absolute', top: 'calc(max(10px, env(safe-area-inset-top)) + 70px)', left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 3, pointerEvents: 'none' }}>
+          <span style={{ background: 'rgba(0,0,0,0.55)', padding: '4px 12px', borderRadius: 999, fontSize: 13, fontWeight: 700, letterSpacing: 1 }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><IconoPausa pausado={false} size={11} />EN PAUSA</span></span>
+        </div>
+      )}
       {/* Cerrar y, para admins, ver el de otro */}
       <div style={{ position: 'absolute', top: 'calc(max(10px, env(safe-area-inset-top)) + 12px)', left: 8, right: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 3, gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
@@ -886,6 +934,16 @@ export default function WrappedPage() {
 
       {/* Compartir */}
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 'max(18px, env(safe-area-inset-bottom))', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, zIndex: 3 }}>
+        {empezado && (
+          <button
+            onClick={alternarPausa}
+            aria-label={pausado ? 'Seguir' : 'Pausar'}
+            aria-pressed={pausado}
+            style={{ minHeight: 48, minWidth: 48, padding: '0 18px', borderRadius: 999, border: '2px solid #fff', background: pausado ? '#fff' : 'rgba(0,0,0,0.35)', color: pausado ? '#111' : '#fff', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><IconoPausa pausado={pausado} />{pausado ? 'Seguir' : 'Pausa'}</span>
+          </button>
+        )}
         <button
           onClick={compartir}
           disabled={compartiendo}

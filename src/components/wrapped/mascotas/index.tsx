@@ -19,12 +19,16 @@ import { Trebol } from './Trebol'
 import { GatoNegro } from './GatoNegro'
 import { Megafono } from './Megafono'
 import { Colador } from './Colador'
+import { Guante } from './Guante'
+import { Escudo } from './Escudo'
+import { Diana } from './Diana'
 
 export const MASCOTAS = {
   perro: Perro, pedo: Pedo, cerveza: Cerveza, fantasma: Fantasma,
   trofeo: Trofeo, balon: Balon, llorando: Llorando, fuego: Fuego, cohete: Cohete,
   cronometro: Cronometro, corazon: Corazon, pulgarAbajo: PulgarAbajo, musculo: Musculo,
   trebol: Trebol, gatoNegro: GatoNegro, megafono: Megafono, colador: Colador,
+  guante: Guante, escudo: Escudo, diana: Diana,
 } as const
 
 export type MascotaId = keyof typeof MASCOTAS

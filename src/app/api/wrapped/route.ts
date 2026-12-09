@@ -13,7 +13,7 @@ import {
 
 export const dynamic = 'force-dynamic'
 
-/** Interruptor en Ajustes → Club. Los admins lo ven siempre (para revisarlo antes). */
+/** Interruptor en Ajustes → Club. Cerrado, solo lo ve el superadmin (para revisarlo antes). */
 export const WRAPPED_KEY = 'wrapped_publico'
 
 // GET /api/wrapped?anio=2026[&jugador=username]   → el resumen
@@ -31,7 +31,9 @@ export async function GET(req: NextRequest) {
   const { data: me } = await admin.from('profiles').select('id, club_id, role, aprobado').eq('id', user.id).single()
   if (!me?.club_id || !me.aprobado) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const clubId = me.club_id as string
-  const esAdmin = me.role === 'admin' || me.role === 'superadmin'
+  // Mientras esté cerrado lo ve SOLO el superadmin: los admins lo estaban
+  // viendo antes de tiempo (2026-12-09) y se arruinaba la sorpresa.
+  const esAdmin = me.role === 'superadmin'
 
   const { data: setting } = await admin.from('app_settings').select('value')
     .eq('club_id', clubId).eq('key', WRAPPED_KEY).maybeSingle()

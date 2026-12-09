@@ -5,8 +5,18 @@
 // cero licencias que revisar, y nada que bajar en la cancha con mala señal.
 //
 // Los navegadores solo dejan sonar audio después de un toque del usuario, así
-// que `arrancar()` se llama DESDE el handler del botón "Dale play". En iPhone,
-// el interruptor de silencio apaga el audio web: si no suena, es eso.
+// que `arrancar()` se llama DESDE el handler del botón "Dale play".
+//
+// iPhone: con el interruptor de silencio puesto, Safari calla el audio web.
+// Para que suene igual se pide sesión de audio "playback" (Safari 16.4+) y,
+// en los que no la tienen, se reproduce en loop un <audio> de silencio, que
+// pone al teléfono en modo "reproduciendo medios" (como un video).
+// Además iOS puede dejar el contexto "interrupted" (llamada, otra app): cada
+// toque en la página llama `asegurar()`, que lo revive.
+//
+// Mezcla pensada para PARLANTE DE CELULAR: no reproducen nada por debajo de
+// ~150 Hz, así que el bajo va una octava arriba y el bombo arranca agudo con
+// un "click"; si no, en el teléfono solo se oía un hilito.
 //
 // Programación con "lookahead": cada 25 ms se agendan las notas de los
 // próximos 120 ms en el reloj del AudioContext. Con setTimeout por nota el
@@ -31,7 +41,10 @@ const MELODIA: (number | null)[] = [
   72, null, 74, null, 76, null, 79, 81, null, 79, 76, null, 74, null, 72, null,
 ]
 
+const VOLUMEN = 0.85
+
 const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12)
+
 
 export class MusicaWrapped {
   private ctx: AudioContext | null = null
@@ -41,20 +54,24 @@ export class MusicaWrapped {
   private proximo = 0
   private paso = 0
   private silencio = false
+  private mudo: HTMLAudioElement | null = null
 
   /** Llamar desde un toque del usuario. Devuelve false si el navegador no tiene audio. */
   arrancar(): boolean {
     if (this.timer) return true
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AC) return false
+    this.desbloquearIOS()
     if (!this.ctx) {
       this.ctx = new AC()
       this.master = this.ctx.createGain()
-      this.master.gain.value = this.silencio ? 0 : 0.32
+      this.master.gain.value = this.silencio ? 0 : VOLUMEN
       // Un compresor suave para que el bombo no sature los parlantes del celular.
       const comp = this.ctx.createDynamicsCompressor()
-      comp.threshold.value = -14
-      comp.ratio.value = 4
+      comp.threshold.value = -16
+      comp.ratio.value = 6
+      comp.attack.value = 0.003
+      comp.release.value = 0.15
       this.master.connect(comp).connect(this.ctx.destination)
       const n = this.ctx.sampleRate
       this.ruido = this.ctx.createBuffer(1, n, n)
@@ -71,15 +88,45 @@ export class MusicaWrapped {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     void this.ctx?.suspend()
+    this.mudo?.pause()
+  }
+
+  /** Llamar en cada toque: revive el audio si iOS lo dejó suspendido/interrumpido. */
+  asegurar() {
+    if (!this.timer || !this.ctx) return
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume()
+      this.proximo = this.ctx.currentTime + 0.05
+    }
+    if (this.mudo?.paused) void this.mudo.play().catch(() => {})
+  }
+
+  private desbloquearIOS() {
+    try {
+      const nav = navigator as Navigator & { audioSession?: { type: string } }
+      if (nav.audioSession) nav.audioSession.type = 'playback'
+    } catch { /* no soportado */ }
+    try {
+      if (!this.mudo) {
+        this.mudo = document.createElement('audio')
+        // Archivo propio (public/): la CSP no deja cargar audio desde data: ni blob:.
+        this.mudo.src = '/wrapped-silencio.wav'
+        this.mudo.loop = true
+        this.mudo.setAttribute('playsinline', '')
+        this.mudo.setAttribute('x-webkit-airplay', 'deny')
+        this.mudo.preload = 'auto'
+      }
+      void this.mudo.play().catch(() => {})
+    } catch { /* sin <audio>: queda solo Web Audio */ }
   }
 
   /** Pausa sin perder el lugar (p. ej. con la app en segundo plano). */
-  pausar() { if (this.timer) { clearInterval(this.timer); this.timer = null; void this.ctx?.suspend() } }
+  pausar() { if (this.timer) { clearInterval(this.timer); this.timer = null; void this.ctx?.suspend(); this.mudo?.pause() } }
   reanudar() { if (!this.timer && this.ctx) this.arrancar() }
 
   silenciar(si: boolean) {
     this.silencio = si
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(si ? 0 : 0.32, this.ctx.currentTime, 0.05)
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(si ? 0 : VOLUMEN, this.ctx.currentTime, 0.05)
   }
 
   /** "Whoosh" al pasar de historia. */
@@ -120,14 +167,14 @@ export class MusicaWrapped {
     // Bajo: raíz en el 1, la quinta en el "y" del 2, y de vuelta.
     if (enCompas === 0 || enCompas === 6 || enCompas === 8 || enCompas === 14) {
       const raiz = BAJO[compas]
-      this.tono(hz(enCompas === 6 || enCompas === 14 ? raiz + 7 : raiz), t, PASO * 1.8, 'sawtooth', 0.22, 600)
+      this.tono(hz((enCompas === 6 || enCompas === 14 ? raiz + 7 : raiz) + 12), t, PASO * 1.8, 'sawtooth', 0.26, 1400)
     }
     // Acordes en contratiempo, cortos (estilo "stab").
     if (enCompas === 2 || enCompas === 7 || enCompas === 10 || enCompas === 15) {
-      for (const m of ACORDES[compas]) this.tono(hz(m), t, PASO * 0.9, 'square', 0.045, 2200)
+      for (const m of ACORDES[compas]) this.tono(hz(m), t, PASO * 0.9, 'square', 0.07, 2600)
     }
     const mel = MELODIA[paso % 32]
-    if (mel != null && compas % 2 === 1) this.tono(hz(mel), t, PASO * 1.6, 'triangle', 0.12, 4000)
+    if (mel != null && compas % 2 === 1) this.tono(hz(mel), t, PASO * 1.6, 'square', 0.13, 3200)
   }
 
   private tono(f: number, t: number, dur: number, tipo: OscillatorType, vol: number, corte: number) {
@@ -143,12 +190,14 @@ export class MusicaWrapped {
 
   private bombo(t: number) {
     const ctx = this.ctx!, o = ctx.createOscillator(), g = ctx.createGain()
-    o.frequency.setValueAtTime(150, t)
-    o.frequency.exponentialRampToValueAtTime(45, t + 0.12)
+    o.frequency.setValueAtTime(260, t)
+    o.frequency.exponentialRampToValueAtTime(70, t + 0.1)
     g.gain.setValueAtTime(0.9, t)
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2)
     o.connect(g).connect(this.master!)
-    o.start(t); o.stop(t + 0.24)
+    o.start(t); o.stop(t + 0.22)
+    // "Click" del golpe: es lo que el parlante del celular sí deja oír.
+    this.golpeRuido(t, 0.4, 0.025, 'bandpass', 3000)
   }
 
   private golpeRuido(t: number, vol: number, dur: number, tipo: BiquadFilterType, f: number) {

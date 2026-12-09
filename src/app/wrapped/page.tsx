@@ -827,7 +827,8 @@ export default function WrappedPage() {
   }
 
   return (
-    <div className="w-bg" style={{
+    // Cada toque revive el audio si iOS lo dejó suspendido (llamada, otra app…).
+    <div className="w-bg" onPointerDownCapture={() => { if (!pausado) musica.current?.asegurar() }} style={{
       position: 'fixed', inset: 0, color: '#fff', overflow: 'hidden', userSelect: 'none',
       background: `linear-gradient(135deg, ${actual.colores[0]}, ${actual.colores[1]}, ${actual.colores[0]})`,
     }}>

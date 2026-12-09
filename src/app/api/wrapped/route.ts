@@ -1,0 +1,113 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { leerTodo } from '@/lib/paginar'
+import { calcularVentanaPartido } from '@/lib/partidos'
+import { getClubBadges } from '@/lib/categorias'
+import { fechaColombia } from '@/lib/promoHora'
+import {
+  calcularWrapped,
+  type WPartido, type WEvento, type WEquipo, type WEquipoJugador,
+  type WBadge, type WPulgar, type WInscripcion, type WPerfil,
+} from '@/lib/wrapped'
+
+export const dynamic = 'force-dynamic'
+
+/** Interruptor en Ajustes → Club. Los admins lo ven siempre (para revisarlo antes). */
+export const WRAPPED_KEY = 'wrapped_publico'
+
+// GET /api/wrapped?anio=2026[&jugador=username]   → el resumen
+// GET /api/wrapped?estado=1                        → { visible, anio } (barato, para el inicio)
+//
+// Todo se calcula en el servidor y con el club del perfil: los pulgares de la
+// gente solo salen como totales, y el cliente no puede leer esas tablas.
+export async function GET(req: NextRequest) {
+  const supabase = await createClient()
+  const admin = createAdminClient()
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+
+  const { data: me } = await admin.from('profiles').select('id, club_id, role, aprobado').eq('id', user.id).single()
+  if (!me?.club_id || !me.aprobado) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const clubId = me.club_id as string
+  const esAdmin = me.role === 'admin' || me.role === 'superadmin'
+
+  const { data: setting } = await admin.from('app_settings').select('value')
+    .eq('club_id', clubId).eq('key', WRAPPED_KEY).maybeSingle()
+  const publico = (setting as { value?: unknown } | null)?.value === true
+  const anioHoy = Number(fechaColombia(new Date()).slice(0, 4))
+
+  const sp = req.nextUrl.searchParams
+  if (sp.get('estado')) {
+    return NextResponse.json({ visible: publico || esAdmin, publico, anio: anioHoy })
+  }
+  if (!publico && !esAdmin) {
+    return NextResponse.json({ error: 'El Wrapped todavía no está abierto. ¡Pronto!' }, { status: 403 })
+  }
+
+  const anioRaw = Number(sp.get('anio') ?? anioHoy)
+  const anio = Number.isInteger(anioRaw) && anioRaw >= 2020 && anioRaw <= anioHoy ? anioRaw : anioHoy
+  const hasta = `${anio}-12-31`
+
+  // Todo el club hasta fin de año: "tu primer partido" puede ser de antes.
+  const [partidosRaw, eventos, equipos, equipoJugadores, badges, pulgaresRaw, inscripciones, perfiles, badgeConfig] = await Promise.all([
+    leerTodo<{ id: string; fecha: string; hora: string | null; hora_apertura: string | null; dias_antes_apertura: number | null; tipo: string | null; goles_a: number | null; goles_b: number | null; foto_url: string | null; jugado: boolean | null }>(
+      (d, h) => admin.from('partidos').select('id, fecha, hora, hora_apertura, dias_antes_apertura, tipo, goles_a, goles_b, foto_url, jugado')
+        .eq('club_id', clubId).lte('fecha', hasta).order('id').range(d, h)),
+    leerTodo<WEvento>((d, h) => admin.from('rating_events').select('player_id, partido_id, delta, motivos, rating_after')
+      .eq('club_id', clubId).order('id').range(d, h)),
+    leerTodo<WEquipo>((d, h) => admin.from('equipos').select('id, partido_id, nombre, color')
+      .eq('club_id', clubId).order('id').range(d, h)),
+    leerTodo<WEquipoJugador>((d, h) => admin.from('equipo_jugadores').select('equipo_id, player_id')
+      .eq('club_id', clubId).order('id').range(d, h)),
+    leerTodo<WBadge>((d, h) => admin.from('player_badges').select('player_id, partido_id, badge_id')
+      .eq('club_id', clubId).order('id').range(d, h)),
+    leerTodo<WPulgar & { partido_id: string }>((d, h) => admin.from('player_thumbs').select('votado_id, value, partido_id')
+      .eq('club_id', clubId).order('id').range(d, h)),
+    leerTodo<WInscripcion>((d, h) => admin.from('inscripciones').select('player_id, partido_id, estado, created_at, added_by')
+      .eq('club_id', clubId).order('id').range(d, h)),
+    leerTodo<WPerfil>((d, h) => admin.from('profiles').select('id, username, avatar_url')
+      .eq('club_id', clubId).order('id').range(d, h)),
+    getClubBadges(admin, clubId),
+  ])
+
+  const partidos: WPartido[] = partidosRaw
+    .filter(p => p.jugado !== false)
+    .map(p => {
+      let abre_ms: number | null = null
+      try { abre_ms = calcularVentanaPartido(p).abreEn.getTime() } catch { /* sin horario: no hay rapidez */ }
+      return { id: p.id, fecha: p.fecha, tipo: p.tipo, goles_a: p.goles_a, goles_b: p.goles_b, foto_url: p.foto_url, abre_ms }
+    })
+  const fechaDe = new Map(partidos.map(p => [p.id, p.fecha]))
+  const pulgares = pulgaresRaw.filter(t => (fechaDe.get(t.partido_id) ?? '').startsWith(String(anio)))
+
+  // `delta` y `rating_after` son numeric: se fuerzan a número por si algún
+  // día PostgREST los manda como texto (sumar "0.02" + "0.02" da "0.020.02").
+  const eventosNum = eventos.map(ev => ({
+    ...ev, delta: Number(ev.delta), rating_after: ev.rating_after == null ? null : Number(ev.rating_after),
+  }))
+
+  const { club, jugadores } = calcularWrapped({
+    anio, partidos, eventos: eventosNum, equipos, equipoJugadores, badges, pulgares, inscripciones, perfiles,
+    badgeConfig: badgeConfig.map(b => ({ id: b.id, emoji: b.emoji, nombre: b.nombre, signo: b.signo })),
+  })
+
+  // De quién: el propio, o (solo admins) el de otro jugador, para revisarlo.
+  let objetivo = me.id as string
+  const pedido = sp.get('jugador')
+  if (pedido && esAdmin) {
+    const p = perfiles.find(x => x.username.toLowerCase() === pedido.toLowerCase())
+    if (p) objetivo = p.id
+  }
+
+  return NextResponse.json({
+    anio,
+    publico,
+    es_admin: esAdmin,
+    yo: jugadores.get(objetivo) ?? null,
+    club,
+    // Para el selector del admin: quiénes tienen Wrapped este año.
+    jugadores: esAdmin ? [...jugadores.values()].map(j => j.username).sort((a, b) => a.localeCompare(b)) : undefined,
+  })
+}

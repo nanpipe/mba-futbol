@@ -4,7 +4,7 @@ Sirve para renderizar las pantallas **reales** de la app (no páginas de prueba)
 sin base de datos, y medir botones chicos y desbordes en tamaño de celular.
 
 - `server.mjs`: un Supabase falso (PostgREST + auth) con datos de ejemplo del
-  club en el puerto 54321. Escenarios: `abierto`, `votacion`, `cierre` (el partido del 3-nov ya marcado como jugado, sin marcador: la tarjeta de cierre muestra marcador y foto) (se cambian con
+  club en el puerto 54321. Escenarios: `abierto`, `votacion`, `wrapped` (una temporada inventada de 24 partidos, para mirar `/wrapped`), `cierre` (el partido del 3-nov ya marcado como jugado, sin marcador: la tarjeta de cierre muestra marcador y foto) (se cambian con
   `GET /__scenario/<nombre>`; `shot.mjs` lo hace solo). Un tema de colores
   guardado se simula con `GET /__tema/<json urlencoded>` (y `/__tema/null`).
 - `shot.mjs`: abre una ruta con Chromium a 390×844 (`isMobile`, `hasTouch`),

@@ -1618,7 +1618,7 @@ export async function POST(req: NextRequest) {
   if (accion === 'guardar_setting') {
     const { key, value } = body
     const ALLOWED_KEYS = [
-      'usar_uniforme', 'usar_invitados', 'usuarios_pueden_cambiar_username',
+      'usar_uniforme', 'usar_invitados', 'usuarios_pueden_cambiar_username', 'wrapped_publico',
       'club_nombre', 'club_ciudad',
       'hora_promo_invitados', 'ubicaciones',
       ...GAME_CONFIG_KEYS,

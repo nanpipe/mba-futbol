@@ -1,0 +1,553 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import type { WJugador, WClub, WPartidoRef, WConteo } from '@/lib/wrapped'
+import { compartirTarjeta, type TarjetaSpec } from '@/lib/wrappedTarjeta'
+
+// ── MBA Wrapped: historias del año ──────────────────────────────────────────
+//
+// Se pasan tocando: tercio izquierdo atrás, el resto adelante (como Instagram).
+// Sin avance automático: hay textos largos y un avance con reloj obliga a leer
+// apurado. Cada historia lleva su botón de compartir, que dibuja una imagen
+// 1080×1920 (lib/wrappedTarjeta.ts).
+//
+// Los cálculos viven en lib/wrapped.ts; acá van las frases. El tono lo pidió
+// el club: "todo vale, el que haga bromas soporta".
+
+interface Datos {
+  anio: number
+  publico: boolean
+  es_admin: boolean
+  yo: WJugador | null
+  club: WClub
+  jugadores?: string[]
+}
+
+interface Historia {
+  key: string
+  colores: [string, string]
+  cuerpo: React.ReactNode
+  tarjeta: Omit<TarjetaSpec, 'colores' | 'pie'>
+}
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+/** "martes 12 de agosto", armado a mano (sin toLocaleString: ver skill ui-movil). */
+function fechaLarga(f: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f)
+  if (!m) return f
+  const dia = DIAS[new Date(`${f}T00:00:00Z`).getUTCDay()]
+  return `${dia} ${Number(m[3])} de ${MESES[Number(m[2]) - 1]}`
+}
+const fmt = (n: number) => n.toFixed(2)
+const signo = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`
+
+const PALETA: [string, string][] = [
+  ['#0f2d1a', '#14532d'], ['#1e1b4b', '#4c1d95'], ['#450a0a', '#9a3412'], ['#082f49', '#0369a1'],
+  ['#1c1917', '#57534e'], ['#3b0764', '#be185d'], ['#052e16', '#166534'], ['#422006', '#a16207'],
+]
+
+// ── Piezas de la pantalla ───────────────────────────────────────────────────
+
+function Kicker({ children }: { children: React.ReactNode }) {
+  return <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.8, marginBottom: 14 }}>{children}</div>
+}
+function Titulo({ children }: { children: React.ReactNode }) {
+  return <h2 className="display" style={{ fontSize: 46, lineHeight: 1, letterSpacing: '0.02em', marginBottom: 18 }}>{children}</h2>
+}
+function Grande({ children }: { children: React.ReactNode }) {
+  return <div className="display" style={{ fontSize: 120, lineHeight: 0.9, margin: '8px 0 16px' }}>{children}</div>
+}
+function Texto({ children }: { children: React.ReactNode }) {
+  return <p style={{ fontSize: 19, lineHeight: 1.45, marginBottom: 12, opacity: 0.95 }}>{children}</p>
+}
+function Foto({ url }: { url: string | null }) {
+  if (!url) return null
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="Foto del partido" style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 16, margin: '8px 0 16px', display: 'block' }} />
+}
+function Podio({ top, unidad }: { top: WConteo[] | { username: string; n: number | string }[]; unidad: (n: number | string) => string }) {
+  const med = ['🥇', '🥈', '🥉']
+  return (
+    <ol style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+      {top.map((p, i) => (
+        <li key={p.username} style={{
+          display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 16,
+          background: i === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)',
+        }}>
+          <span style={{ fontSize: i === 0 ? 38 : 30 }}>{med[i]}</span>
+          <span style={{ flex: 1, minWidth: 0, fontSize: i === 0 ? 24 : 20, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</span>
+          <span style={{ fontSize: 17, opacity: 0.85, whiteSpace: 'nowrap' }}>{unidad(p.n)}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+function Curva({ serie }: { serie: number[] }) {
+  if (serie.length < 2) return null
+  const min = Math.min(...serie), max = Math.max(...serie)
+  const rango = max - min || 1
+  const pts = serie.map((v, i) => `${(i / (serie.length - 1)) * 300},${90 - ((v - min) / rango) * 80}`).join(' ')
+  return (
+    <svg viewBox="0 0 300 100" style={{ width: '100%', height: 120, margin: '8px 0 16px' }} aria-hidden>
+      <polyline points={pts} fill="none" stroke="#fff" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+const marcador = (p: WPartidoRef) => (p.mios != null && p.suyos != null ? `${p.mios}–${p.suyos}` : '')
+const resultadoTxt = (p: WPartidoRef) =>
+  p.resultado === 'ganó' ? `Ganaste ${marcador(p)}` : p.resultado === 'perdió' ? `Perdiste ${marcador(p)}` : p.resultado === 'empató' ? `Empataste ${marcador(p)}` : 'Jugaste'
+
+// ── Armado de las historias ─────────────────────────────────────────────────
+
+function armarHistorias(d: Datos): Historia[] {
+  const h: Historia[] = []
+  const y = d.yo
+  const anio = d.anio
+  let i = 0
+  const col = () => PALETA[i++ % PALETA.length]
+
+  if (y) {
+    h.push({
+      key: 'intro', colores: col(),
+      cuerpo: <>
+        <Kicker>MBA Wrapped {anio}</Kicker>
+        <Titulo>@{y.username}</Titulo>
+        <Texto>Este fue tu año en la cancha. Hay datos lindos, datos feos y datos que nadie pidió.</Texto>
+        <Texto>Toca para seguir. Todo vale: el que haga bromas, soporta.</Texto>
+      </>,
+      tarjeta: { kicker: `MBA Wrapped ${anio}`, titulo: `@${y.username}`, lineas: ['Mi año en la cancha.'] },
+    })
+
+    if (y.primer) {
+      const p = y.primer
+      h.push({
+        key: 'primer', colores: col(),
+        cuerpo: <>
+          <Kicker>Todo empezó el {fechaLarga(p.fecha)}</Kicker>
+          <Titulo>Tu primer partido con la app</Titulo>
+          <Foto url={p.foto_url} />
+          <Texto><strong>{resultadoTxt(p)}</strong>{p.color ? `, de ${p.color}` : ''}.</Texto>
+          <Texto>{p.resultado === 'perdió' ? 'Arrancaste perdiendo. Clásico.' : p.resultado === 'ganó' ? 'Debut con victoria. Ahí empezó la leyenda.' : 'Un comienzo tibio, como el café de la cancha.'}</Texto>
+        </>,
+        tarjeta: { kicker: `Mi primer partido · ${fechaLarga(p.fecha)}`, titulo: resultadoTxt(p), foto: p.foto_url },
+      })
+    }
+
+    const pctTxt = y.pct == null ? null : `${y.pct}%`
+    h.push({
+      key: 'numeros', colores: col(),
+      cuerpo: <>
+        <Kicker>Tus números</Kicker>
+        <Grande>{y.jugados}</Grande>
+        <Titulo>partidos jugados</Titulo>
+        <Texto>De los {y.partidos_club} que jugó el club. {y.jugados / Math.max(1, y.partidos_club) >= 0.8 ? 'No te pierdes una.' : y.jugados / Math.max(1, y.partidos_club) <= 0.3 ? 'Turista de lujo.' : ''}</Texto>
+        <Texto><strong>{y.ganados}</strong> ganados · <strong>{y.empatados}</strong> empatados · <strong>{y.perdidos}</strong> perdidos</Texto>
+        {pctTxt && <Texto>Ganaste el <strong>{pctTxt}</strong>. {y.pct! >= 60 ? 'Ganador nato.' : y.pct! <= 35 ? 'Lo importante es participar 🙃' : 'Ni fu ni fa.'}</Texto>}
+      </>,
+      tarjeta: { kicker: `Mi ${anio}`, titulo: 'partidos jugados', grande: String(y.jugados), lineas: [`${y.ganados} ganados · ${y.empatados} empatados · ${y.perdidos} perdidos`, ...(pctTxt ? [`Gané el ${pctTxt}`] : [])] },
+    })
+
+    if (y.goles_favor + y.goles_contra > 0) {
+      h.push({
+        key: 'goles', colores: col(),
+        cuerpo: <>
+          <Kicker>Contigo en la cancha</Kicker>
+          <Titulo>Tu equipo metió</Titulo>
+          <Grande>{y.goles_favor}</Grande>
+          <Texto>…y se comió <strong>{y.goles_contra}</strong>. {y.goles_favor >= y.goles_contra ? 'Saldo a favor, sigue así.' : 'Algo pasa atrás, y todos sabemos qué.'}</Texto>
+        </>,
+        tarjeta: { kicker: 'Conmigo en la cancha', titulo: 'goles de mi equipo', grande: String(y.goles_favor), lineas: [`Y nos comimos ${y.goles_contra}.`] },
+      })
+    }
+
+    if (y.peor_goleada) {
+      const p = y.peor_goleada
+      h.push({
+        key: 'peor', colores: ['#450a0a', '#7f1d1d'],
+        cuerpo: <>
+          <Kicker>{fechaLarga(p.fecha)}</Kicker>
+          <Titulo>El día que más te golearon</Titulo>
+          <Grande>{marcador(p)}</Grande>
+          <Foto url={p.foto_url} />
+          <Texto>{p.foto_url ? 'Ahí estás. Mírate bien.' : 'No hay foto. Por suerte.'} Ese día mejor ni hablamos.</Texto>
+        </>,
+        tarjeta: { kicker: fechaLarga(p.fecha), titulo: 'El día que más me golearon', grande: marcador(p), foto: p.foto_url },
+      })
+    }
+
+    if (y.mejor_goleada) {
+      const p = y.mejor_goleada
+      h.push({
+        key: 'mejor', colores: ['#052e16', '#15803d'],
+        cuerpo: <>
+          <Kicker>{fechaLarga(p.fecha)}</Kicker>
+          <Titulo>Y el día que la rompieron</Titulo>
+          <Grande>{marcador(p)}</Grande>
+          <Foto url={p.foto_url} />
+          <Texto>Paliza. Si quieres pide que pongan esta en el grupo cada semana.</Texto>
+        </>,
+        tarjeta: { kicker: fechaLarga(p.fecha), titulo: 'El día que la rompimos', grande: marcador(p), foto: p.foto_url },
+      })
+    }
+
+    if (y.racha_victorias >= 2 || y.racha_asistencia >= 3) {
+      h.push({
+        key: 'rachas', colores: col(),
+        cuerpo: <>
+          <Kicker>Rachas</Kicker>
+          {y.racha_victorias >= 2 && <><Grande>{y.racha_victorias}</Grande><Titulo>victorias seguidas</Titulo></>}
+          {y.racha_asistencia >= 3 && <Texto>Y <strong>{y.racha_asistencia}</strong> partidos seguidos sin faltar. {y.racha_asistencia >= 8 ? 'La cancha es tu casa.' : ''}</Texto>}
+        </>,
+        tarjeta: { kicker: 'Mis rachas', titulo: y.racha_victorias >= 2 ? 'victorias seguidas' : 'partidos seguidos', grande: String(y.racha_victorias >= 2 ? y.racha_victorias : y.racha_asistencia), lineas: y.racha_asistencia >= 3 ? [`${y.racha_asistencia} partidos seguidos sin faltar.`] : [] },
+      })
+    }
+
+    if (y.puntaje.inicio != null && y.puntaje.fin != null) {
+      const dif = y.puntaje.fin - y.puntaje.inicio
+      h.push({
+        key: 'puntaje', colores: col(),
+        cuerpo: <>
+          <Kicker>Tu puntaje</Kicker>
+          <Titulo>Arrancaste en {fmt(y.puntaje.inicio)} y cierras en {fmt(y.puntaje.fin)}</Titulo>
+          <Curva serie={y.puntaje.serie} />
+          <Texto>{dif > 0 ? `Subiste ${signo(dif)}. Vas pa' arriba.` : dif < 0 ? `Bajaste ${signo(dif)}. El 2027 es tuyo (dicen).` : 'Ni subiste ni bajaste. Estabilidad, que le llaman.'}</Texto>
+          {y.puntaje.mejor && <Texto>Tu mejor día: <strong>{signo(y.puntaje.mejor.delta)}</strong> el {fechaLarga(y.puntaje.mejor.fecha)}.</Texto>}
+          {y.puntaje.peor && <Texto>Tu peor día: <strong>{signo(y.puntaje.peor.delta)}</strong> el {fechaLarga(y.puntaje.peor.fecha)}.</Texto>}
+        </>,
+        tarjeta: { kicker: 'Mi puntaje', titulo: `${fmt(y.puntaje.inicio)} → ${fmt(y.puntaje.fin)}`, lineas: [dif >= 0 ? `Subí ${signo(dif)} este año.` : `Bajé ${signo(dif)}. El 2027 es mío.`] },
+      })
+    }
+
+    if (y.reconocimientos.length) {
+      const top = y.reconocimientos[0]
+      h.push({
+        key: 'reco', colores: col(),
+        cuerpo: <>
+          <Kicker>Lo que dijo el club de ti</Kicker>
+          <Titulo>Tu especialidad: {top.emoji} {top.nombre}</Titulo>
+          <Texto>{top.signo === 'negativo' ? 'El club habló, y no fue con cariño.' : top.n >= 3 ? 'Ya es costumbre.' : 'Por algo se empieza.'}</Texto>
+          <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+            {y.reconocimientos.map(r => (
+              <li key={r.id} style={{ padding: '8px 12px', borderRadius: 999, background: 'rgba(255,255,255,0.14)', fontSize: 16 }}>{r.emoji} {r.nombre} ×{r.n}</li>
+            ))}
+          </ul>
+        </>,
+        tarjeta: { kicker: 'Mis reconocimientos', titulo: `${top.emoji} ${top.nombre}`, grande: `×${top.n}`, lineas: y.reconocimientos.slice(1, 5).map(r => `${r.emoji} ${r.nombre} ×${r.n}`) },
+      })
+    }
+
+    const { arriba, abajo } = y.pulgares
+    if (arriba + abajo > 0) {
+      const r = arriba / Math.max(1, arriba + abajo)
+      h.push({
+        key: 'pulgares', colores: col(),
+        cuerpo: <>
+          <Kicker>Pulgares que recibiste</Kicker>
+          <Grande>{arriba} 👍</Grande>
+          <Titulo>{abajo} 👎</Titulo>
+          <Texto>{r >= 0.85 ? 'Te quieren. Mucho. Sospechoso.' : r >= 0.6 ? 'Más amor que odio. Bien ahí.' : r >= 0.4 ? 'Dividiste al club como un clásico.' : 'Hay gente que no te traga. Y lo dejó por escrito.'}</Texto>
+          <Texto>Anónimos, como debe ser. No preguntes quién.</Texto>
+        </>,
+        tarjeta: { kicker: 'Pulgares que recibí', titulo: `${abajo} 👎`, grande: `${arriba} 👍`, lineas: ['Anónimos. No pregunten.'] },
+      })
+    }
+
+    if (y.socio || y.nemesis || y.victima) {
+      h.push({
+        key: 'gente', colores: col(),
+        cuerpo: <>
+          <Kicker>Tu gente</Kicker>
+          {y.socio && <><Titulo>Tu socio: {y.socio.username}</Titulo><Texto>{y.socio.juntos} partidos en el mismo equipo, ganaron {y.socio.ganados}. Ya parecen matrimonio.</Texto></>}
+          {y.nemesis && <Texto>😈 Tu némesis: <strong>{y.nemesis.username}</strong>. Te ganó {y.nemesis.perdidas} de las {y.nemesis.de} veces que estuvo al frente.</Texto>}
+          {y.victima && <Texto>🎯 Tu cliente: <strong>{y.victima.username}</strong>. Le ganaste {y.victima.ganadas} de {y.victima.de}.</Texto>}
+        </>,
+        tarjeta: {
+          kicker: 'Mi gente', titulo: y.socio ? `Socio: ${y.socio.username}` : 'Mi gente',
+          lineas: [
+            ...(y.socio ? [`${y.socio.juntos} partidos juntos, ganamos ${y.socio.ganados}.`] : []),
+            ...(y.nemesis ? [`😈 Némesis: ${y.nemesis.username} (me ganó ${y.nemesis.perdidas} de ${y.nemesis.de})`] : []),
+            ...(y.victima ? [`🎯 Mi cliente: ${y.victima.username} (le gané ${y.victima.ganadas} de ${y.victima.de})`] : []),
+          ],
+        },
+      })
+    }
+
+    if (y.amuleto || y.pavoso) {
+      h.push({
+        key: 'amuleto', colores: col(),
+        cuerpo: <>
+          <Kicker>Ciencia de datos de camerino</Kicker>
+          {y.amuleto && <><Titulo>🍀 Tu amuleto: {y.amuleto.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.amuleto.pct_con}%</strong>. Sin él, el {y.amuleto.pct_sin}%.</Texto></>}
+          {y.pavoso && <><div style={{ height: y.amuleto ? 22 : 0 }} /><Titulo>🐈‍⬛ Tu pavoso: {y.pavoso.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.pavoso.pct_con}%</strong>. Sin él, el {y.pavoso.pct_sin}%. No es personal… o sí.</Texto></>}
+        </>,
+        tarjeta: {
+          kicker: 'Ciencia de datos de camerino', titulo: y.amuleto ? `Amuleto: ${y.amuleto.username}` : `Pavoso: ${y.pavoso!.username}`,
+          lineas: [
+            ...(y.amuleto ? [`🍀 Con ${y.amuleto.username} gano el ${y.amuleto.pct_con}%, sin él el ${y.amuleto.pct_sin}%.`] : []),
+            ...(y.pavoso ? [`🐈‍⬛ Con ${y.pavoso.username} gano el ${y.pavoso.pct_con}%, sin él el ${y.pavoso.pct_sin}%.`] : []),
+          ],
+        },
+      })
+    }
+
+    const yaContados = new Set(['amuleto', 'pavoso', 'victima'])
+    const factos = y.factos.filter(f => !yaContados.has(f.clave)).slice(0, 3)
+    if (factos.length) {
+      h.push({
+        key: 'factos', colores: col(),
+        cuerpo: <>
+          <Kicker>Factos curiosos</Kicker>
+          <Titulo>Cosas que no sabías de ti</Titulo>
+          {factos.map(f => <Texto key={f.clave}>• {f.texto}</Texto>)}
+        </>,
+        tarjeta: { kicker: 'Factos curiosos', titulo: 'Cosas que no sabía de mí', lineas: factos.map(f => f.texto) },
+      })
+    }
+  }
+
+  // ── El club ──
+  const c = d.club
+  h.push({
+    key: 'club', colores: col(),
+    cuerpo: <>
+      <Kicker>Y el club…</Kicker>
+      <Grande>{c.partidos}</Grande>
+      <Titulo>partidos en {anio}</Titulo>
+      <Texto><strong>{c.goles}</strong> goles · <strong>{c.jugadores}</strong> jugadores distintos.</Texto>
+      <Texto>Ahora sí, los premios. Que nadie llore.</Texto>
+    </>,
+    tarjeta: { kicker: `MBA FC · ${anio}`, titulo: 'partidos', grande: String(c.partidos), lineas: [`${c.goles} goles · ${c.jugadores} jugadores`] },
+  })
+
+  for (const p of c.podios) {
+    const negativo = p.signo === 'negativo'
+    h.push({
+      key: `podio-${p.id}`, colores: negativo ? ['#1c1917', '#7c2d12'] : col(),
+      cuerpo: <>
+        <Kicker>{negativo ? 'El premio que nadie quiere' : 'La más perrota del año'}</Kicker>
+        <Titulo>{p.emoji} {p.nombre}</Titulo>
+        <Podio top={p.top} unidad={n => `×${n}`} />
+        {negativo && <Texto>Felicitaciones. O no.</Texto>}
+      </>,
+      tarjeta: { kicker: negativo ? 'El premio que nadie quiere' : 'La más perrota del año', titulo: `${p.emoji} ${p.nombre}`, podio: p.top.map(t => ({ username: t.username, n: `×${t.n}` })) },
+    })
+  }
+
+  if (c.constantes.length) {
+    h.push({
+      key: 'constantes', colores: col(),
+      cuerpo: <><Kicker>Los que nunca faltan</Kicker><Titulo>🗓️ Asistencia perfecta (casi)</Titulo><Podio top={c.constantes} unidad={n => `${n} partidos`} /></>,
+      tarjeta: { kicker: 'Los que nunca faltan', titulo: '🗓️ Asistencia', podio: c.constantes.map(t => ({ username: t.username, n: `${t.n} partidos` })) },
+    })
+  }
+  if (c.escaladores.length) {
+    h.push({
+      key: 'escaladores', colores: col(),
+      cuerpo: <><Kicker>Los que más subieron</Kicker><Titulo>📈 En modo ascensor</Titulo><Podio top={c.escaladores} unidad={n => signo(Number(n))} /></>,
+      tarjeta: { kicker: 'Los que más subieron', titulo: '📈 En modo ascensor', podio: c.escaladores.map(t => ({ username: t.username, n: signo(t.n) })) },
+    })
+  }
+  if (c.madrugadores.length) {
+    const seg = (n: number) => (n < 60 ? `${Math.round(n)} s` : n < 3600 ? `${Math.round(n / 60)} min` : `${Math.round(n / 360) / 10} h`)
+    h.push({
+      key: 'madrugadores', colores: col(),
+      cuerpo: <><Kicker>Los más rápidos para inscribirse</Kicker><Titulo>⚡ Dedo más rápido del oeste</Titulo><Podio top={c.madrugadores} unidad={n => seg(Number(n))} /><Texto>Tiempo típico desde que abren hasta que se anotan.</Texto></>,
+      tarjeta: { kicker: 'Los más rápidos para inscribirse', titulo: '⚡ Dedo más rápido', podio: c.madrugadores.map(t => ({ username: t.username, n: seg(t.n) })) },
+    })
+  }
+  if (c.mas_arriba.length) {
+    h.push({
+      key: 'queridos', colores: col(),
+      cuerpo: <><Kicker>Los más queridos</Kicker><Titulo>👍 Pulgares arriba</Titulo><Podio top={c.mas_arriba} unidad={n => `${n} 👍`} /></>,
+      tarjeta: { kicker: 'Los más queridos', titulo: '👍 Pulgares arriba', podio: c.mas_arriba.map(t => ({ username: t.username, n: `${t.n} 👍` })) },
+    })
+  }
+  if (c.mas_abajo.length) {
+    h.push({
+      key: 'odiados', colores: ['#1c1917', '#450a0a'],
+      cuerpo: <><Kicker>Todo vale</Kicker><Titulo>👎 Los más… comentados</Titulo><Podio top={c.mas_abajo} unidad={n => `${n} 👎`} /><Texto>El que haga bromas, soporta.</Texto></>,
+      tarjeta: { kicker: 'Todo vale', titulo: '👎 Los más comentados', podio: c.mas_abajo.map(t => ({ username: t.username, n: `${t.n} 👎` })) },
+    })
+  }
+  if (c.goleada) {
+    const g = c.goleada
+    h.push({
+      key: 'goleada', colores: col(),
+      cuerpo: <>
+        <Kicker>{fechaLarga(g.fecha)}</Kicker>
+        <Titulo>La goleada del año</Titulo>
+        <Grande>{g.mios}–{g.suyos}</Grande>
+        <Foto url={g.foto_url} />
+        <Texto>Ganó {g.ganador}. Los de {g.perdedor} todavía no hablan de eso.</Texto>
+      </>,
+      tarjeta: { kicker: `La goleada del año · ${fechaLarga(g.fecha)}`, titulo: `Ganó ${g.ganador}`, grande: `${g.mios}–${g.suyos}`, foto: g.foto_url },
+    })
+  }
+
+  if (y) {
+    const top = y.reconocimientos[0]
+    h.push({
+      key: 'cierre', colores: ['#0a0a0a', '#14532d'],
+      cuerpo: <>
+        <Kicker>Tu {anio} en una tarjeta</Kicker>
+        <Titulo>@{y.username}</Titulo>
+        <Texto>⚽ {y.jugados} partidos · {y.ganados} ganados</Texto>
+        {y.pct != null && <Texto>📊 Gané el {y.pct}%</Texto>}
+        {top && <Texto>{top.emoji} {top.nombre} ×{top.n}</Texto>}
+        {y.socio && <Texto>🤝 Socio: {y.socio.username}</Texto>}
+        {y.puntaje.fin != null && <Texto>⭐ Puntaje: {fmt(y.puntaje.fin)}</Texto>}
+        <Texto>Compártela y que arda el grupo. Nos vemos en {anio + 1}.</Texto>
+      </>,
+      tarjeta: {
+        kicker: `Mi ${anio} en MBA FC`, titulo: `@${y.username}`,
+        lineas: [
+          `⚽ ${y.jugados} partidos · ${y.ganados} ganados`,
+          ...(y.pct != null ? [`📊 Gané el ${y.pct}%`] : []),
+          ...(top ? [`${top.emoji} ${top.nombre} ×${top.n}`] : []),
+          ...(y.socio ? [`🤝 Socio: ${y.socio.username}`] : []),
+          ...(y.puntaje.fin != null ? [`⭐ Puntaje: ${fmt(y.puntaje.fin)}`] : []),
+        ],
+      },
+    })
+  }
+
+  return h
+}
+
+// ── Pantalla ────────────────────────────────────────────────────────────────
+
+export default function WrappedPage() {
+  const [datos, setDatos] = useState<Datos | null>(null)
+  const [error, setError] = useState('')
+  const [idx, setIdx] = useState(0)
+  const [compartiendo, setCompartiendo] = useState(false)
+  const [aviso, setAviso] = useState('')
+  const [verComo, setVerComo] = useState('')
+
+  const cargar = useCallback(async (jugador: string) => {
+    setDatos(null); setError(''); setIdx(0)
+    try {
+      const r = await fetch(`/api/wrapped${jugador ? `?jugador=${encodeURIComponent(jugador)}` : ''}`)
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) { setError(d.error ?? 'No se pudo cargar tu Wrapped'); return }
+      setDatos(d)
+    } catch { setError('Error de conexión. Intenta de nuevo.') }
+  }, [])
+
+  useEffect(() => { cargar('') }, [cargar])
+
+  const historias = useMemo(() => (datos ? armarHistorias(datos) : []), [datos])
+  const actual = historias[idx]
+
+  const ir = (d: number) => setIdx(i => Math.max(0, Math.min(historias.length - 1, i + d)))
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') ir(1)
+      if (e.key === 'ArrowLeft') ir(-1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const compartir = async () => {
+    if (!actual || !datos) return
+    setCompartiendo(true); setAviso('')
+    const quien = datos.yo?.username ?? 'mba'
+    const r = await compartirTarjeta(
+      { ...actual.tarjeta, colores: actual.colores, pie: `MBA Wrapped ${datos.anio} · @${quien}` },
+      `mba-wrapped-${datos.anio}-${actual.key}`,
+    )
+    setCompartiendo(false)
+    if (r === 'descargada') setAviso('Imagen descargada ✓')
+    else if (r === 'error') setAviso('No se pudo armar la imagen')
+    if (r === 'descargada' || r === 'error') setTimeout(() => setAviso(''), 3000)
+  }
+
+  if (error) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 24, textAlign: 'center' }}>
+        <div style={{ fontSize: 48 }}>🎁</div>
+        <p style={{ fontSize: 17, color: 'var(--text-muted)' }}>{error}</p>
+        <Link href="/" className="btn btn-ghost">Volver al inicio</Link>
+      </div>
+    )
+  }
+  if (!datos || !actual) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f2d1a' }}>
+        <div className="display pulsing" style={{ fontSize: 40, color: '#fff' }}>Armando tu año…</div>
+      </div>
+    )
+  }
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, color: '#fff', overflow: 'hidden', userSelect: 'none',
+      background: `linear-gradient(160deg, ${actual.colores[0]}, ${actual.colores[1]})`,
+      transition: 'background 0.4s',
+    }}>
+      {/* Barras de progreso */}
+      <div style={{ position: 'absolute', top: 'max(10px, env(safe-area-inset-top))', left: 12, right: 12, display: 'flex', gap: 4, zIndex: 3 }}>
+        {historias.map((s, k) => (
+          <div key={s.key} style={{ flex: 1, height: 3, borderRadius: 2, background: k <= idx ? '#fff' : 'rgba(255,255,255,0.3)' }} />
+        ))}
+      </div>
+
+      {/* Cerrar y, para admins, ver el de otro */}
+      <div style={{ position: 'absolute', top: 'calc(max(10px, env(safe-area-inset-top)) + 12px)', left: 8, right: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 3, gap: 8 }}>
+        <Link href="/" aria-label="Cerrar" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 26, textDecoration: 'none' }}>✕</Link>
+        {datos.es_admin && datos.jugadores && (
+          <select
+            value={verComo}
+            onChange={e => { setVerComo(e.target.value); cargar(e.target.value) }}
+            aria-label="Ver el Wrapped de"
+            style={{ width: 'auto', maxWidth: 190, padding: '6px 10px', fontSize: 16, background: 'rgba(0,0,0,0.35)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', borderRadius: 10 }}
+          >
+            <option value="">Mi Wrapped</option>
+            {datos.jugadores.map(u => <option key={u} value={u}>Ver: {u}</option>)}
+          </select>
+        )}
+      </div>
+
+      {/* La historia. Tocar el tercio izquierdo vuelve, el resto avanza. El
+          toque se lee aquí mismo y no con botones encima, para que una
+          historia larga se pueda desplazar con el dedo (desplazar no dispara
+          click). */}
+      <div
+        key={actual.key}
+        className="wrapped-entra"
+        role="button"
+        tabIndex={0}
+        aria-label={`Historia ${idx + 1} de ${historias.length}. Toca a la derecha para seguir, a la izquierda para volver.`}
+        onClick={e => ir(e.clientX < window.innerWidth / 3 ? -1 : 1)}
+        style={{
+          position: 'absolute', left: 0, right: 0, top: 'calc(max(10px, env(safe-area-inset-top)) + 70px)', bottom: 96,
+          padding: '0 24px 24px', overflowY: 'auto', zIndex: 2, maxWidth: 560, margin: '0 auto', cursor: 'pointer',
+          WebkitTapHighlightColor: 'transparent',
+        }}
+      >
+        {/* Centrado vertical como en Spotify; si la historia es larga, crece y
+            se desplaza desde arriba (margin: auto no recorta el principio). */}
+        <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ margin: 'auto 0' }}>{actual.cuerpo}</div>
+        </div>
+      </div>
+
+      {/* Compartir */}
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 'max(18px, env(safe-area-inset-bottom))', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, zIndex: 3 }}>
+        <button
+          onClick={compartir}
+          disabled={compartiendo}
+          style={{ minHeight: 48, padding: '0 26px', borderRadius: 999, border: 'none', background: '#fff', color: '#111', fontSize: 16, fontWeight: 700, cursor: 'pointer' }}
+        >
+          {compartiendo ? 'Armando imagen…' : '↗ Compartir'}
+        </button>
+        {aviso && <span style={{ fontSize: 14 }}>{aviso}</span>}
+      </div>
+    </div>
+  )
+}

@@ -16,6 +16,7 @@ import { AlineacionVoto } from '@/components/AlineacionVoto'
 import { esHoraDePartido, fechaColombia } from '@/lib/promoHora'
 import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
 import { AvisoFoto } from '@/components/AvisoFoto'
+import { BannerWrapped } from '@/components/BannerWrapped'
 
 interface Partido {
   id: string
@@ -632,6 +633,7 @@ export default function HomePage() {
         {/* Molesta hasta que suba la foto. No se puede cerrar: quien lo cierra
             una vez no lo vuelve a ver y nunca la sube. */}
         <AvisoFoto tieneFoto={Boolean(profile?.avatar_url)} partidosJugados={partidosJugados} />
+        <BannerWrapped />
 
         {/* El "MBA / FC" de 64 px que iba acá ocupaba 250 px de la primera
             pantalla y repetía el nombre de la barra. Sin él, el partido y tu

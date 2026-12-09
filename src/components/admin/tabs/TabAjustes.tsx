@@ -20,6 +20,7 @@ const CLUB_TOGGLES = [
   { key: 'usar_uniforme',                    label: 'Gestión de uniformes',        desc: 'Prioridad por uniforme en inscripciones y badge en panel de jugadores' },
   { key: 'usar_invitados',                   label: 'Sistema de invitados',         desc: 'Jugadores pueden agregar invitados a los partidos' },
   { key: 'usuarios_pueden_cambiar_username', label: 'Jugadores editan su usuario',  desc: 'Permite cambiar el nombre de usuario desde el perfil' },
+  { key: 'wrapped_publico',                  label: 'MBA Wrapped para todos',       desc: 'El resumen del año. Apagado, solo lo ven los admins (para revisarlo antes de soltarlo)' },
 ] as const
 
 const CLUB_TEXT_FIELDS = [
@@ -70,6 +71,9 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     usar_uniforme: true,
     usar_invitados: true,
     usuarios_pueden_cambiar_username: false,
+    // Apagado si nunca se guardó: el toggle pinta "prendido" todo lo que no
+    // sea false, y el Wrapped arranca cerrado.
+    wrapped_publico: false,
   })
   const [sub, setSub] = useState<SubTab>('club')
   const [badges, setBadges] = useState<Badge[]>(DEFAULT_BADGES)

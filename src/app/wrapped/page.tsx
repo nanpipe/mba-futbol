@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { WJugador, WClub, WPartidoRef, WConteo } from '@/lib/wrapped'
 import { compartirTarjeta, type TarjetaSpec } from '@/lib/wrappedTarjeta'
@@ -29,6 +29,9 @@ interface Historia {
   colores: [string, string]
   cuerpo: React.ReactNode
   tarjeta: Omit<TarjetaSpec, 'colores' | 'pie'>
+  /** Sticker gigante de fondo (y el confeti, si hay). Emojis: grandes y a color, sin imágenes que bajar. */
+  emoji?: string
+  confeti?: boolean
 }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -43,6 +46,16 @@ function fechaLarga(f: string): string {
 const fmt = (n: number) => n.toFixed(2)
 const signo = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`
 
+// Confeti fijo (no aleatorio en cada render: con Math.random el servidor y el
+// navegador pintarían distinto y React se queja de la hidratación).
+const CONFETI = Array.from({ length: 16 }, (_, k) => ({
+  x: (k * 37) % 100,
+  t: 22 + ((k * 13) % 26),
+  d: 5 + ((k * 7) % 6),
+  r: -((k * 1.3) % 8),
+  e: ['🎉', '✨', '⚽', '🎊', '⭐', '💥'][k % 6],
+}))
+
 const PALETA: [string, string][] = [
   ['#0f2d1a', '#14532d'], ['#1e1b4b', '#4c1d95'], ['#450a0a', '#9a3412'], ['#082f49', '#0369a1'],
   ['#1c1917', '#57534e'], ['#3b0764', '#be185d'], ['#052e16', '#166534'], ['#422006', '#a16207'],
@@ -56,8 +69,34 @@ function Kicker({ children }: { children: React.ReactNode }) {
 function Titulo({ children }: { children: React.ReactNode }) {
   return <h2 className="display" style={{ fontSize: 46, lineHeight: 1, letterSpacing: '0.02em', marginBottom: 18 }}>{children}</h2>
 }
-function Grande({ children }: { children: React.ReactNode }) {
-  return <div className="display" style={{ fontSize: 120, lineHeight: 0.9, margin: '8px 0 16px' }}>{children}</div>
+/** Un número que cuenta desde 0 al aparecer. Lo que no es número se muestra tal cual. */
+function Contador({ valor }: { valor: string }) {
+  const m = /^(\d+)(.*)$/.exec(valor)
+  const meta = m ? Number(m[1]) : null
+  const [n, setN] = useState(meta == null ? 0 : 0)
+  const raf = useRef(0)
+  useEffect(() => {
+    if (meta == null) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setN(meta); return }
+    const t0 = performance.now(), dur = Math.min(1400, 500 + meta * 25)
+    const paso = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur)
+      setN(Math.round(meta * (1 - Math.pow(1 - k, 3))))
+      if (k < 1) raf.current = requestAnimationFrame(paso)
+    }
+    raf.current = requestAnimationFrame(paso)
+    return () => cancelAnimationFrame(raf.current)
+  }, [meta])
+  return <>{meta == null ? valor : `${n}${m![2]}`}</>
+}
+function Grande({ children, temblor }: { children: React.ReactNode; temblor?: boolean }) {
+  return (
+    <div className="display" style={{ fontSize: 120, lineHeight: 0.9, margin: '8px 0 16px' }}>
+      <span className={temblor ? 'w-temblor' : 'w-grande'} style={{ display: 'inline-block' }}>
+        {typeof children === 'string' || typeof children === 'number' ? <Contador valor={String(children)} /> : children}
+      </span>
+    </div>
+  )
 }
 function Texto({ children }: { children: React.ReactNode }) {
   return <p style={{ fontSize: 19, lineHeight: 1.45, marginBottom: 12, opacity: 0.95 }}>{children}</p>
@@ -70,9 +109,9 @@ function Foto({ url }: { url: string | null }) {
 function Podio({ top, unidad }: { top: WConteo[] | { username: string; n: number | string }[]; unidad: (n: number | string) => string }) {
   const med = ['🥇', '🥈', '🥉']
   return (
-    <ol style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+    <ol className="w-podio" style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
       {top.map((p, i) => (
-        <li key={p.username} style={{
+        <li key={p.username} className={i === 0 ? 'w-oro' : undefined} style={{
           display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', borderRadius: 16,
           background: i === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)',
         }}>
@@ -170,7 +209,7 @@ function armarHistorias(d: Datos): Historia[] {
         cuerpo: <>
           <Kicker>{fechaLarga(p.fecha)}</Kicker>
           <Titulo>El día que más te golearon</Titulo>
-          <Grande>{marcador(p)}</Grande>
+          <Grande temblor>{marcador(p)}</Grande>
           <Foto url={p.foto_url} />
           <Texto>{p.foto_url ? 'Ahí estás. Mírate bien.' : 'No hay foto. Por suerte.'} Ese día mejor ni hablamos.</Texto>
         </>,
@@ -293,7 +332,39 @@ function armarHistorias(d: Datos): Historia[] {
       })
     }
 
-    const yaContados = new Set(['amuleto', 'pavoso', 'victima'])
+    if (y.inscripcion) {
+      const ins = y.inscripcion
+      const min = Math.max(1, Math.round(ins.promedio_seg / 60))
+      const rapida = ins.mas_rapida_seg < 60 ? `${ins.mas_rapida_seg} segundos` : `${Math.round(ins.mas_rapida_seg / 60)} min`
+      h.push({
+        key: 'registro', colores: col(), emoji: '⏱️',
+        cuerpo: <>
+          <Kicker>Dedo en el gatillo</Kicker>
+          <Titulo>Te inscribiste en promedio a los</Titulo>
+          <Grande>{`${min} min`}</Grande>
+          <Texto>de abrir las inscripciones. {min <= 5 ? 'Vives con la app abierta, ¿cierto?' : min <= 30 ? 'Rápido, pero no tanto.' : 'Con calma. Mucha calma.'}</Texto>
+          <Texto>Tu récord: <strong>{rapida}</strong>. Ni el Wi-Fi de la cancha es tan rápido.</Texto>
+        </>,
+        tarjeta: { kicker: 'Me inscribí en promedio a los', titulo: 'de abrir', grande: `${min} min`, lineas: [`Récord: ${rapida}.`] },
+      })
+    }
+
+    if (y.bajas > 0) {
+      h.push({
+        key: 'mis-bajas', colores: ['#3f1d0b', '#b45309'], emoji: '💨',
+        cuerpo: <>
+          <Kicker>Hablemos de compromiso</Kicker>
+          <Titulo>Te inscribiste y te saliste</Titulo>
+          <Grande>{`${y.bajas} ${y.bajas === 1 ? 'vez' : 'veces'}`}</Grande>
+          {y.bajas_tarde > 0
+            ? <Texto><strong>{y.bajas_tarde}</strong> de esas fueron el mismo día del partido, después de las 2 PM. 🍺 Ya sabes lo que eso significa.</Texto>
+            : <Texto>Todas con tiempo, eso sí. Algo es algo.</Texto>}
+        </>,
+        tarjeta: { kicker: 'Me inscribí y me salí', titulo: y.bajas_tarde ? `${y.bajas_tarde} después de las 2 PM` : 'con tiempo, eso sí', grande: `${y.bajas}×` },
+      })
+    }
+
+    const yaContados = new Set(['amuleto', 'pavoso', 'victima', 'rapido'])
     const factos = y.factos.filter(f => !yaContados.has(f.clave)).slice(0, 3)
     if (factos.length) {
       h.push({
@@ -336,11 +407,43 @@ function armarHistorias(d: Datos): Historia[] {
     })
   }
 
-  if (c.constantes.length) {
+  if (c.firmes.length) {
     h.push({
-      key: 'constantes', colores: col(),
-      cuerpo: <><Kicker>Los que nunca faltan</Kicker><Titulo>🗓️ Asistencia perfecta (casi)</Titulo><Podio top={c.constantes} unidad={n => `${n} partidos`} /></>,
-      tarjeta: { kicker: 'Los que nunca faltan', titulo: '🗓️ Asistencia', podio: c.constantes.map(t => ({ username: t.username, n: `${t.n} partidos` })) },
+      key: 'firmes', colores: ['#052e16', '#0e7490'], emoji: '💪', confeti: true,
+      cuerpo: <>
+        <Kicker>Se inscribió y fue. Siempre.</Kicker>
+        <Titulo>💪 El firme</Titulo>
+        <Podio top={c.firmes} unidad={n => `${n} partidos`} />
+        <Texto>{c.firmes[0].bajas === 0 ? `${c.firmes[0].username} no se salió ni una vez. Respeto.` : 'Palabra de honor (casi siempre).'}</Texto>
+      </>,
+      tarjeta: { kicker: 'Se inscribió y fue. Siempre.', titulo: '💪 El firme', podio: c.firmes.map(t => ({ username: t.username, n: `${t.n} partidos` })) },
+    })
+  }
+  if (c.propio_pedo.length) {
+    h.push({
+      key: 'pedo', colores: ['#422006', '#a16207'], emoji: '💨',
+      cuerpo: <>
+        <Kicker>Se inscribió… y se salió</Kicker>
+        <Titulo>💨 El propio pedo</Titulo>
+        <Podio top={c.propio_pedo} unidad={n => `${n} ${Number(n) === 1 ? 'salida' : 'salidas'}`} />
+        <Texto>Llegan, ocupan el cupo y se esfuman. Como un pedo.</Texto>
+      </>,
+      tarjeta: { kicker: 'Se inscribió… y se salió', titulo: '💨 El propio pedo', podio: c.propio_pedo.map(t => ({ username: t.username, n: `${t.n} salidas` })) },
+    })
+  }
+  if (c.tajada.length) {
+    // Con empate arriba, la canasta se reparte: nadie se salva por el abecedario.
+    const pagan = c.tajada.filter(t => t.n === c.tajada[0].n).map(t => t.username)
+    const quienes = pagan.length === 1 ? `${pagan[0]} paga` : `${pagan.slice(0, -1).join(', ')} y ${pagan[pagan.length - 1]} pagan`
+    h.push({
+      key: 'tajada', colores: ['#450a0a', '#c2410c'], emoji: '🍺',
+      cuerpo: <>
+        <Kicker>Se salieron el día del partido, después de las 2 PM</Kicker>
+        <Titulo>🍺 La propia tajada</Titulo>
+        <Podio top={c.tajada} unidad={n => `${n} ${Number(n) === 1 ? 'vez' : 'veces'}`} />
+        <Texto><strong>{quienes}</strong> la canasta de cerveza en el primer partido de {anio + 1}. Está escrito. 🍻</Texto>
+      </>,
+      tarjeta: { kicker: 'Se salieron el día del partido después de las 2 PM', titulo: '🍺 La propia tajada', podio: c.tajada.map(t => ({ username: t.username, n: `${t.n}×` })), lineas: [`${quienes} la canasta de cerveza en el primer partido de ${anio + 1} 🍻`] },
     })
   }
   if (c.escaladores.length) {
@@ -414,7 +517,21 @@ function armarHistorias(d: Datos): Historia[] {
     })
   }
 
-  return h
+  // Sticker y confeti de cada historia. Los podios usan el emoji del premio.
+  const DECO: Record<string, { emoji: string; confeti?: boolean }> = {
+    intro: { emoji: '⚽', confeti: true }, primer: { emoji: '🎬' }, numeros: { emoji: '📊' }, goles: { emoji: '🥅' },
+    peor: { emoji: '💀' }, mejor: { emoji: '🔥', confeti: true }, rachas: { emoji: '⚡' }, puntaje: { emoji: '📈' },
+    reco: { emoji: '🏅' }, pulgares: { emoji: '👍' }, gente: { emoji: '🤝' }, amuleto: { emoji: '🍀' },
+    factos: { emoji: '🤯' }, club: { emoji: '🏟️', confeti: true }, escaladores: { emoji: '🚀' },
+    madrugadores: { emoji: '⚡' }, queridos: { emoji: '❤️', confeti: true }, odiados: { emoji: '👎' },
+    goleada: { emoji: '💥', confeti: true }, cierre: { emoji: '🏆', confeti: true },
+  }
+  return h.map(x => {
+    if (x.emoji) return x
+    const podio = x.key.startsWith('podio-') ? c.podios.find(p => `podio-${p.id}` === x.key) : null
+    if (podio) return { ...x, emoji: podio.emoji, confeti: podio.signo !== 'negativo' }
+    return { ...x, ...DECO[x.key] }
+  })
 }
 
 // ── Pantalla ────────────────────────────────────────────────────────────────
@@ -485,11 +602,24 @@ export default function WrappedPage() {
   }
 
   return (
-    <div style={{
+    <div className="w-bg" style={{
       position: 'fixed', inset: 0, color: '#fff', overflow: 'hidden', userSelect: 'none',
-      background: `linear-gradient(160deg, ${actual.colores[0]}, ${actual.colores[1]})`,
-      transition: 'background 0.4s',
+      background: `linear-gradient(135deg, ${actual.colores[0]}, ${actual.colores[1]}, ${actual.colores[0]})`,
     }}>
+      {/* Sticker gigante y confeti, detrás del texto. key = historia: se
+          reinician en cada una. */}
+      {actual.emoji && (
+        <div key={`s-${actual.key}`} aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 0, overflow: 'hidden' }}>
+          <span className="w-sticker" style={{ fontSize: 230, right: -40, top: '12%', opacity: 0.28 }}>{actual.emoji}</span>
+          <span className="w-sticker" style={{ fontSize: 120, left: -24, bottom: '14%', opacity: 0.2, animationDelay: '-2.5s' }}>{actual.emoji}</span>
+          {actual.confeti && CONFETI.map((c, k) => (
+            <span key={k} className="w-confeti" style={{ left: `${c.x}%`, fontSize: c.t, animationDuration: `${c.d}s`, animationDelay: `${c.r}s` }}>
+              {k % 3 === 0 ? actual.emoji : c.e}
+            </span>
+          ))}
+        </div>
+      )}
+      <div key={`f-${idx}`} className="w-flash" aria-hidden style={{ zIndex: 4 }} />
       {/* Barras de progreso */}
       <div style={{ position: 'absolute', top: 'max(10px, env(safe-area-inset-top))', left: 12, right: 12, display: 'flex', gap: 4, zIndex: 3 }}>
         {historias.map((s, k) => (
@@ -519,7 +649,7 @@ export default function WrappedPage() {
           click). */}
       <div
         key={actual.key}
-        className="wrapped-entra"
+        className={`wrapped-entra w-in-${idx % 5}`}
         role="button"
         tabIndex={0}
         aria-label={`Historia ${idx + 1} de ${historias.length}. Toca a la derecha para seguir, a la izquierda para volver.`}
@@ -533,7 +663,7 @@ export default function WrappedPage() {
         {/* Centrado vertical como en Spotify; si la historia es larga, crece y
             se desplaza desde arriba (margin: auto no recorta el principio). */}
         <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ margin: 'auto 0' }}>{actual.cuerpo}</div>
+          <div className="w-stagger" style={{ margin: 'auto 0' }}>{actual.cuerpo}</div>
         </div>
       </div>
 

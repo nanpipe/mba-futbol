@@ -8,7 +8,7 @@ import { fechaColombia } from '@/lib/promoHora'
 import {
   calcularWrapped,
   type WPartido, type WEvento, type WEquipo, type WEquipoJugador,
-  type WBadge, type WPulgar, type WInscripcion, type WPerfil,
+  type WBadge, type WPulgar, type WInscripcion, type WPerfil, type WBaja,
 } from '@/lib/wrapped'
 
 export const dynamic = 'force-dynamic'
@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
   const hasta = `${anio}-12-31`
 
   // Todo el club hasta fin de año: "tu primer partido" puede ser de antes.
-  const [partidosRaw, eventos, equipos, equipoJugadores, badges, pulgaresRaw, inscripciones, perfiles, badgeConfig] = await Promise.all([
+  const [partidosRaw, eventos, equipos, equipoJugadores, badges, pulgaresRaw, inscripciones, perfiles, badgeConfig, bajasRaw] = await Promise.all([
     leerTodo<{ id: string; fecha: string; hora: string | null; hora_apertura: string | null; dias_antes_apertura: number | null; tipo: string | null; goles_a: number | null; goles_b: number | null; foto_url: string | null; jugado: boolean | null }>(
       (d, h) => admin.from('partidos').select('id, fecha, hora, hora_apertura, dias_antes_apertura, tipo, goles_a, goles_b, foto_url, jugado')
         .eq('club_id', clubId).lte('fecha', hasta).order('id').range(d, h)),
@@ -70,7 +70,20 @@ export async function GET(req: NextRequest) {
     leerTodo<WPerfil>((d, h) => admin.from('profiles').select('id, username, avatar_url')
       .eq('club_id', clubId).order('id').range(d, h)),
     getClubBadges(admin, clubId),
+    // Salidas: al salirse se borra la inscripción, así que el único rastro es
+    // el registro de actividad. Solo las que hizo el jugador (`baja_partido`),
+    // no las de un admin sacando a alguien (`remover_partido`).
+    leerTodo<{ user_id: string | null; created_at: string; detalles: { partido_id?: unknown } | null }>(
+      (d, h) => admin.from('activity_log').select('user_id, created_at, detalles')
+        .eq('club_id', clubId).eq('accion', 'baja_partido')
+        .gte('created_at', `${anio - 1}-12-31T00:00:00Z`).lte('created_at', `${anio + 1}-01-01T12:00:00Z`)
+        .order('id').range(d, h)),
   ])
+  const bajas: WBaja[] = bajasRaw.flatMap(b => b.user_id ? [{
+    player_id: b.user_id,
+    partido_id: typeof b.detalles?.partido_id === 'string' ? b.detalles.partido_id : null,
+    created_at: b.created_at,
+  }] : [])
 
   const partidos: WPartido[] = partidosRaw
     .filter(p => p.jugado !== false)
@@ -89,7 +102,7 @@ export async function GET(req: NextRequest) {
   }))
 
   const { club, jugadores } = calcularWrapped({
-    anio, partidos, eventos: eventosNum, equipos, equipoJugadores, badges, pulgares, inscripciones, perfiles,
+    anio, partidos, eventos: eventosNum, equipos, equipoJugadores, badges, pulgares, inscripciones, perfiles, bajas,
     badgeConfig: badgeConfig.map(b => ({ id: b.id, emoji: b.emoji, nombre: b.nombre, signo: b.signo })),
   })
 

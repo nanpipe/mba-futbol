@@ -96,7 +96,7 @@ function TEMPORADA() {
   let seed = 11
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const BADGES = [['mvp', '🏆', 'MVP del Partido'], ['goleador', '⚽', 'Goleador'], ['defensa', '🛡️', 'Mejor Defensa'], ['portero', '🧤', 'Mejor Portero'], ['desaparecido', '💤', 'Desaparecido'], ['aizaga', '🥅', 'Aizaga del Partido'], ['discutidor', '🗣️', 'Más Discutidor']]
-  const t = { partidos: [], equipos: [], equipo_jugadores: [], rating_events: [], player_badges: [], player_thumbs: [], inscripciones: [] }
+  const t = { partidos: [], equipos: [], equipo_jugadores: [], rating_events: [], player_badges: [], player_thumbs: [], inscripciones: [], activity_log: [] }
   const rating = {}
   const jug = profiles.filter(p => p.aprobado)
   for (let k = 0; k < 24; k++) {
@@ -120,6 +120,14 @@ function TEMPORADA() {
       const abre = Date.parse(fecha + 'T15:00:00Z') - 2 * 86400000
       t.inscripciones.push({ id: uid(24000 + k * 20 + i), club_id: CLUB, partido_id: id, player_id: p.id, estado: 'confirmado', added_by: null, created_at: new Date(abre + Math.floor(rnd() * rnd() * 7200) * 1000).toISOString() })
       for (let v = 0; v < 4; v++) t.player_thumbs.push({ id: uid(25000 + k * 100 + i * 5 + v), club_id: CLUB, partido_id: id, votado_id: p.id, value: rnd() < 0.72 ? 1 : -1 })
+    })
+    // Salidas (baja_partido): unos cuantos se salen, algunos el mismo día después de las 2 PM.
+    resto.slice(0, 3).forEach((p, j) => {
+      if (rnd() < 0.45) {
+        const tarde = rnd() < 0.5
+        const ts = tarde ? `${fecha}T${String(19 + j).padStart(2, '0')}:15:00Z` : `${fecha}T13:00:00Z`
+        t.activity_log.push({ id: uid(27000 + k * 10 + j), club_id: CLUB, user_id: p.id, username: p.username, accion: 'baja_partido', detalles: { partido_id: id, estado_previo: 'confirmado' }, created_at: ts })
+      }
     })
     BADGES.forEach(([bid, emoji, nombre], b) => {
       const p = hoy[Math.floor(rnd() * hoy.length)]

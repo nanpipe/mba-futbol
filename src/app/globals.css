@@ -228,13 +228,71 @@ hr { border: none; border-top: 1px solid var(--border); }
   50% { opacity: 0.5; }
 }
 .pulsing { animation: pulse 2s ease-in-out infinite; }
-/* Entrada de cada historia del Wrapped. Sin `forwards` (ver .fade-in). */
-@keyframes wrappedEntra {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
+/* ── MBA Wrapped: animaciones ────────────────────────────────────────────
+   Pedido del club: "muuuuchas transiciones, que se vea estrambótico". Reglas:
+   nada con `forwards` (deja capas pegadas, ver .fade-in) — los escalonados
+   usan `backwards`, que solo aplica ANTES de arrancar; y todo se apaga con
+   "reducir movimiento". */
+@keyframes wGradiente { 0% { background-position: 0% 30%; } 100% { background-position: 100% 70%; } }
+.w-bg { background-size: 300% 300% !important; animation: wGradiente 7s ease-in-out infinite alternate; }
+
+@keyframes wInZoom { from { opacity: 0; transform: scale(0.55) rotate(-8deg); } 70% { transform: scale(1.05) rotate(1deg); } to { opacity: 1; transform: none; } }
+@keyframes wInIzq { from { opacity: 0; transform: translateX(-80px) skewX(12deg); } 70% { transform: translateX(8px) skewX(-3deg); } to { opacity: 1; transform: none; } }
+@keyframes wInFlip { from { opacity: 0; transform: perspective(700px) rotateY(75deg); } to { opacity: 1; transform: none; } }
+@keyframes wInRebote { 0% { opacity: 0; transform: translateY(-120px) scale(1.2); } 55% { opacity: 1; transform: translateY(18px) scale(0.96); } 75% { transform: translateY(-8px); } 100% { transform: none; } }
+@keyframes wInGlitch {
+  0% { opacity: 0; clip-path: inset(0 0 100% 0); transform: translateX(-6px); }
+  30% { opacity: 1; clip-path: inset(0 0 40% 0); transform: translateX(6px); }
+  50% { clip-path: inset(30% 0 10% 0); transform: translateX(-4px); }
+  70% { clip-path: inset(0 0 5% 0); transform: translateX(3px); }
+  100% { clip-path: inset(0); transform: none; }
 }
-.wrapped-entra { animation: wrappedEntra 0.35s ease; }
-@media (prefers-reduced-motion: reduce) { .wrapped-entra { animation: none; } }
+.w-in-0 { animation: wInZoom 0.6s cubic-bezier(.2,.9,.3,1.2); }
+.w-in-1 { animation: wInIzq 0.55s cubic-bezier(.2,.9,.3,1.1); }
+.w-in-2 { animation: wInFlip 0.6s ease-out; }
+.w-in-3 { animation: wInRebote 0.75s ease-out; }
+.w-in-4 { animation: wInGlitch 0.5s steps(1, end) , wInZoom 0.5s ease-out; }
+
+@keyframes wSube { from { opacity: 0; transform: translateY(26px) scale(0.96); } to { opacity: 1; transform: none; } }
+.w-stagger > * { animation: wSube 0.55s cubic-bezier(.2,.9,.3,1.15) backwards; }
+.w-stagger > *:nth-child(1) { animation-delay: 0.10s; }
+.w-stagger > *:nth-child(2) { animation-delay: 0.25s; }
+.w-stagger > *:nth-child(3) { animation-delay: 0.40s; }
+.w-stagger > *:nth-child(4) { animation-delay: 0.55s; }
+.w-stagger > *:nth-child(5) { animation-delay: 0.70s; }
+.w-stagger > *:nth-child(6) { animation-delay: 0.85s; }
+.w-stagger > *:nth-child(7) { animation-delay: 1.00s; }
+.w-stagger > *:nth-child(n+8) { animation-delay: 1.15s; }
+
+@keyframes wPop { 0% { transform: scale(0) rotate(-20deg); } 60% { transform: scale(1.18) rotate(4deg); } 100% { transform: none; } }
+@keyframes wBrillo { 0%, 100% { text-shadow: 0 0 0 rgba(255,255,255,0); } 50% { text-shadow: 0 0 28px rgba(255,255,255,0.55), 0 0 60px rgba(255,255,255,0.25); } }
+.w-grande { display: inline-block; animation: wPop 0.7s cubic-bezier(.2,.9,.3,1.3) 0.15s backwards, wBrillo 2.4s ease-in-out 1s infinite; }
+
+@keyframes wTemblor { 0%, 100% { transform: none; } 20% { transform: translate(-6px, 2px) rotate(-2deg); } 40% { transform: translate(6px, -2px) rotate(2deg); } 60% { transform: translate(-4px, 1px); } 80% { transform: translate(4px, -1px); } }
+.w-temblor { animation: wPop 0.6s ease-out backwards, wTemblor 0.5s ease-in-out 0.7s 3; }
+
+@keyframes wFlota { 0%, 100% { transform: translateY(0) rotate(-10deg); } 50% { transform: translateY(-22px) rotate(8deg); } }
+.w-sticker { position: absolute; pointer-events: none; line-height: 1; animation: wFlota 5s ease-in-out infinite; filter: drop-shadow(0 10px 24px rgba(0,0,0,0.35)); }
+
+@keyframes wConfeti { from { transform: translateY(110vh) rotate(0deg); opacity: 1; } to { transform: translateY(-15vh) rotate(720deg); opacity: 0.9; } }
+.w-confeti { position: absolute; bottom: 0; pointer-events: none; animation: wConfeti linear infinite; }
+
+@keyframes wFlash { from { opacity: 0.85; } to { opacity: 0; } }
+.w-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; animation: wFlash 0.35s ease-out; opacity: 0; }
+
+@keyframes wCae { 0% { opacity: 0; transform: translateY(-90px) rotate(-6deg); } 60% { opacity: 1; transform: translateY(10px) rotate(2deg); } 100% { transform: none; } }
+.w-podio > li { animation: wCae 0.65s cubic-bezier(.2,.9,.3,1.2) backwards; }
+.w-podio > li:nth-child(1) { animation-delay: 0.9s; }   /* el oro cae último: suspenso */
+.w-podio > li:nth-child(2) { animation-delay: 0.55s; }
+.w-podio > li:nth-child(3) { animation-delay: 0.25s; }
+@keyframes wOro { 0%, 100% { box-shadow: 0 0 0 rgba(250,204,21,0); } 50% { box-shadow: 0 0 26px rgba(250,204,21,0.65); } }
+.w-oro { animation: wCae 0.65s cubic-bezier(.2,.9,.3,1.2) 0.9s backwards, wOro 1.8s ease-in-out 1.6s infinite !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .w-bg, .w-in-0, .w-in-1, .w-in-2, .w-in-3, .w-in-4, .w-stagger > *, .w-grande, .w-temblor,
+  .w-sticker, .w-podio > li, .w-oro { animation: none !important; }
+  .w-confeti, .w-flash { display: none; }
+}
 
 /* Scrollbar hiding utility */
 .hide-scrollbar::-webkit-scrollbar { display: none; }

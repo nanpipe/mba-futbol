@@ -41,6 +41,12 @@ export interface WPulgar { votado_id: string; value: number }
 export interface WInscripcion { player_id: string; partido_id: string; estado: string; created_at: string; added_by: string | null }
 export interface WPerfil { id: string; username: string; avatar_url: string | null }
 export interface WBadgeConfig { id: string; emoji: string; nombre: string; signo: string }
+/**
+ * Una salida de un partido (el jugador se bajó él mismo). Sale del registro
+ * de actividad (`baja_partido`): al salirse, la inscripción se BORRA, así que
+ * no queda otro rastro.
+ */
+export interface WBaja { player_id: string; partido_id: string | null; created_at: string }
 
 export interface WEntrada {
   anio: number
@@ -53,6 +59,7 @@ export interface WEntrada {
   inscripciones: WInscripcion[]
   perfiles: WPerfil[]
   badgeConfig: WBadgeConfig[]
+  bajas: WBaja[]
 }
 
 // ── Salida ──────────────────────────────────────────────────────────────────
@@ -111,7 +118,11 @@ export interface WJugador {
   nemesis: (WPersona & { perdidas: number; de: number }) | null
   victima: (WPersona & { ganadas: number; de: number }) | null
   espera: number
-  inscripcion: { mas_rapida_seg: number; mediana_seg: number; veces: number } | null
+  inscripcion: { mas_rapida_seg: number; mediana_seg: number; promedio_seg: number; veces: number } | null
+  /** Veces que se inscribió y se salió. */
+  bajas: number
+  /** De esas, cuántas el mismo día del partido desde las 2 PM. */
+  bajas_tarde: number
   por_dia: { dia: string; jugados: number; ganados: number; decididos: number }[]
   por_color: { color: string; jugados: number; ganados: number; decididos: number }[]
   factos: WFacto[]
@@ -123,8 +134,14 @@ export interface WClub {
   jugadores: number
   podios: { id: string; emoji: string; nombre: string; signo: string; top: WConteo[] }[]
   constantes: WConteo[]
+  /** El firme: el que más fue (desempata quien menos se salió). */
+  firmes: (WConteo & { bajas: number })[]
+  /** El propio pedo: el que más se inscribió y se salió. */
+  propio_pedo: WConteo[]
+  /** La propia tajada: los que se salieron el día del partido desde las 2 PM. */
+  tajada: WConteo[]
   escaladores: (WPersona & { n: number; inicio: number; fin: number })[]
-  madrugadores: (WPersona & { n: number })[]       // n = mediana en segundos
+  madrugadores: (WPersona & { n: number })[]       // n = promedio en segundos
   mas_arriba: WConteo[]
   mas_abajo: WConteo[]
   goleada: (WPartidoRef & { ganador: string; perdedor: string }) | null
@@ -250,6 +267,19 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
     if (!(s >= 0 && s <= 72 * 3600)) continue
     const l = rapidez.get(i.player_id)
     if (l) l.push(s); else rapidez.set(i.player_id, [s])
+  }
+
+  // Salidas. "Tarde" = el mismo día del partido (hora Colombia) desde las 2 PM:
+  // a esa hora ya no hay quien llegue y el equipo queda corto.
+  const bajasDe = new Map<string, number>()
+  const tardeDe = new Map<string, number>()
+  for (const b of e.bajas) {
+    const p = b.partido_id ? partidoById.get(b.partido_id) : null
+    const co = new Date(new Date(b.created_at).getTime() - 5 * 3600 * 1000)
+    const diaCo = co.toISOString().slice(0, 10)
+    if (!enAnio(p ? p.fecha : diaCo)) continue
+    bajasDe.set(b.player_id, (bajasDe.get(b.player_id) ?? 0) + 1)
+    if (p && diaCo === p.fecha && co.getUTCHours() >= 14) tardeDe.set(b.player_id, (tardeDe.get(b.player_id) ?? 0) + 1)
   }
 
   const jugadores = new Map<string, WJugador>()
@@ -387,7 +417,12 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
 
     const rap = rapidez.get(id)
     const inscripcion = rap && rap.length >= 3
-      ? { mas_rapida_seg: Math.round(Math.min(...rap)), mediana_seg: Math.round(mediana(rap)), veces: rap.length }
+      ? {
+          mas_rapida_seg: Math.round(Math.min(...rap)),
+          mediana_seg: Math.round(mediana(rap)),
+          promedio_seg: Math.round(rap.reduce((a, b) => a + b, 0) / rap.length),
+          veces: rap.length,
+        }
       : null
 
     // MVP y resultado: ¿tu equipo gana cuando la rompes?
@@ -407,6 +442,8 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
       socio, amuleto, pavoso, nemesis, victima,
       espera: esperaDe.get(id) ?? 0,
       inscripcion, por_dia, por_color,
+      bajas: bajasDe.get(id) ?? 0,
+      bajas_tarde: tardeDe.get(id) ?? 0,
       factos: [],
     }
     j.factos = factosDe(j, { mvps: mvps.length, mvpGanados })
@@ -446,7 +483,7 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
     .slice(0, 3)
   const madrugadores = todos
     .filter(([, j]) => j.inscripcion && j.inscripcion.veces >= 5)
-    .map(([, j]) => ({ username: j.username, avatar_url: j.avatar_url, n: j.inscripcion!.mediana_seg }))
+    .map(([, j]) => ({ username: j.username, avatar_url: j.avatar_url, n: j.inscripcion!.promedio_seg }))
     .sort((a, b) => a.n - b.n || a.username.localeCompare(b.username))
     .slice(0, 3)
 
@@ -456,6 +493,15 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
     jugadores: jugadores.size,
     podios,
     constantes: topN(todos.map(([, j]) => ({ username: j.username, avatar_url: j.avatar_url, n: j.jugados }))),
+    firmes: todos
+      .map(([, j]) => ({ username: j.username, avatar_url: j.avatar_url, n: j.jugados, bajas: j.bajas }))
+      .filter(x => x.n > 0)
+      .sort((a, b) => b.n - a.n || a.bajas - b.bajas || a.username.localeCompare(b.username))
+      .slice(0, 3),
+    // Se puede salir de todo sin haber jugado nunca: por eso estos dos se
+    // cuentan sobre las salidas y no sobre `jugadores`.
+    propio_pedo: topN([...bajasDe].map(([id, n]) => ({ ...persona(id), n }))),
+    tajada: topN([...tardeDe].map(([id, n]) => ({ ...persona(id), n }))),
     escaladores,
     madrugadores,
     mas_arriba: topN(todos.map(([, j]) => ({ username: j.username, avatar_url: j.avatar_url, n: j.pulgares.arriba }))),
@@ -513,9 +559,10 @@ function factosDe(j: WJugador, x: { mvps: number; mvpGanados: number }): WFacto[
   }
 
   if (j.inscripcion) {
-    f.push({ clave: 'rapido', peso: j.inscripcion.mas_rapida_seg < 60 ? 30 : 8, texto: `Tu inscripción más rápida: ${seg(j.inscripcion.mas_rapida_seg)} después de abrir. Normalmente te demoras ${seg(j.inscripcion.mediana_seg)}.` })
+    f.push({ clave: 'rapido', peso: j.inscripcion.mas_rapida_seg < 60 ? 30 : 8, texto: `Tu inscripción más rápida: ${seg(j.inscripcion.mas_rapida_seg)} después de abrir. En promedio te inscribes a los ${seg(j.inscripcion.promedio_seg)}.` })
   }
 
+  if (j.bajas >= 2) f.push({ clave: 'bajas', peso: j.bajas * 4, texto: `Te inscribiste y te saliste ${j.bajas} veces${j.bajas_tarde ? ` (${j.bajas_tarde} el mismo día, después de las 2 PM)` : ''}. El grupo lo recuerda.` })
   if (j.espera >= 2) f.push({ clave: 'espera', peso: j.espera * 3, texto: `Quedaste ${P(j.espera, 'vez', 'veces')} en lista de espera. Pon alarma.` })
 
   if (j.jugados >= MIN_PCT && j.goles_favor + j.goles_contra > 0) {

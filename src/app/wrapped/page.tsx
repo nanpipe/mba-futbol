@@ -6,6 +6,7 @@ import type { WJugador, WClub, WPartidoRef, WConteo } from '@/lib/wrapped'
 import { compartirTarjeta, type TarjetaSpec } from '@/lib/wrappedTarjeta'
 import { Mascota, type MascotaId } from '@/components/wrapped/mascotas'
 import { DEV, NEQUI_DESARROLLADOR, VALOR_CHELA } from '@/lib/wrappedDev'
+import { MusicaWrapped } from '@/lib/wrappedMusica'
 
 // ── MBA Wrapped: historias del año ──────────────────────────────────────────
 //
@@ -192,7 +193,7 @@ function armarHistorias(d: Datos): Historia[] {
         <Kicker>MBA Wrapped {anio}</Kicker>
         <Titulo>@{y.username}</Titulo>
         <Texto>Este fue tu año en la cancha. Hay datos lindos, datos feos y datos que nadie pidió.</Texto>
-        <Texto>Toca para seguir. Todo vale: el que haga bromas, soporta.</Texto>
+        <Texto>Avanza solo. Toca a la derecha para saltar, a la izquierda para volver, y deja el dedo encima para pausar. Todo vale: el que haga bromas, soporta.</Texto>
       </>,
       tarjeta: { kicker: `MBA Wrapped ${anio}`, titulo: `@${y.username}`, lineas: ['Mi año en la cancha.'] },
     })
@@ -432,17 +433,22 @@ function armarHistorias(d: Datos): Historia[] {
     tarjeta: { kicker: `MBA FC · ${anio}`, titulo: 'partidos', grande: String(c.partidos), lineas: [`${c.goles} goles · ${c.jugadores} jugadores`] },
   })
 
+  // Cada podio es su categoría: "MVP del año", "Aizaga del año"… y el
+  // ganador en grande (con empate, todos los que comparten el primer puesto).
   for (const p of c.podios) {
     const negativo = p.signo === 'negativo'
+    const categoria = `${p.nombre.replace(/\s+del partido$/i, '')} del año`
+    const ganadores = p.top.filter(t => t.n === p.top[0].n).map(t => t.username)
+    const ganadorTxt = ganadores.length === 1 ? ganadores[0] : `${ganadores.slice(0, -1).join(', ')} y ${ganadores[ganadores.length - 1]}`
     h.push({
       key: `podio-${p.id}`, colores: negativo ? ['#1c1917', '#7c2d12'] : col(),
       cuerpo: <>
-        <Kicker>{negativo ? 'El premio que nadie quiere' : 'La más perrota del año'}</Kicker>
-        <Titulo>{p.emoji} {p.nombre}</Titulo>
+        <Kicker>{p.emoji} {categoria}{negativo ? ' · el premio que nadie quiere' : ''}</Kicker>
+        <Titulo>{ganadorTxt}</Titulo>
         <Podio top={p.top} unidad={n => `×${n}`} />
         {negativo && <Texto>Felicitaciones. O no.</Texto>}
       </>,
-      tarjeta: { kicker: negativo ? 'El premio que nadie quiere' : 'La más perrota del año', titulo: `${p.emoji} ${p.nombre}`, podio: p.top.map(t => ({ username: t.username, n: `×${t.n}` })) },
+      tarjeta: { kicker: `${p.emoji} ${categoria}`, titulo: ganadorTxt, podio: p.top.map(t => ({ username: t.username, n: `×${t.n}` })) },
     })
   }
 
@@ -496,7 +502,7 @@ function armarHistorias(d: Datos): Historia[] {
     const seg = (n: number) => (n < 60 ? `${Math.round(n)} s` : n < 3600 ? `${Math.round(n / 60)} min` : `${Math.round(n / 360) / 10} h`)
     h.push({
       key: 'madrugadores', colores: col(),
-      cuerpo: <><Kicker>Los más rápidos para inscribirse</Kicker><Titulo>⚡ Dedo más rápido del oeste</Titulo><Podio top={c.madrugadores} unidad={n => seg(Number(n))} /><Texto>Tiempo típico desde que abren hasta que se anotan.</Texto></>,
+      cuerpo: <><Kicker>Los más rápidos para inscribirse</Kicker><Titulo>⚡ Dedo más rápido del oeste</Titulo><Podio top={c.madrugadores} unidad={n => seg(Number(n))} /><Texto>Promedio desde que abren hasta que se anotan. Solo cuentan los que jugaron más de 10 partidos.</Texto></>,
       tarjeta: { kicker: 'Los más rápidos para inscribirse', titulo: '⚡ Dedo más rápido', podio: c.madrugadores.map(t => ({ username: t.username, n: seg(t.n) })) },
     })
   }
@@ -640,9 +646,18 @@ export default function WrappedPage() {
   const [compartiendo, setCompartiendo] = useState(false)
   const [aviso, setAviso] = useState('')
   const [verComo, setVerComo] = useState('')
+  // Arranca con un toque ("Dale play"): los navegadores no dejan sonar música
+  // sin un gesto del usuario, y el paso automático también espera a ese toque.
+  const [empezado, setEmpezado] = useState(false)
+  const [sonido, setSonido] = useState(true)
+  const [sostenido, setSostenido] = useState(false)
+  const musica = useRef<MusicaWrapped | null>(null)
+  const barra = useRef<HTMLDivElement | null>(null)
+  const transcurrido = useRef(0)
+  const inicioToque = useRef(0)
 
   const cargar = useCallback(async (jugador: string) => {
-    setDatos(null); setError(''); setIdx(0)
+    setDatos(null); setError(''); setIdx(0); transcurrido.current = 0
     try {
       const r = await fetch(`/api/wrapped${jugador ? `?jugador=${encodeURIComponent(jugador)}` : ''}`)
       const d = await r.json().catch(() => ({}))
@@ -656,7 +671,63 @@ export default function WrappedPage() {
   const historias = useMemo(() => (datos ? armarHistorias(datos) : []), [datos])
   const actual = historias[idx]
 
-  const ir = (d: number) => setIdx(i => Math.max(0, Math.min(historias.length - 1, i + d)))
+  const ir = useCallback((d: number) => {
+    transcurrido.current = 0
+    setIdx(i => Math.max(0, Math.min(historias.length - 1, i + d)))
+  }, [historias.length])
+
+  const empezar = (conMusica: boolean) => {
+    setEmpezado(true)
+    if (!musica.current) musica.current = new MusicaWrapped()
+    if (conMusica) setSonido(musica.current.arrancar())
+    else setSonido(false)
+  }
+
+  const alternarSonido = () => {
+    if (!musica.current) musica.current = new MusicaWrapped()
+    if (sonido) { musica.current.silenciar(true); setSonido(false) }
+    else { musica.current.silenciar(false); setSonido(musica.current.arrancar()) }
+  }
+
+  // Whoosh al cambiar de historia.
+  useEffect(() => { if (empezado && idx > 0) musica.current?.whoosh() }, [idx, empezado])
+
+  // Con la app en segundo plano: la música se pausa (si no, sigue sonando en
+  // el bolsillo) y el paso automático también, porque usa requestAnimationFrame.
+  useEffect(() => {
+    const vis = () => {
+      if (document.hidden) musica.current?.pausar()
+      else if (sonido && empezado) musica.current?.reanudar()
+    }
+    document.addEventListener('visibilitychange', vis)
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [sonido, empezado])
+  useEffect(() => () => musica.current?.detener(), [])
+
+  // Paso automático: cada historia dura según cuánto texto tiene (5 a 12 s).
+  // Mantener el dedo encima la pausa, como en Instagram. La barra se mueve
+  // tocando el DOM directo: re-renderizar la página 60 veces por segundo
+  // reiniciaría las animaciones.
+  useEffect(() => {
+    if (!empezado || !historias.length) return
+    const ultima = idx === historias.length - 1
+    // innerText y no textContent: este último suma el CSS de la mascota (su
+    // <style>) y toda historia salía con la duración máxima.
+    const largo = ((document.querySelector('.wrapped-entra') as HTMLElement | null)?.innerText ?? '').length
+    const dur = Math.min(12000, Math.max(5000, 3500 + largo * 30))
+    let previo = performance.now()
+    let raf = 0
+    const paso = (t: number) => {
+      if (!sostenido && !compartiendo) transcurrido.current += t - previo
+      previo = t
+      const k = Math.min(1, transcurrido.current / dur)
+      if (barra.current) barra.current.style.width = `${k * 100}%`
+      if (k >= 1 && !ultima) { ir(1); return }
+      raf = requestAnimationFrame(paso)
+    }
+    raf = requestAnimationFrame(paso)
+    return () => cancelAnimationFrame(raf)
+  }, [idx, empezado, sostenido, compartiendo, historias.length, ir])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -721,13 +792,22 @@ export default function WrappedPage() {
       {/* Barras de progreso */}
       <div style={{ position: 'absolute', top: 'max(10px, env(safe-area-inset-top))', left: 12, right: 12, display: 'flex', gap: 4, zIndex: 3 }}>
         {historias.map((s, k) => (
-          <div key={s.key} style={{ flex: 1, height: 3, borderRadius: 2, background: k <= idx ? '#fff' : 'rgba(255,255,255,0.3)' }} />
+          <div key={s.key} style={{ flex: 1, height: 3, borderRadius: 2, overflow: 'hidden', background: k < idx ? '#fff' : 'rgba(255,255,255,0.3)' }}>
+            {k === idx && <div ref={barra} style={{ height: '100%', width: '0%', background: '#fff' }} />}
+          </div>
         ))}
       </div>
 
       {/* Cerrar y, para admins, ver el de otro */}
       <div style={{ position: 'absolute', top: 'calc(max(10px, env(safe-area-inset-top)) + 12px)', left: 8, right: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 3, gap: 8 }}>
-        <Link href="/" aria-label="Cerrar" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 26, textDecoration: 'none' }}>✕</Link>
+        <div style={{ display: 'flex', alignItems: 'center' }}>
+          <Link href="/" aria-label="Cerrar" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 26, textDecoration: 'none' }}>✕</Link>
+          {empezado && (
+            <button onClick={alternarSonido} aria-label={sonido ? 'Silenciar música' : 'Activar música'} style={{ width: 44, height: 44, background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer' }}>
+              {sonido ? '🔊' : '🔇'}
+            </button>
+          )}
+        </div>
         {datos.es_admin && datos.jugadores && (
           <select
             value={verComo}
@@ -751,7 +831,15 @@ export default function WrappedPage() {
         role="button"
         tabIndex={0}
         aria-label={`Historia ${idx + 1} de ${historias.length}. Toca a la derecha para seguir, a la izquierda para volver.`}
-        onClick={e => ir(e.clientX < window.innerWidth / 3 ? -1 : 1)}
+        onPointerDown={() => { inicioToque.current = Date.now(); setSostenido(true) }}
+        onPointerUp={() => setSostenido(false)}
+        onPointerCancel={() => setSostenido(false)}
+        onPointerLeave={() => setSostenido(false)}
+        onClick={e => {
+          // Un toque largo fue para pausar, no para pasar de historia.
+          if (Date.now() - inicioToque.current > 350) return
+          ir(e.clientX < window.innerWidth / 3 ? -1 : 1)
+        }}
         style={{
           position: 'absolute', left: 0, right: 0, top: 'calc(max(10px, env(safe-area-inset-top)) + 70px)', bottom: 96,
           padding: '0 24px 24px', overflowY: 'auto', zIndex: 2, maxWidth: 560, margin: '0 auto', cursor: 'pointer',
@@ -773,6 +861,22 @@ export default function WrappedPage() {
           </div>
         </div>
       </div>
+
+      {/* Arranque: el primer toque prende la música y el paso automático. */}
+      {!empezado && (
+        <div style={{ position: 'absolute', inset: 0, zIndex: 5, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 12, padding: '0 24px calc(max(18px, env(safe-area-inset-bottom)) + 90px)', background: 'linear-gradient(transparent 45%, rgba(0,0,0,0.55))' }}>
+          <button
+            onClick={() => empezar(true)}
+            className="w-grande"
+            style={{ minHeight: 64, padding: '0 38px', borderRadius: 999, border: 'none', background: '#fff', color: '#111', fontSize: 22, fontWeight: 800, cursor: 'pointer', boxShadow: '0 10px 40px rgba(0,0,0,0.4)' }}
+          >
+            ▶ Dale play 🎵
+          </button>
+          <button onClick={() => empezar(false)} style={{ minHeight: 44, background: 'none', border: 'none', color: '#fff', opacity: 0.85, fontSize: 15, textDecoration: 'underline', cursor: 'pointer' }}>
+            Ver sin música
+          </button>
+        </div>
+      )}
 
       {/* Compartir */}
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 'max(18px, env(safe-area-inset-bottom))', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, zIndex: 3 }}>

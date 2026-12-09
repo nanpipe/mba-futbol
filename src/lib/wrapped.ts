@@ -494,7 +494,9 @@ export function calcularWrapped(e: WEntrada): { club: WClub; jugadores: Map<stri
     .sort((a, b) => b.n - a.n || a.username.localeCompare(b.username))
     .slice(0, 3)
   const madrugadores = todos
-    .filter(([, j]) => j.inscripcion && j.inscripcion.veces >= 5)
+    // Más de 10 partidos (pedido del club): con pocos, uno que se anotó rápido
+    // dos veces le gana a quien lo hace todas las semanas.
+    .filter(([, j]) => j.jugados > 10 && j.inscripcion && j.inscripcion.veces >= 5)
     .map(([, j]) => ({ username: j.username, avatar_url: j.avatar_url, n: j.inscripcion!.promedio_seg }))
     .sort((a, b) => a.n - b.n || a.username.localeCompare(b.username))
     .slice(0, 3)

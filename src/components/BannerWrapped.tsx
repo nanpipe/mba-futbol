@@ -38,7 +38,7 @@ export function BannerWrapped() {
       <span style={{ flex: 1, minWidth: 0 }}>
         <span className="display" style={{ display: 'block', fontSize: 26, letterSpacing: '0.04em', lineHeight: 1 }}>Tu MBA Wrapped {anio}</span>
         <span style={{ display: 'block', fontSize: 14, opacity: 0.9, marginTop: 4 }}>
-          {soloAdmins ? 'Vista previa: solo la ves tú (superadmin)' : 'Tu año en la cancha. Todo vale.'}
+          {soloAdmins ? 'Vista previa: solo la ven los admins' : 'Tu año en la cancha. Todo vale.'}
         </span>
       </span>
       <span style={{ fontSize: 22 }}>→</span>

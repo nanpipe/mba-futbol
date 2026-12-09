@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { PlayerAvatar } from '@/components/PlayerAvatar'
 import type { WJugador, WClub, WPartidoRef, WConteo } from '@/lib/wrapped'
 import { compartirTarjeta, type TarjetaSpec } from '@/lib/wrappedTarjeta'
 import { Mascota, type MascotaId } from '@/components/wrapped/mascotas'
@@ -82,7 +83,7 @@ function CopiarNequi() {
 const signo = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`
 
 // Historias con mucho texto: mascota más chica para que entren sin desplazar.
-const LARGAS = new Set(['chela', 'claude', 'puntaje', 'factos', 'la-app', 'gente', 'cierre'])
+const LARGAS = new Set(['chela', 'claude', 'puntaje', 'factos', 'la-app', 'gente', 'cierre', 'amuleto'])
 
 // Confeti fijo (no aleatorio en cada render: con Math.random el servidor y el
 // navegador pintarían distinto y React se queja de la hidratación).
@@ -161,6 +162,23 @@ function Podio({ top, unidad }: { top: WConteo[] | { username: string; n: number
     </ol>
   )
 }
+/** Tú y el otro, con avatares, y el símbolo de la relación en el medio. */
+function Pareja({ yo, otro, simbolo }: { yo: { username: string; avatar_url: string | null }; otro: { username: string; avatar_url: string | null }; simbolo: string }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '6px 0 10px' }}>
+      <div style={{ textAlign: 'center', width: 76 }}>
+        <PlayerAvatar url={yo.avatar_url} username={yo.username} size={64} borderColor="#fff" />
+        <div style={{ fontSize: 13, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>tú</div>
+      </div>
+      <span className="w-grande" style={{ fontSize: 34 }}>{simbolo}</span>
+      <div style={{ textAlign: 'center', width: 76 }}>
+        <PlayerAvatar url={otro.avatar_url} username={otro.username} size={64} borderColor="#fff" />
+        <div style={{ fontSize: 13, marginTop: 4, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{otro.username}</div>
+      </div>
+    </div>
+  )
+}
+
 function Curva({ serie }: { serie: number[] }) {
   if (serie.length < 2) return null
   const min = Math.min(...serie), max = Math.max(...serie)
@@ -339,9 +357,9 @@ function armarHistorias(d: Datos): Historia[] {
         key: 'gente', colores: col(),
         cuerpo: <>
           <Kicker>Tu gente</Kicker>
-          {y.socio && <><Titulo>Tu socio: {y.socio.username}</Titulo><Texto>{y.socio.juntos} partidos en el mismo equipo, ganaron {y.socio.ganados}. Ya parecen matrimonio.</Texto></>}
-          {y.nemesis && <Texto>😈 Tu némesis: <strong>{y.nemesis.username}</strong>. Te ganó {y.nemesis.perdidas} de las {y.nemesis.de} veces que estuvo al frente.</Texto>}
-          {y.victima && <Texto>🎯 Tu cliente: <strong>{y.victima.username}</strong>. Le ganaste {y.victima.ganadas} de {y.victima.de}.</Texto>}
+          {y.socio && <><Titulo>Tu socio: {y.socio.username}</Titulo><Pareja yo={y} otro={y.socio} simbolo="🤝" /><Texto>{y.socio.juntos} partidos en el mismo equipo, ganaron {y.socio.ganados}. Ya parecen matrimonio.</Texto></>}
+          {y.nemesis && <><Pareja yo={y} otro={y.nemesis} simbolo="😈" /><Texto>Tu némesis: <strong>{y.nemesis.username}</strong>. Te ganó {y.nemesis.perdidas} de las {y.nemesis.de} veces que estuvo al frente.</Texto></>}
+          {y.victima && <><Pareja yo={y} otro={y.victima} simbolo="🎯" /><Texto>Tu cliente: <strong>{y.victima.username}</strong>. Le ganaste {y.victima.ganadas} de {y.victima.de}.</Texto></>}
         </>,
         tarjeta: {
           kicker: 'Mi gente', titulo: y.socio ? `Socio: ${y.socio.username}` : 'Mi gente',
@@ -359,8 +377,8 @@ function armarHistorias(d: Datos): Historia[] {
         key: 'amuleto', colores: col(),
         cuerpo: <>
           <Kicker>Ciencia de datos de camerino</Kicker>
-          {y.amuleto && <><Titulo>🍀 Tu amuleto: {y.amuleto.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.amuleto.pct_con}%</strong> ({y.amuleto.g_con} de {y.amuleto.n_con} partidos). Sin él, el {y.amuleto.pct_sin}% ({y.amuleto.g_sin} de {y.amuleto.n_sin}).</Texto></>}
-          {y.pavoso && <><div style={{ height: y.amuleto ? 22 : 0 }} /><Titulo>🐈‍⬛ Tu pavoso: {y.pavoso.username}</Titulo><Texto>Con él en tu equipo ganas el <strong>{y.pavoso.pct_con}%</strong> ({y.pavoso.g_con} de {y.pavoso.n_con} partidos). Sin él, el {y.pavoso.pct_sin}% ({y.pavoso.g_sin} de {y.pavoso.n_sin}). No es personal… o sí.</Texto></>}
+          {y.amuleto && <><Titulo>Tu amuleto: {y.amuleto.username}</Titulo><Pareja yo={y} otro={y.amuleto} simbolo="🍀" /><Texto>Con él ganas el <strong>{y.amuleto.pct_con}%</strong> ({y.amuleto.g_con} de {y.amuleto.n_con} partidos). Sin él, el {y.amuleto.pct_sin}% ({y.amuleto.g_sin} de {y.amuleto.n_sin}).</Texto></>}
+          {y.pavoso && <><div style={{ height: y.amuleto ? 10 : 0 }} /><Titulo>Tu pavoso: {y.pavoso.username}</Titulo><Pareja yo={y} otro={y.pavoso} simbolo="🐈‍⬛" /><Texto>Con él ganas el <strong>{y.pavoso.pct_con}%</strong> ({y.pavoso.g_con} de {y.pavoso.n_con}). Sin él, el {y.pavoso.pct_sin}% ({y.pavoso.g_sin} de {y.pavoso.n_sin}). No es personal… o sí.</Texto></>}
         </>,
         tarjeta: {
           kicker: 'Ciencia de datos de camerino', titulo: y.amuleto ? `Amuleto: ${y.amuleto.username}` : `Pavoso: ${y.pavoso!.username}`,
@@ -648,8 +666,10 @@ export default function WrappedPage() {
   const [verComo, setVerComo] = useState('')
   // Arranca con un toque ("Dale play"): los navegadores no dejan sonar música
   // sin un gesto del usuario, y el paso automático también espera a ese toque.
+  // La música no es opcional (decisión del club): no hay "sin música" ni
+  // botón de silenciar. El toque de "Dale play" es solo porque el navegador
+  // no deja sonar nada sin uno.
   const [empezado, setEmpezado] = useState(false)
-  const [sonido, setSonido] = useState(true)
   const [sostenido, setSostenido] = useState(false)
   const musica = useRef<MusicaWrapped | null>(null)
   const barra = useRef<HTMLDivElement | null>(null)
@@ -676,17 +696,10 @@ export default function WrappedPage() {
     setIdx(i => Math.max(0, Math.min(historias.length - 1, i + d)))
   }, [historias.length])
 
-  const empezar = (conMusica: boolean) => {
+  const empezar = () => {
     setEmpezado(true)
     if (!musica.current) musica.current = new MusicaWrapped()
-    if (conMusica) setSonido(musica.current.arrancar())
-    else setSonido(false)
-  }
-
-  const alternarSonido = () => {
-    if (!musica.current) musica.current = new MusicaWrapped()
-    if (sonido) { musica.current.silenciar(true); setSonido(false) }
-    else { musica.current.silenciar(false); setSonido(musica.current.arrancar()) }
+    musica.current.arrancar()
   }
 
   // Whoosh al cambiar de historia.
@@ -697,11 +710,11 @@ export default function WrappedPage() {
   useEffect(() => {
     const vis = () => {
       if (document.hidden) musica.current?.pausar()
-      else if (sonido && empezado) musica.current?.reanudar()
+      else if (empezado) musica.current?.reanudar()
     }
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
-  }, [sonido, empezado])
+  }, [empezado])
   useEffect(() => () => musica.current?.detener(), [])
 
   // Paso automático: cada historia dura según cuánto texto tiene (5 a 12 s).
@@ -802,11 +815,6 @@ export default function WrappedPage() {
       <div style={{ position: 'absolute', top: 'calc(max(10px, env(safe-area-inset-top)) + 12px)', left: 8, right: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 3, gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <Link href="/" aria-label="Cerrar" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 26, textDecoration: 'none' }}>✕</Link>
-          {empezado && (
-            <button onClick={alternarSonido} aria-label={sonido ? 'Silenciar música' : 'Activar música'} style={{ width: 44, height: 44, background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer' }}>
-              {sonido ? '🔊' : '🔇'}
-            </button>
-          )}
         </div>
         {datos.es_admin && datos.jugadores && (
           <select
@@ -866,15 +874,13 @@ export default function WrappedPage() {
       {!empezado && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 5, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', gap: 12, padding: '0 24px calc(max(18px, env(safe-area-inset-bottom)) + 90px)', background: 'linear-gradient(transparent 45%, rgba(0,0,0,0.55))' }}>
           <button
-            onClick={() => empezar(true)}
+            onClick={empezar}
             className="w-grande"
             style={{ minHeight: 64, padding: '0 38px', borderRadius: 999, border: 'none', background: '#fff', color: '#111', fontSize: 22, fontWeight: 800, cursor: 'pointer', boxShadow: '0 10px 40px rgba(0,0,0,0.4)' }}
           >
             ▶ Dale play 🎵
           </button>
-          <button onClick={() => empezar(false)} style={{ minHeight: 44, background: 'none', border: 'none', color: '#fff', opacity: 0.85, fontSize: 15, textDecoration: 'underline', cursor: 'pointer' }}>
-            Ver sin música
-          </button>
+          <span style={{ fontSize: 14, opacity: 0.85 }}>🔊 Súbele el volumen</span>
         </div>
       )}
 

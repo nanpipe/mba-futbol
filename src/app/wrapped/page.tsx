@@ -83,7 +83,7 @@ function CopiarNequi() {
 const signo = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`
 
 // Historias con mucho texto: mascota más chica para que entren sin desplazar.
-const LARGAS = new Set(['chela', 'claude', 'puntaje', 'factos', 'la-app', 'gente', 'cierre', 'amuleto'])
+const LARGAS = new Set(['chela', 'detras', 'puntaje', 'factos', 'la-app', 'gente', 'cierre', 'amuleto'])
 
 // Confeti fijo (no aleatorio en cada render: con Math.random el servidor y el
 // navegador pintarían distinto y React se queja de la hidratación).
@@ -578,16 +578,16 @@ function armarHistorias(d: Datos): Historia[] {
     tarjeta: { kicker: `MBA FC · la app en ${anio}`, titulo: 'jugadores nuevos', grande: String(c.nuevos_jugadores), lineas: [`🙋 ${c.invitados_distintos} invitados jugaron ${c.invitados_jugaron} veces`, `⚽ ${puntos(c.goles)} goles en ${c.partidos} partidos`] },
   })
   h.push({
-    key: 'claude', colores: ['#1c1917', '#c2410c'], emoji: '🤖', confeti: true,
+    key: 'detras', colores: ['#1c1917', '#c2410c'], emoji: '⚙️', confeti: true,
     cuerpo: <>
-      <Kicker>Y yo qué, ¿no cuento? — Claude & ▲ Vercel</Kicker>
-      <Titulo>Mi año detrás de la app</Titulo>
+      <Kicker>Y la app, ¿no cuenta?</Kicker>
+      <Titulo>El año de la app de MBA Club</Titulo>
       <Texto>⏱️ En el aire desde el 23 de marzo: <strong><EnElAire desde={DEV.desde} /></strong> (si no se cayó nunca; que sepamos, no).</Texto>
-      <Texto>🚀 <strong>{puntos(DEV.cambios)}</strong> cambios publicados en {DEV.dias} días (yo metí mano en <strong>{puntos(DEV.conClaude)}</strong>), <strong>+{puntos(DEV.lineasMas)}</strong> líneas y {DEV.migraciones} cambios a la base.</Texto>
+      <Texto>🚀 <strong>{puntos(DEV.cambios)}</strong> cambios publicados en {DEV.dias} días, <strong>+{puntos(DEV.lineasMas)}</strong> líneas de código y {DEV.migraciones} cambios a la base.</Texto>
       <Texto>🌙 Hora favorita para programar: las {DEV.horaFavorita > 12 ? DEV.horaFavorita - 12 : DEV.horaFavorita} {DEV.horaFavorita >= 12 ? 'PM' : 'AM'}. Y {DEV.madrugadas} cambios entre medianoche y las 5 AM. Alguien no duerme.</Texto>
-      <Texto>Hey, me lo merezco. 🫡 <span style={{ opacity: 0.7, fontSize: 15 }}>(datos al {DEV.corteAl})</span></Texto>
+      <Texto>Hey, se lo merece. 🫡 <span style={{ opacity: 0.7, fontSize: 15 }}>(datos al {DEV.corteAl})</span></Texto>
     </>,
-    tarjeta: { kicker: 'Claude & Vercel · detrás de la app', titulo: 'cambios publicados', grande: puntos(DEV.cambios), lineas: [`${DEV.dias} días de trabajo · +${puntos(DEV.lineasMas)} líneas`, `${DEV.madrugadas} cambios entre medianoche y las 5 AM`] },
+    tarjeta: { kicker: 'La app de MBA Club · detrás de cámaras', titulo: 'cambios publicados', grande: puntos(DEV.cambios), lineas: [`${DEV.dias} días de trabajo · +${puntos(DEV.lineasMas)} líneas`, `${DEV.madrugadas} cambios entre medianoche y las 5 AM`] },
   })
 
   if (y) {
@@ -650,7 +650,7 @@ function armarHistorias(d: Datos): Historia[] {
     registro: 'cronometro', 'mis-bajas': y && y.bajas_tarde > 0 ? 'cerveza' : 'pedo',
     club: 'balon', firmes: 'musculo', pedo: 'pedo', tajada: 'cerveza', escaladores: 'cohete',
     madrugadores: 'cronometro', queridos: 'corazon', odiados: 'pulgarAbajo', goleada: 'fuego', cierre: 'trofeo',
-    'la-app': 'balon', claude: 'cohete', chela: 'cerveza',
+    'la-app': 'balon', detras: 'cohete', chela: 'cerveza',
   }
   // Cada categoría trae la suya, sin repetir. El club renombra y crea
   // categorías ("La más perrota", "El salao"…), así que se busca por id y

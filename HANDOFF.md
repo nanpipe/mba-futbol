@@ -97,7 +97,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20260917_votos_sin_politicas.sql` | corrida o innecesaria | las 3 políticas que buscaba eran `{public}`, así que `quitar_politicas_public` las barrió igual. Estado final verificado: `votos_reconocimiento` sin políticas |
 | `20260917_habilidad_precision.sql` | corrida | el usuario vio su rating corregido (3.3 → 3.05) |
 | `20260917_ausencia.sql` | corrida | `profiles.ausente_desde` / `ausente_hasta`. Se deduce del recálculo total del 2026-09-17: `applyMatchRatings` pide esas columnas y devolvió ratings con dispersión real (2.78–4.00), cosa imposible si el `select` estuviera fallando. |
-| `20261223_rpc_solo_servidor.sql` | **pendiente** | cierra las funciones de la lista de espera, hoy ejecutables con la llave pública. No depende de ningún código |
+| `20261223_rpc_solo_servidor.sql` | corrida | cierra las funciones de la lista de espera, que se podían ejecutar con la llave pública |
 | `20261112_fondo_movimientos.sql` | corrida | `fondo_movimientos`. La carga de la historia (`supabase/correcciones/20261112_fondo_historia.sql`) también se corrió. Verificado contra producción: 48 movimientos, 44 aportes por 627.000, 2 pendientes, 2 sin recoger, 2 aportes sin partido (5 y 8 de mayo) y 7 partidos jugados sin renglón |
 
 ---

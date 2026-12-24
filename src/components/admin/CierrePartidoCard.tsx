@@ -94,7 +94,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
   const p = pendiente.partido
   const esMini = p.tipo === 'minitorneo'
   const yaJugado = p.jugado === true
-  const lleno = pendiente.confirmados > pendiente.auto_jugado_min
+  const lleno = pendiente.confirmados >= pendiente.auto_jugado_min
   const fechaTxt = new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
 
   const responderSi = async () => {
@@ -171,7 +171,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
         <>
           {lleno && (
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 12, lineHeight: 1.5 }}>
-              Con más de {pendiente.auto_jugado_min} confirmados lo damos por jugado.
+              Con {pendiente.auto_jugado_min} o más confirmados lo damos por jugado.
             </div>
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

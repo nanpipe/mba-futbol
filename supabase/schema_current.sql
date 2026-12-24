@@ -217,7 +217,8 @@ CREATE INDEX IF NOT EXISTS idx_equipos_club ON public.equipos(club_id);
 
 -- Back-fill FK on invitados now that equipos exists
 ALTER TABLE public.invitados
-  ADD CONSTRAINT IF NOT EXISTS invitados_equipo_id_fkey
+  DROP CONSTRAINT IF EXISTS invitados_equipo_id_fkey,
+  ADD CONSTRAINT invitados_equipo_id_fkey
   FOREIGN KEY (equipo_id) REFERENCES public.equipos(id) ON DELETE SET NULL;
 
 

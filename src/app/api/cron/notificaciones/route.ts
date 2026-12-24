@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendPush, isDeadPushError } from '@/lib/push'
-import { calcularVentanaPartido, MIN_CONFIRMADOS_AUTO_JUGADO } from '@/lib/partidos'
+import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { programaApertura, programaRecordatorio } from '@/lib/notifHorario'
 import { RECURRENCIA_KEY, parsePlantillas, fechasPorCrear, DIAS_SEMANA } from '@/lib/recurrencia'
 import { abrirEvaluaciones, contarConfirmados } from '@/lib/partidoCierre'
@@ -235,18 +235,18 @@ export async function GET(req: NextRequest) {
 
   // ── Match close-out: one hour after kickoff ──────────────────────────────
   // The match leaves the home screen and needs an answer to "¿se jugó?". A full
-  // match (more than MIN_CONFIRMADOS_AUTO_JUGADO, guests included) is taken as
+  // match (minimoAutoJugado of its own cupos, guests included) is taken as
   // played: votes open straight away and admins are only asked for score and
   // photo. Anything smaller is the admins' call, so they get the question.
   {
     const { data: porCerrar, error: cierreErr } = await admin
       .from('partidos')
-      .select('id, club_id, fecha, hora, dia_semana, jugado')
+      .select('id, club_id, fecha, hora, dia_semana, cupos_total, jugado')
       .in('fecha', [ayerStr, hoyCol])
       .eq('cierre_procesado', false)
     if (cierreErr) console.error('[cron] cierre query FAILED:', cierreErr.message)
 
-    type PorCerrar = { id: string; club_id: string; fecha: string; hora: string | null; dia_semana: string; jugado: boolean | null }
+    type PorCerrar = { id: string; club_id: string; fecha: string; hora: string | null; dia_semana: string; cupos_total: number; jugado: boolean | null }
     for (const p of (porCerrar ?? []) as PorCerrar[]) {
       if (now < calcularVentanaPartido(p, now).termina) continue
 
@@ -262,7 +262,7 @@ export async function GET(req: NextRequest) {
       if (p.jugado !== null) continue
 
       const confirmados = await contarConfirmados(admin, p.id)
-      if (confirmados > MIN_CONFIRMADOS_AUTO_JUGADO) {
+      if (confirmados >= minimoAutoJugado(p.cupos_total)) {
         await admin.from('partidos').update({ jugado: true }).eq('id', p.id).is('jugado', null)
         let pushEnviados = 0
         try { pushEnviados = (await abrirEvaluaciones(admin, p.id, p.club_id, { soloPrimeraVez: true })).push_enviados }

@@ -52,19 +52,6 @@ export default function RegistroPage() {
       return
     }
 
-    // Server-side IP check (reads real IP + checks DB — can't be bypassed client-side)
-    try {
-      const checkRes = await fetch('/api/auth/check-registro', { method: 'POST' })
-      const checkData = await checkRes.json()
-      if (checkData.blocked) {
-        setError('Ya existe una cuenta registrada desde este dispositivo. Solo se permite una cuenta por dispositivo.')
-        setLoading(false)
-        return
-      }
-    } catch {
-      // Si falla, continuar (el admin puede revisar)
-    }
-
     // Verificar username disponible (server-side: profiles is not readable
     // from the browser before login)
     const dispRes = await fetch('/api/auth/resolver', {
@@ -87,7 +74,7 @@ export default function RegistroPage() {
       options: {
         // Solo el username: lo elige el jugador y no da privilegios. La IP y el
         // club los sella el servidor abajo — mandarlos desde aquí dejaba que
-        // cualquiera se inventara la IP (saltándose "una cuenta por IP") o se
+        // cualquiera se inventara la IP que ve el admin o se
         // metiera a otro club poniendo su uuid.
         data: { username: usernameClean }
       }

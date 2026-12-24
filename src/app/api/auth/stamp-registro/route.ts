@@ -21,8 +21,7 @@ export const dynamic = 'force-dynamic'
  *
  * Si el club exige confirmar el correo, signUp no deja sesión y esta llamada no
  * hace nada: el perfil se queda sin IP. Preferimos un perfil sin IP a uno con
- * una IP inventada — el admin ve el hueco, y la regla de una cuenta por IP
- * nunca valida contra un dato falso.
+ * una IP inventada: el admin ve el hueco.
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()

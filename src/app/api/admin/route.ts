@@ -6,7 +6,7 @@ import { internalFetch } from '@/lib/internalFetch'
 import { logActivity } from '@/lib/activityLog'
 import { sendTestEmail, sendAperturaEmail } from '@/lib/email'
 import { abrirEvaluaciones, guardarResultado, traeResultado, contarConfirmados } from '@/lib/partidoCierre'
-import { calcularVentanaPartido, MIN_CONFIRMADOS_AUTO_JUGADO } from '@/lib/partidos'
+import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { fechaColombia } from '@/lib/promoHora'
 import { getClientIp } from '@/lib/rateLimit'
 import { AUSENCIA_MAX_DIAS, ausenteEn } from '@/lib/ausencia'
@@ -146,7 +146,7 @@ export async function GET(req: NextRequest) {
     const now = new Date()
     const { data, error } = await admin
       .from('partidos')
-      .select('id, fecha, dia_semana, hora, tipo, jugado, resultado, foto_url, evaluaciones_abiertas')
+      .select('id, fecha, dia_semana, hora, cupos_total, tipo, jugado, resultado, foto_url, evaluaciones_abiertas')
       .eq('club_id', clubId)
       .gte('fecha', fechaColombia(new Date(now.getTime() - 3 * 86400000)))
       .lte('fecha', fechaColombia(now))
@@ -155,14 +155,14 @@ export async function GET(req: NextRequest) {
       console.error('[admin] cierre_pendiente:', error.message)
       return NextResponse.json({ ok: true, partido: null })
     }
-    type Row = { id: string; fecha: string; hora: string | null; jugado: boolean | null; resultado: string | null }
+    type Row = { id: string; fecha: string; hora: string | null; cupos_total: number; jugado: boolean | null; resultado: string | null }
     const partido = ((data ?? []) as Row[]).find(p =>
       now >= calcularVentanaPartido(p, now).termina &&
       (p.jugado === null || (p.jugado === true && !p.resultado))
     )
     if (!partido) return NextResponse.json({ ok: true, partido: null })
     const confirmados = await contarConfirmados(admin, partido.id)
-    return NextResponse.json({ ok: true, partido, confirmados, auto_jugado_min: MIN_CONFIRMADOS_AUTO_JUGADO })
+    return NextResponse.json({ ok: true, partido, confirmados, auto_jugado_min: minimoAutoJugado(partido.cupos_total) })
   }
 
   // Ficha de un jugador para el panel: lo mismo que ve él en su perfil, más el

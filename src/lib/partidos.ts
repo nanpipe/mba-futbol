@@ -11,8 +11,13 @@ const TZ = 'America/Bogota'
  */
 export const MATCH_VISIBLE_MS = 60 * 60 * 1000
 
-/** More than this many confirmed players (guests included) → assume it was played. */
-export const MIN_CONFIRMADOS_AUTO_JUGADO = 12
+/**
+ * Confirmados (invitados incluidos) desde los que el partido se da por jugado
+ * sin preguntar: lleno, o a uno de llenarse, según los cupos de ESE partido.
+ */
+export function minimoAutoJugado(cuposTotal: number): number {
+  return Math.max(1, cuposTotal - 1)
+}
 
 export interface VentanaPartido {
   abierta: boolean

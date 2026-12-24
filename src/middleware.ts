@@ -86,7 +86,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // ── CORS: block API requests from unexpected origins ──────────────────────
   if (pathname.startsWith('/api/')) {
     const origin = request.headers.get('origin')
-    if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    // La propia dirección siempre vale: cada club entra por la suya.
+    if (origin && origin !== `https://${hostname}` && !ALLOWED_ORIGINS.has(origin)) {
       return new NextResponse(JSON.stringify({ error: 'Forbidden' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },

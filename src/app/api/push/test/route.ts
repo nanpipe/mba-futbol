@@ -1,21 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { sendPush } from '@/lib/push'
 import { logActivity } from '@/lib/activityLog'
 import { getClubNombre } from '@/lib/club'
 
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: prof } = await admin.from('profiles').select('role, club_id').eq('id', user.id).single()
-  if (prof?.role !== 'admin' && prof?.role !== 'superadmin') return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  const clubId = (prof as { club_id?: string })?.club_id
-  if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
+  const clubId = yo.club_id
 
   let parsed: Record<string, unknown>
   try { parsed = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -36,6 +30,11 @@ export async function POST(req: NextRequest) {
     ? !!(await admin.from('partidos').select('id').eq('id', partido_id).eq('club_id', clubId).maybeSingle()).data
     : false
 
+  // Sin partido, estos grupos caían al final en "todos los suscriptores".
+  if ((group === 'confirmados' || group === 'espera' || group === 'todos_partido') && !partido_id) {
+    return NextResponse.json({ error: 'Falta el partido' }, { status: 400 })
+  }
+
   if (group === 'admins') {
     const { data } = await admin.from('profiles').select('id').eq('club_id', clubId).in('role', ['admin', 'superadmin'])
     groupPlayerIds = (data ?? []).map((p: { id: string }) => p.id)
@@ -54,7 +53,7 @@ export async function POST(req: NextRequest) {
 
   // Club filter as the backstop: whatever target was resolved above, a
   // subscription outside the caller's club can never be reached from here.
-  let query = admin.from('push_subscriptions').select('endpoint, p256dh, auth, player_id').eq('club_id', clubId)
+  let query = admin.from('push_subscriptions').select('endpoint, p256dh, auth, club_id, player_id').eq('club_id', clubId)
   if (groupPlayerIds !== null) {
     if (groupPlayerIds.length === 0) return NextResponse.json({ error: 'No hay jugadores en este grupo.' }, { status: 404 })
     query = (query as typeof query).in('player_id', groupPlayerIds)
@@ -90,10 +89,10 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const { data: adminProf } = await admin.from('profiles').select('username').eq('id', user.id).single()
   await logActivity({
-    user_id: user.id,
-    username: (adminProf as { username?: string } | null)?.username ?? null,
+    club_id: clubId,
+    user_id: yo.id,
+    username: yo.username,
     accion: 'push_manual',
     detalles: {
       grupo: group ?? (player_id ? 'individual' : 'todos'),

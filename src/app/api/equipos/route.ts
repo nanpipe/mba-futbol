@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 import { type JugadorEquipo } from '@/lib/teamBalancer'
 import { cargarContexto, calcularEquipos, persistirEquipos } from '@/lib/teamDraft'
@@ -9,25 +9,12 @@ import { getClubNombre } from '@/lib/club'
 
 export const dynamic = 'force-dynamic'
 
-async function getAdminUser(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-  const { data: p } = await supabase.from('profiles').select('role, username, club_id').eq('id', user.id).single()
-  if (p?.role !== 'admin' && p?.role !== 'superadmin') return null
-  return { ...user, username: (p as { username?: string })?.username ?? 'admin', club_id: (p as { club_id?: string })?.club_id }
-}
-
 // GET /api/equipos?partido_id=xxx — returns saved teams (any authenticated user)
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: profile } = await admin.from('profiles').select('club_id').eq('id', user.id).single()
-  if (!profile?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = profile.club_id
+  const clubId = yo.club_id
 
   const partido_id = req.nextUrl.searchParams.get('partido_id')
   if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
@@ -83,13 +70,10 @@ export async function GET(req: NextRequest) {
 
 // POST /api/equipos — admin actions
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const adminUser = await getAdminUser(supabase)
-  if (!adminUser) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  if (!adminUser.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = adminUser.club_id
+  const clubId = yo.club_id
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -123,11 +107,11 @@ export async function POST(req: NextRequest) {
     const esMinitorneo = !!equipoC
 
     const saved = await persistirEquipos(admin, partido_id as string, clubId, { equipoA, equipoB, equipoC })
-    if (!saved.ok) return NextResponse.json({ error: saved.error ?? 'Error guardando equipos' }, { status: 500 })
+    if (!saved.ok) return NextResponse.json({ error: saved.error ?? 'Error guardando equipos' }, { status: saved.status ?? 500 })
 
     await logActivity({
-      user_id: adminUser.id,
-      username: adminUser.username,
+      club_id: clubId, user_id: yo.id,
+      username: yo.username,
       accion: 'guardar_equipos',
       detalles: { partido_id, totalA: saved.totales[0], totalB: saved.totales[1], ...(esMinitorneo ? { totalC: saved.totales[2] } : {}) },
     })
@@ -179,7 +163,7 @@ export async function POST(req: NextRequest) {
     // Push notifications
     const { data: subs } = await admin
       .from('push_subscriptions')
-      .select('endpoint, p256dh, auth, player_id')
+      .select('endpoint, p256dh, auth, club_id, player_id')
       .in('player_id', playerIds)
 
     const { sendPush, isDeadPushError } = await import('@/lib/push')
@@ -203,6 +187,8 @@ export async function POST(req: NextRequest) {
 
     // Email fallback — players without push subscription
     const { sendEquipoConfirmado } = await import('@/lib/email')
+    const { slugDeClub } = await import('@/lib/push')
+    const clubSlug = await slugDeClub(clubId)
     const sinPush = (jAll as unknown as JugadorRow[])?.filter(j => !subsPlayerIds.has(j.player_id)) ?? []
     for (const jugador of sinPush) {
       const email = jugador.profiles?.email
@@ -211,11 +197,11 @@ export async function POST(req: NextRequest) {
       const colorEq = colorLabels[nombreEq] ?? nombreEq
       const compañeros = (nombresPorEquipo[nombreEq] ?? []).filter(n => n !== username)
       if (email) {
-        await sendEquipoConfirmado({ email, username, colorEq, compañeros, clubNombre: getClubNombre(req) }).catch(() => {})
+        await sendEquipoConfirmado({ email, username, colorEq, compañeros, clubNombre: getClubNombre(req), clubSlug }).catch(() => {})
       }
     }
 
-    await logActivity({ user_id: adminUser.id, username: adminUser.username, accion: 'confirmar_equipos', detalles: { partido_id } })
+    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'confirmar_equipos', detalles: { partido_id } })
     return NextResponse.json({ ok: true, mensaje: 'Equipos confirmados y jugadores notificados.' })
   }
 
@@ -224,7 +210,7 @@ export async function POST(req: NextRequest) {
     // FK on delete set null clears invitados.equipo_id automatically
     await admin.from('equipos').delete().eq('partido_id', partido_id as string).eq('club_id', clubId)
     await admin.from('partidos').update({ equipos_confirmados: false }).eq('id', partido_id as string).eq('club_id', clubId)
-    await logActivity({ user_id: adminUser.id, username: adminUser.username, accion: 'resetear_equipos', detalles: { partido_id } })
+    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'resetear_equipos', detalles: { partido_id } })
     return NextResponse.json({ ok: true, mensaje: 'Equipos eliminados.' })
   }
 
@@ -252,7 +238,7 @@ export async function POST(req: NextRequest) {
         rotacion_portero: r.rotacion_portero,
       }).eq('id', r.equipo_id).eq('club_id', clubId).eq('partido_id', partido_id as string)
     ))
-    await logActivity({ user_id: adminUser.id, username: adminUser.username, accion: 'guardar_rotacion', detalles: { partido_id } })
+    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_rotacion', detalles: { partido_id } })
     return NextResponse.json({ ok: true, mensaje: 'Rotaciones guardadas.' })
   }
 

@@ -1,11 +1,15 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { cargarMiembro } from '@/lib/miembroCliente'
+import { ErrorReintentar } from '@/components/ErrorReintentar'
+import { ErrorAlert } from '@/components/ErrorAlert'
 import Link from 'next/link'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { MSG } from '@/lib/design'
 import { useClub } from '@/hooks/useClub'
+import { moduloActivo } from '@/lib/modulos'
 import { TabPartidos } from '@/components/admin/tabs/TabPartidos'
 import { TabEquipos } from '@/components/admin/tabs/TabEquipos'
 import { TabJugadores } from '@/components/admin/tabs/TabJugadores'
@@ -35,7 +39,7 @@ const CORTO: Partial<Record<Tab, string>> = {
 }
 
 const ICON_TABS: { id: Tab; icon: string; title: string }[] = [
-  { id: 'fondo',     icon: '💰', title: 'Fondo MBA' },
+  { id: 'fondo',     icon: '💰', title: 'Fondo del club' },
   { id: 'ajustes',   icon: '⚙',  title: 'Configuración' },
   { id: 'historial', icon: '🕐', title: 'Historial' },
   { id: 'notifs',    icon: '🔔', title: 'Notificaciones' },
@@ -48,51 +52,57 @@ export default function AdminPage() {
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
   const club = useClub()
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState(false)
   const [players, setPlayers] = useState<Player[]>([])
   const [playerIdsWithPush, setPlayerIdsWithPush] = useState<Set<string>>(new Set())
   const [partidos, setPartidos] = useState<Partido[]>([])
   const [mensaje, setMensaje] = useState('')
-  const [usarUniforme, setUsarUniforme] = useState(true)
+  const usarUniforme = moduloActivo(club.settings, 'usar_uniforme')
+  const conFondo = moduloActivo(club.settings, 'usar_fondo')
+  const [errorJugadores, setErrorJugadores] = useState('')
+  // Se llena antes del primer cargarDatos; los tabs solo se pintan después.
+  const clubIdRef = useRef('')
 
   const cargarDatos = useCallback(async () => {
-    const [{ data: ps }, pushRes, { data: pts }, settingsRes] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select('id, username, email, role, baneado, aprobado, uniform, fecha_liberacion, razon_ban, ip_registro, created_at, avatar_url, habilidad, ausente_desde, ausente_hasta')
-        .order('created_at', { ascending: false }),
+    const [jugadores, pushRes, { data: pts }] = await Promise.all([
+      // El correo y la IP ya no son legibles desde el navegador.
+      fetch('/api/admin?accion=jugadores')
+        .then(r => r.json())
+        .catch(() => null),
       fetch('/api/admin?accion=push_subs'),
       supabase
         .from('partidos')
         .select('id, fecha, dia_semana, hora, cupos_total, hora_apertura, dias_antes_apertura, inscripciones(estado), invitados(estado), evaluaciones_abiertas, equipos_confirmados, resultado, goles_a, goles_b, notif_apertura_sent, tipo, puntos_blanco, puntos_negro, puntos_morado')
+        .eq('club_id', clubIdRef.current)
         .gte('fecha', new Date().toISOString().split('T')[0])
         .order('fecha', { ascending: true })
         .limit(8),
-      fetch('/api/admin?accion=settings'),
     ])
-    setPlayers((ps ?? []) as Player[])
+    if (jugadores?.ok) {
+      setPlayers(jugadores.jugadores as Player[])
+      setErrorJugadores('')
+    } else {
+      setErrorJugadores(jugadores?.error ?? 'No se pudieron cargar los jugadores. Recarga la página.')
+    }
     if (pushRes.ok) {
       const pushJson = await pushRes.json()
       setPlayerIdsWithPush(new Set<string>(pushJson.player_ids ?? []))
     }
     setPartidos((pts ?? []) as Partido[])
-    if (settingsRes.ok) {
-      const json = await settingsRes.json()
-      setUsarUniforme((json.settings ?? {})['usar_uniforme'] !== false)
-    }
   }, [supabase])
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) { window.location.href = '/login'; return }
-      const { data: prof } = await supabase.from('profiles').select('role').eq('id', user.id).single()
-      const role = (prof as { role?: string } | null)?.role
+    cargarMiembro().then(async m => {
+      if (!m) return
+      clubIdRef.current = m.club.id
+      const role = m.perfil.role
       if (role !== 'admin' && role !== 'superadmin') { window.location.href = '/'; return }
       setIsSuperAdmin(role === 'superadmin')
       setAuthed(true)
       await cargarDatos()
       setLoading(false)
-    })
-  }, [supabase, cargarDatos])
+    }).catch(() => setFallo(true))
+  }, [cargarDatos])
 
   const flash = useCallback((msg: string) => {
     setMensaje(msg)
@@ -115,6 +125,8 @@ export default function AdminPage() {
     return res.ok
   }, [flash, cargarDatos])
 
+  if (fallo) return <ErrorReintentar />
+
   if (authed === null || loading) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
@@ -129,12 +141,12 @@ export default function AdminPage() {
     <div style={{ minHeight: '100vh', paddingBottom: 80 }}>
       {/* Nav */}
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0', position: 'sticky', top: 0, zIndex: 30, background: 'var(--bg)' }}>
-        <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, whiteSpace: 'nowrap' }}>
             <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
             <span className="display" style={{ fontSize: 20, letterSpacing: '0.1em', color: 'var(--amber)' }}>ADMIN</span>
           </div>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em' }}>{(club?.nombre ?? 'FÚTBOL CLUB').toUpperCase()}</span>
+          <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em', minWidth: 0, textAlign: 'right' }}>{(club?.nombre ?? 'FÚTBOL CLUB').toUpperCase()}</span>
         </div>
       </nav>
 
@@ -151,6 +163,10 @@ export default function AdminPage() {
         )}
 
         {/* Access requests — always visible on any tab */}
+        {errorJugadores && (
+          <div style={{ marginBottom: 24 }}><ErrorAlert message={errorJugadores} /></div>
+        )}
+
         {pendientes.length > 0 && (
           <div className="fade-in" style={{
             background: '#130f00', border: '1px solid #5a4200',
@@ -217,7 +233,7 @@ export default function AdminPage() {
         <nav aria-label="Secciones del panel" style={{
           display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 32,
         }}>
-          {[...MAIN_TABS.map(t => ({ id: t.id, icon: MAIN_ICON[t.id], title: t.label })), ...ICON_TABS].map(({ id, icon, title }) => {
+          {[...MAIN_TABS.map(t => ({ id: t.id, icon: MAIN_ICON[t.id], title: t.label })), ...ICON_TABS].filter(t => t.id !== 'fondo' || conFondo).map(({ id, icon, title }) => {
             const sel = tab === id
             return (
               <button
@@ -242,6 +258,7 @@ export default function AdminPage() {
         {/* Tab content — conditional render keeps state isolated per tab */}
         {tab === 'partidos' && (
           <TabPartidos
+            clubId={clubIdRef.current}
             partidos={partidos}
             players={players}
             accionAdmin={accionAdmin}
@@ -269,10 +286,10 @@ export default function AdminPage() {
           />
         )}
         {tab === 'log'       && <TabLog active />}
-        {tab === 'historial' && <TabHistorial active />}
+        {tab === 'historial' && <TabHistorial active clubId={clubIdRef.current} />}
         {tab === 'notifs'    && <TabNotifs partidos={partidos} players={players} onFlash={flash} />}
         {tab === 'ajustes'   && <TabAjustes active isSuperAdmin={isSuperAdmin} />}
-        {tab === 'fondo'     && <TabFondo players={players} onFlash={flash} />}
+        {tab === 'fondo'     && conFondo && <TabFondo players={players} onFlash={flash} />}
 
         {/* Version footer */}
         <div style={{ textAlign: 'center', padding: '48px 0 16px' }}>

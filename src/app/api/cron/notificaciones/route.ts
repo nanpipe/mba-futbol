@@ -1,6 +1,9 @@
+import { CASTIGO_NO_VOTAR_KEY } from '@/lib/reconocimientos'
+import { leerTodo } from '@/lib/paginar'
+import { moduloActivo } from '@/lib/modulos'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { sendPush, isDeadPushError } from '@/lib/push'
+import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { programaApertura, programaRecordatorio } from '@/lib/notifHorario'
 import { RECURRENCIA_KEY, parsePlantillas, fechasPorCrear, DIAS_SEMANA } from '@/lib/recurrencia'
@@ -33,7 +36,7 @@ function verifyCron(req: NextRequest) {
 
 async function sendToMany(
   admin: ReturnType<typeof createAdminClient>,
-  subs: { endpoint: string; p256dh: string; auth: string }[],
+  subs: { endpoint: string; p256dh: string; auth: string; club_id: string }[],
   payload: { title: string; body: string; url?: string }
 ): Promise<number> {
   const results = await Promise.allSettled(
@@ -60,10 +63,16 @@ type Settings = Record<string, unknown>
 async function getClubSettings(
   admin: AdminClient,
   clubId: string,
-  cache: Map<string, Settings>
-): Promise<Settings> {
+  cache: Map<string, Settings | null>
+): Promise<Settings | null> {
   if (cache.has(clubId)) return cache.get(clubId)!
-  const { data } = await admin.from('app_settings').select('key, value').eq('club_id', clubId)
+  const { data, error } = await admin.from('app_settings').select('key, value').eq('club_id', clubId)
+  // null = no se pudo leer: ese club se salta esta pasada, sin marcar nada como hecho.
+  if (error) {
+    console.error('[cron] ajustes del club', clubId, error.message)
+    cache.set(clubId, null)
+    return null
+  }
   // Keep RAW values: booleans stay booleans, strings (e.g. hora_promo_invitados)
   // stay strings — the old `=== true` coercion destroyed string settings.
   const s: Settings = {}
@@ -71,6 +80,10 @@ async function getClubSettings(
   cache.set(clubId, s)
   return s
 }
+
+type PartidoBase = { id: string; club_id: string; fecha: string; dia_semana: string; hora: string | null; hora_apertura: string | null; dias_antes_apertura: number | null; tipo: string | null; lugar: string | null }
+type AperturaCandidates = PartidoBase & { notif_apertura_at: string | null }
+type RecordatorioCandidates = PartidoBase & { notif_recordatorio_at: string | null }
 
 type JugadorClub = { id: string } & Ausencia
 
@@ -100,7 +113,7 @@ async function getClubNombreById(
 ): Promise<string> {
   if (cache.has(clubId)) return cache.get(clubId)!
   const { data } = await admin.from('clubs').select('nombre').eq('id', clubId).single()
-  const nombre = (data as { nombre?: string } | null)?.nombre ?? 'MBA Fútbol Club'
+  const nombre = (data as { nombre?: string } | null)?.nombre ?? 'el club'
   cache.set(clubId, nombre)
   return nombre
 }
@@ -130,7 +143,7 @@ export async function GET(req: NextRequest) {
     cierres: 0,
   }
 
-  const settingsCache = new Map<string, Settings>()
+  const settingsCache = new Map<string, Settings | null>()
   const playerIdsCache = new Map<string, JugadorClub[]>()
   const clubNombreCache = new Map<string, string>()
 
@@ -152,6 +165,9 @@ export async function GET(req: NextRequest) {
         .from('partidos').select('fecha').eq('club_id', fila.club_id).gte('fecha', hoyCol)
       const ocupadas = new Set(((existentes ?? []) as { fecha: string }[]).map(r => r.fecha))
 
+      const ajustes = await getClubSettings(admin, fila.club_id, settingsCache)
+      if (!ajustes) continue
+      const conMini = moduloActivo(ajustes, 'usar_minitorneo')
       const porCrear: Record<string, unknown>[] = []
       const actualizadas = plantillas.map(pl => {
         const fechas = fechasPorCrear(pl, hoyCol, ocupadas)
@@ -166,7 +182,7 @@ export async function GET(req: NextRequest) {
             hora_apertura: pl.hora_apertura,
             dias_antes_apertura: pl.dias_antes,
             inscripcion_abierta: false,
-            tipo: pl.tipo,
+            tipo: conMini ? pl.tipo : 'normal',
             ...(pl.lugar ? { lugar: pl.lugar } : {}),
           })
           // Se marca ocupada de una: dos plantillas del mismo día no pueden
@@ -250,6 +266,9 @@ export async function GET(req: NextRequest) {
     for (const p of (porCerrar ?? []) as PorCerrar[]) {
       if (now < calcularVentanaPartido(p, now).termina) continue
 
+      const settings = await getClubSettings(admin, p.club_id, settingsCache)
+      if (!settings) continue
+
       // Claim before anything slow — the cron ticks every minute.
       const { data: claim } = await admin.from('partidos')
         .update({ cierre_procesado: true })
@@ -268,10 +287,11 @@ export async function GET(req: NextRequest) {
         try { pushEnviados = (await abrirEvaluaciones(admin, p.id, p.club_id, { soloPrimeraVez: true })).push_enviados }
         catch (e) { console.error('[cron] abrirEvaluaciones (auto jugado):', e) }
         await logActivity({ club_id: p.club_id, accion: 'auto_partido_jugado', detalles: { partido_id: p.id, fecha: p.fecha, confirmados, push_enviados: pushEnviados } })
+        const conVotacion = moduloActivo(settings, 'usar_votacion')
         await notifyAdmins(
           admin, p.club_id, 'cierre',
           `✅ Partido del ${p.dia_semana} jugado`,
-          `Hubo ${confirmados} confirmados, así que lo marcamos como jugado y abrimos las votaciones. Falta el marcador y la foto.`
+          `Hubo ${confirmados} confirmados, así que lo marcamos como jugado${conVotacion ? ' y abrimos las votaciones' : ''}. Falta el marcador y la foto.`
         )
       } else {
         await logActivity({ club_id: p.club_id, accion: 'cierre_pendiente', detalles: { partido_id: p.id, fecha: p.fecha, confirmados } })
@@ -295,6 +315,8 @@ export async function GET(req: NextRequest) {
   const cerrarVotacion = async (
     partidoId: string, clubId: string | undefined, fecha: string, razon: 'plazo' | 'todos_votaron'
   ) => {
+    // Antes de cerrar: si no se sabe qué módulos tiene, se deja abierta y se reintenta.
+    if (clubId && !(await getClubSettings(admin, clubId, settingsCache))) return
     // El update va condicionado a que siga abierta: si dos caminos coinciden en
     // el mismo tic, solo uno reparte reconocimientos.
     const { data: cerrado } = await admin
@@ -416,8 +438,12 @@ export async function GET(req: NextRequest) {
         if (p.notif_votar_sent) continue
 
         const settings = await getClubSettings(admin, p.club_id, settingsCache)
+        if (!settings) continue
         const ch = channelsFor(settings, 'recordatorio_votar')
         if (!ch.email && !ch.push) continue
+        if (!moduloActivo(settings, 'usar_votacion')) continue
+        // Solo se amenaza con el puntaje si de verdad se le va a restar.
+        const castigo = moduloActivo(settings, 'usar_rating') && settings[CASTIGO_NO_VOTAR_KEY] !== false
 
         const [{ data: confirmados }, { data: votos }, { data: thumbs }] = await Promise.all([
           admin.from('inscripciones').select('player_id').eq('partido_id', p.id).eq('estado', 'confirmado'),
@@ -445,16 +471,17 @@ export async function GET(req: NextRequest) {
         }
 
         const clubNombre = await getClubNombreById(admin, p.club_id, clubNombreCache)
+        const clubSlug = await slugDeClub(p.club_id)
         let enviadosPush = 0, enviadosEmail = 0
 
         if (ch.push) {
           const { data: subs } = await admin
-            .from('push_subscriptions').select('endpoint, p256dh, auth').in('player_id', faltan)
+            .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').in('player_id', faltan)
           for (const sub of subs ?? []) {
             try {
               await sendPush(sub, {
                 title: '⏰ Te faltan tus votos',
-                body: `Evalúa el partido del ${p.dia_semana}. Cierran a medianoche, o pierdes 0.02 de puntaje.`,
+                body: `Evalúa el partido del ${p.dia_semana}. Cierran a medianoche${castigo ? ', o pierdes 0.02 de puntaje' : ''}.`,
                 url: `/evaluar/${p.id}`,
               })
               enviadosPush++
@@ -473,7 +500,7 @@ export async function GET(req: NextRequest) {
               .filter(pr => pr.email)
               .map(pr => sendRecordatorioVotarEmail({
                 email: pr.email!, username: pr.username,
-                diaSemana: p.dia_semana, partidoId: p.id, clubNombre,
+                diaSemana: p.dia_semana, partidoId: p.id, clubNombre, clubSlug, castigo,
               }))
           )
           enviadosEmail = res.filter(r => r.status === 'fulfilled').length
@@ -496,15 +523,17 @@ export async function GET(req: NextRequest) {
   // la pantalla que le dice al admin cuándo sale el aviso tiene que usar la
   // misma cuenta que lo manda.
 
-  const { data: aperturaCandidates } = await admin
+  // Sin tope: era global y un club con muchos partidos dejaba a otro sin aviso.
+  const aperturaCandidates = await leerTodo<AperturaCandidates>((desde, hasta) => admin
     .from('partidos')
     .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_apertura_at, tipo, lugar')
     .gte('fecha', hoyCol)
     .eq('notif_apertura_sent', false)
     .order('fecha', { ascending: true })
-    .limit(20)
+    .order('id')
+    .range(desde, hasta))
 
-  const aperturaDue = (aperturaCandidates ?? []).filter(p => {
+  const aperturaDue = aperturaCandidates.filter(p => {
     const ts = (p as { notif_apertura_at?: string | null }).notif_apertura_at
     return now >= programaApertura(p, ts).cuando
   })
@@ -513,7 +542,9 @@ export async function GET(req: NextRequest) {
     const clubId = (partido as { club_id: string }).club_id
     const clubPlayerIds = await getClubPlayerIds(admin, clubId, playerIdsCache, partido.fecha)
     const clubNombre = await getClubNombreById(admin, clubId, clubNombreCache)
+    const clubSlug = await slugDeClub(clubId)
     const settings = await getClubSettings(admin, clubId, settingsCache)
+    if (!settings) continue
     const ch = channelsFor(settings, 'apertura')
     const matchHora = partido.hora?.substring(0, 5) ?? '19:00'
     const lugar = (partido as { lugar?: string | null }).lugar
@@ -524,7 +555,7 @@ export async function GET(req: NextRequest) {
     if (ch.push) {
       const { data: subs } = await admin
         .from('push_subscriptions')
-        .select('endpoint, p256dh, auth')
+        .select('endpoint, p256dh, auth, club_id')
         .in('player_id', clubPlayerIds)
 
       results.apertura += await sendToMany(admin, subs ?? [], {
@@ -552,6 +583,7 @@ export async function GET(req: NextRequest) {
           hora: matchHora,
           lugar,
           clubNombre,
+          clubSlug,
         }))
       )
       results.apertura_email += sent.filter(r => r.status === 'fulfilled' && r.value.ok).length
@@ -579,15 +611,17 @@ export async function GET(req: NextRequest) {
   // Fires 9 hours before the match (or at admin-set timestamp). Ver la nota de
   // arriba: la cuenta es de lib/notifHorario.
 
-  const { data: recordatorioCandidates } = await admin
+  // Sin tope: era global y un club con muchos partidos dejaba a otro sin aviso.
+  const recordatorioCandidates = await leerTodo<RecordatorioCandidates>((desde, hasta) => admin
     .from('partidos')
     .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_recordatorio_at, tipo, lugar')
     .gte('fecha', hoyCol)
     .eq('notif_recordatorio_sent', false)
     .order('fecha', { ascending: true })
-    .limit(20)
+    .order('id')
+    .range(desde, hasta))
 
-  const recordatorioDue = (recordatorioCandidates ?? []).filter(p => {
+  const recordatorioDue = recordatorioCandidates.filter(p => {
     const ts = (p as { notif_recordatorio_at?: string | null }).notif_recordatorio_at
     return now >= programaRecordatorio(p, ts).cuando
   })
@@ -595,6 +629,7 @@ export async function GET(req: NextRequest) {
   for (const partido of recordatorioDue) {
     const clubId = (partido as { club_id: string }).club_id
     const settings = await getClubSettings(admin, clubId, settingsCache)
+    if (!settings) continue
     const ch = channelsFor(settings, 'recordatorio')
     const clubNombre = await getClubNombreById(admin, clubId, clubNombreCache)
     const matchHora = partido.hora?.substring(0, 5) ?? '19:00'
@@ -611,7 +646,7 @@ export async function GET(req: NextRequest) {
       if (ch.push) {
         const { data: subs } = await admin
           .from('push_subscriptions')
-          .select('endpoint, p256dh, auth')
+          .select('endpoint, p256dh, auth, club_id')
           .in('player_id', confirmedIds)
 
         const recLugar = (partido as { lugar?: string | null }).lugar
@@ -650,9 +685,9 @@ export async function GET(req: NextRequest) {
   const { data: partidos, error: partidosErr } = await admin
     .from('partidos')
     .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_dia_antes_sent, notif_cupos_sent, cupos_total, evaluaciones_abiertas, equipos_confirmados, equipos_autogenerados, tipo, lugar')
-    .gte('fecha', hoyCol)
+    // Solo lo que este bloque atiende (hoy y mañana), de todos los clubes.
+    .in('fecha', [hoyCol, mananaCol])
     .order('fecha', { ascending: true })
-    .limit(20)
 
   // Everything below — día-antes, cupos, guest promotion, auto-draft — depends
   // on this one query. It failed silently for months over a column that was
@@ -674,6 +709,7 @@ export async function GET(req: NextRequest) {
     const matchHora = partido.hora?.substring(0, 5) ?? '19:00'
 
     const settings = await getClubSettings(admin, clubId, settingsCache)
+    if (!settings) continue
     const clubPlayerIds = await getClubPlayerIds(admin, clubId, playerIdsCache, partido.fecha)
 
     const sendDiaAntes  = settings['notif_dia_antes']  !== false
@@ -698,7 +734,7 @@ export async function GET(req: NextRequest) {
       if (confirmedIds.length > 0) {
         const { data: subs } = await admin
           .from('push_subscriptions')
-          .select('endpoint, p256dh, auth')
+          .select('endpoint, p256dh, auth, club_id')
           .in('player_id', confirmedIds)
 
         const daLugar = (partido as { lugar?: string | null }).lugar
@@ -735,7 +771,7 @@ export async function GET(req: NextRequest) {
         // Push → club players NOT already on the list
         const subsQuery = admin
           .from('push_subscriptions')
-          .select('endpoint, p256dh, auth')
+          .select('endpoint, p256dh, auth, club_id')
           .in('player_id', clubPlayerIds)
 
         const { data: subs } = inscritosIds.length > 0
@@ -755,34 +791,36 @@ export async function GET(req: NextRequest) {
     // (default 2 PM Colombia; without this gate they promoted at midnight)
     const promoHour = parsePromoHour(settings['hora_promo_invitados'])
     const colHour = horaColombia(now)
-    if (promoverInvitados && partido.fecha === hoyCol && colHour >= promoHour) {
-      // Confirmed guests occupy spots too — counting only inscripciones let the
-      // promotion overfill the match.
-      const [{ count: confirmados }, { count: invConfirmados }] = await Promise.all([
-        admin.from('inscripciones').select('id', { count: 'exact', head: true })
-          .eq('partido_id', partido.id).eq('estado', 'confirmado'),
-        admin.from('invitados').select('id', { count: 'exact', head: true })
-          .eq('partido_id', partido.id).eq('estado', 'confirmado'),
-      ])
+    if (partido.fecha === hoyCol && colHour >= promoHour) {
+      if (promoverInvitados) {
+        // Confirmed guests occupy spots too — counting only inscripciones let the
+        // promotion overfill the match.
+        const [{ count: confirmados }, { count: invConfirmados }] = await Promise.all([
+          admin.from('inscripciones').select('id', { count: 'exact', head: true })
+            .eq('partido_id', partido.id).eq('estado', 'confirmado'),
+          admin.from('invitados').select('id', { count: 'exact', head: true })
+            .eq('partido_id', partido.id).eq('estado', 'confirmado'),
+        ])
 
-      const cuposLibres = partido.cupos_total - (confirmados ?? 0) - (invConfirmados ?? 0)
-      if (cuposLibres > 0) {
-        const { data: invitadosPendientes } = await admin
-          .from('invitados')
-          .select('id')
-          .eq('partido_id', partido.id)
-          .eq('estado', 'espera')
-          .order('posicion_espera', { ascending: true })
-          .limit(cuposLibres)
+        const cuposLibres = partido.cupos_total - (confirmados ?? 0) - (invConfirmados ?? 0)
+        if (cuposLibres > 0) {
+          const { data: invitadosPendientes } = await admin
+            .from('invitados')
+            .select('id')
+            .eq('partido_id', partido.id)
+            .eq('estado', 'espera')
+            .order('posicion_espera', { ascending: true })
+            .limit(cuposLibres)
 
-        for (const inv of invitadosPendientes ?? []) {
-          await admin.from('invitados')
-            .update({ estado: 'confirmado', posicion_espera: null })
-            .eq('id', inv.id)
-          // Tell the guest (and whoever invited them) they're in.
-          try { await notificarInvitadoConfirmado(admin, inv.id) }
-          catch (e) { console.error('[cron] notificarInvitadoConfirmado:', e) }
-          results.invitados++
+          for (const inv of invitadosPendientes ?? []) {
+            await admin.from('invitados')
+              .update({ estado: 'confirmado', posicion_espera: null })
+              .eq('id', inv.id)
+            // Tell the guest (and whoever invited them) they're in.
+            try { await notificarInvitadoConfirmado(admin, inv.id) }
+            catch (e) { console.error('[cron] notificarInvitadoConfirmado:', e) }
+            results.invitados++
+          }
         }
       }
 
@@ -818,10 +856,12 @@ export async function GET(req: NextRequest) {
               const ids = (confirmadosIns ?? []).map((i: { player_id: string }) => i.player_id)
               if (ids.length) {
                 const { data: subs } = await admin
-                  .from('push_subscriptions').select('endpoint, p256dh, auth').in('player_id', ids)
+                  .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').in('player_id', ids)
                 await sendToMany(admin, subs ?? [], {
                   title: '🧩 Alineación sugerida',
-                  body: `Ya está la alineación del ${partido.dia_semana}. Míralo y dinos si te parece pareja.`,
+                  body: moduloActivo(settings, 'usar_votos_alineacion')
+                    ? `Ya está la alineación del ${partido.dia_semana}. Míralo y dinos si te parece pareja.`
+                    : `Ya está la alineación del ${partido.dia_semana}.`,
                   url: '/',
                 })
               }
@@ -829,6 +869,8 @@ export async function GET(req: NextRequest) {
               console.error('[cron] auto_borrador falló:', res.error)
             }
           } catch (e) {
+            // Falló antes de armar nada (p. ej. no se pudo leer un módulo): se reintenta.
+            await admin.from('partidos').update({ equipos_autogenerados: false }).eq('id', partido.id)
             console.error('[cron] generarBorradorAuto:', e)
           }
         }
@@ -852,9 +894,9 @@ export async function GET(req: NextRequest) {
       const fechaFormateada = fecha.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', timeZone: 'America/Bogota' })
       const { sendPromovido } = await import('@/lib/email')
       const notifClubId = (notif as Record<string, unknown>).club_id as string | undefined
-      const notifClubNombre = notifClubId ? await getClubNombreById(admin, notifClubId, clubNombreCache) : 'MBA Fútbol Club'
+      const notifClubNombre = notifClubId ? await getClubNombreById(admin, notifClubId, clubNombreCache) : 'el club'
       const emailResult = await sendPromovido({ email: notif.email, username: notif.username, fechaPartido: fechaFormateada, diaSemana, clubNombre: notifClubNombre })
-      const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth').eq('player_id', notif.player_id)
+      const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth, club_id').eq('player_id', notif.player_id)
       for (const sub of subs ?? []) {
         try {
           await sendPush(sub, { title: '¡Entraste al partido!', body: `Cupo confirmado para el ${diaSemana} ${fechaFormateada} ⚽`, url: '/' })

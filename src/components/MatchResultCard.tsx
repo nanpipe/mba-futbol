@@ -1,5 +1,7 @@
 'use client'
 
+import { useClub } from '@/hooks/useClub'
+import { moduloActivo } from '@/lib/modulos'
 import { useState } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { formatDelta, explicarMotivo } from '@/lib/puntaje'
@@ -158,7 +160,7 @@ function formatHora12(hora?: string | null): string {
  * Result block for a finished match: photo, winner (normal score or minitorneo
  * points) and badge winners. Used on the home page (last match) and /historial.
  */
-export function MatchResultCard({ titulo, partido, badges, marca, movimientos, miId }: {
+export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marca, movimientos: movGuardados, miId }: {
   titulo: string
   partido: MatchResult
   badges: MatchBadge[]
@@ -170,6 +172,9 @@ export function MatchResultCard({ titulo, partido, badges, marca, movimientos, m
   miId?: string | null
 }) {
   const p = partido
+  const ajustes = useClub().settings
+  const badges = moduloActivo(ajustes, 'usar_votacion') ? badgesGuardados : []
+  const movimientos = moduloActivo(ajustes, 'usar_rating') ? movGuardados : undefined
   // Un empate son DOS filas en player_badges, una por ganador. Sin agrupar, la
   // tarjeta repetía la categoría ("La más perrota" dos veces con nombres
   // distintos) y parecía un error de conteo. Agrupadas se lee lo que es.

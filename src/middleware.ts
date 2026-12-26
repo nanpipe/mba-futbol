@@ -1,11 +1,10 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { CLUB_COOKIE, MBAFC_CLUB_ID, opcionesCookieClub } from '@/lib/club'
+import { HOST_VIEJO, slugValido } from '@/lib/slugs'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
-const MBAFC_CLUB_ID = 'a0000000-0000-0000-0000-000000000001'
-const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? 'mba-futbol.app'
-
 const ALLOWED_ORIGINS = new Set([
   process.env.NEXT_PUBLIC_SITE_URL ?? 'https://mba-futbol.vercel.app',
   'http://localhost:3000',
@@ -50,38 +49,71 @@ function checkRateLimit(ip: string, pathname: string): boolean {
   return true
 }
 
-// ─── Club resolver (5-min cache) ─────────────────────────────────────────────
-const slugCache = new Map<string, { id: string; nombre: string; slug: string; subscription_status: string; expires: number }>()
+// ─── Club resolver ───────────────────────────────────────────────────────────
+type Club = { id: string; nombre?: string; slug: string; subscription_status?: string }
 
-async function resolveClubBySlug(slug: string) {
-  const cached = slugCache.get(slug)
-  if (cached && Date.now() < cached.expires) return cached
+// Guarda también los que no existen (60 s), para que probar enlaces al azar no
+// sea una consulta por petición. Con tope: la clave la escribe el visitante.
+const clubCache = new Map<string, { club: Club | null; expires: number }>()
+const CACHE_MAX = 500
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  )
+async function resolveClub(col: 'id' | 'slug', valor: string): Promise<Club | null | 'error'> {
+  const key = `${col}:${valor}`
+  const cached = clubCache.get(key)
+  if (cached && Date.now() < cached.expires) return cached.club
 
-  const { data } = await supabase
-    .from('clubs')
-    .select('id, nombre, slug, subscription_status')
-    .eq('slug', slug)
-    .single()
+  try {
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    )
+    const { data, error } = await supabase
+      .from('clubs')
+      .select('id, nombre, slug, subscription_status')
+      .eq(col, valor)
+      .maybeSingle()
+    if (error) throw error
 
-  if (!data) return null
-
-  const entry = { ...data, expires: Date.now() + 5 * 60 * 1000 }
-  slugCache.set(slug, entry)
-  return entry
+    if (clubCache.size >= CACHE_MAX) clubCache.delete(clubCache.keys().next().value!)
+    clubCache.set(key, { club: data, expires: Date.now() + (data ? 5 * 60_000 : 60_000) })
+    return data
+  } catch (err) {
+    console.error('[middleware] club:', err)
+    return 'error'
+  }
 }
 
-const CLUB_HEADERS = ['x-club-id', 'x-club-slug', 'x-club-nombre', 'x-club-status']
+const CLUB_HEADERS = ['x-club-id', 'x-club-slug', 'x-club-nombre', 'x-club-status', 'x-club-explicito']
 
 // ─── Main middleware ──────────────────────────────────────────────────────────
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl
   const hostname = request.headers.get('host') ?? ''
+
+  // ── Mudanza a futbolmba.com ──────────────────────────────────────────────
+  if (hostname === 'mba.futbolmba.com' || hostname === 'www.futbolmba.com') {
+    const destino = new URL('https://futbolmba.com')
+    // Asignado y no concatenado: "//otro.com" como ruta no cambia de sitio.
+    destino.pathname = pathname
+    destino.search = request.nextUrl.search
+    return NextResponse.redirect(destino, 308)
+  }
+  if (hostname === 'futbolmba.com' && pathname === '/mudanza') {
+    return NextResponse.redirect(new URL('/', request.url))
+  }
+  // La dirección vieja no redirige: la app instalada abriría la nueva en un
+  // navegador incrustado y nadie se enteraría de que tiene que reinstalar.
+  // Siguen vivas las rutas que llama un servidor (pg_cron e internalFetch), que
+  // apuntan aquí hasta cambiar el SQL y las variables; cada una pide su secreto.
+  if (hostname === HOST_VIEJO && pathname !== '/api/notify' && !pathname.startsWith('/api/cron/')) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'La app se mudó a futbolmba.com' }, { status: 410 })
+    }
+    const limpios = new Headers(request.headers)
+    for (const h of CLUB_HEADERS) limpios.delete(h)
+    return NextResponse.rewrite(new URL('/mudanza', request.url), { request: { headers: limpios } })
+  }
 
   // ── CORS: block API requests from unexpected origins ──────────────────────
   if (pathname.startsWith('/api/')) {
@@ -111,26 +143,45 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     )
   }
 
-  // ── Club resolution from subdomain ───────────────────────────────────────
+  // ── /<slug> — la entrada de cada club ────────────────────────────────────
+  // Pone la cookie y redirige a la misma ruta sin el slug.
+  let entrada: { slug: string; destino: URL } | null = null
+  const [, primero = '', ...resto] = pathname.split('/')
+  if ((request.method === 'GET' || request.method === 'HEAD') && slugValido(primero)) {
+    const encontrado = await resolveClub('slug', primero)
+    if (encontrado && encontrado !== 'error') {
+      // Las barras de sobra se quitan: "//otro.com" sería otro sitio.
+      const ruta = '/' + resto.join('/').replace(/^\/+/, '')
+      entrada = { slug: encontrado.slug, destino: new URL(ruta + request.nextUrl.search, request.url) }
+    }
+  }
+
+  // ── Club activo ──────────────────────────────────────────────────────────
   // Resolved BEFORE the response is built, so the values can be forwarded to
   // route handlers as REQUEST headers. Setting them on the response only sends
   // them to the browser — handlers never saw them, so getClubId(req) was
   // reading whatever the caller chose to send.
-  let club: { id: string; slug: string; nombre?: string; subscription_status?: string }
-
-  if (hostname.startsWith('localhost') || hostname.startsWith('127.0.0.1')) {
-    club = { id: MBAFC_CLUB_ID, slug: 'mbafc' }
-  } else {
-    const escapedRoot = ROOT_DOMAIN.replace(/\./g, '\\.')
-    const subMatch = hostname.match(new RegExp(`^([a-z0-9-]+)\\.${escapedRoot}$`))
-    if (subMatch && subMatch[1] !== 'www') {
-      const resolved = await resolveClubBySlug(subMatch[1])
-      if (!resolved) return new NextResponse('Club not found', { status: 404 })
-      club = resolved
+  const cookie = request.cookies.get(CLUB_COOKIE)?.value
+  let club: Club | null = null
+  let explicito = false
+  let borrarCookie = false
+  if (cookie !== undefined && !entrada) {
+    const resuelto = slugValido(cookie) ? await resolveClub('slug', cookie) : null
+    if (resuelto === 'error') {
+      // Mejor no responder que responder con los datos de otro club.
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json({ error: 'Servicio no disponible. Intenta de nuevo.' }, { status: 503 })
+      }
+    } else if (resuelto) {
+      club = resuelto
+      explicito = true
     } else {
-      // Root domain or preview URL — default tenant.
-      club = { id: MBAFC_CLUB_ID, slug: 'mbafc' }
+      borrarCookie = true
     }
+  }
+  if (!club) {
+    const porDefecto = await resolveClub('id', MBAFC_CLUB_ID)
+    club = porDefecto && porDefecto !== 'error' ? porDefecto : { id: MBAFC_CLUB_ID, slug: 'mba' }
   }
 
   // Strip anything the caller sent under these names before setting our own.
@@ -139,8 +190,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   for (const h of CLUB_HEADERS) reqHeaders.delete(h)
   reqHeaders.set('x-club-id', club.id)
   reqHeaders.set('x-club-slug', club.slug)
-  if (club.nombre) reqHeaders.set('x-club-nombre', club.nombre)
+  if (club.nombre) reqHeaders.set('x-club-nombre', encodeURIComponent(club.nombre))
   if (club.subscription_status) reqHeaders.set('x-club-status', club.subscription_status)
+  if (explicito) reqHeaders.set('x-club-explicito', '1')
 
   // ── Supabase session refresh ──────────────────────────────────────────────
   let supabaseResponse = NextResponse.next({ request: { headers: reqHeaders } })
@@ -153,6 +205,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         getAll() { return request.cookies.getAll() },
         setAll(cookiesToSet: { name: string; value: string; options?: object }[]) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          // Para que las rutas lean la sesión ya refrescada y no la vencida.
+          reqHeaders.set('cookie', request.headers.get('cookie') ?? '')
           supabaseResponse = NextResponse.next({ request: { headers: reqHeaders } })
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
@@ -164,8 +218,14 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
   await supabase.auth.getUser()
 
-  supabaseResponse.cookies.set('__club_id', club.id, { path: '/', sameSite: 'lax' })
-  supabaseResponse.cookies.set('__club_slug', club.slug, { path: '/', sameSite: 'lax' })
+  if (entrada) {
+    const redireccion = NextResponse.redirect(entrada.destino)
+    supabaseResponse.cookies.getAll().forEach(c => redireccion.cookies.set(c))
+    redireccion.cookies.set(CLUB_COOKIE, entrada.slug, opcionesCookieClub(request))
+    return redireccion
+  }
+
+  if (borrarCookie) supabaseResponse.cookies.set(CLUB_COOKIE, '', { path: '/', maxAge: 0 })
 
   return supabaseResponse
 }

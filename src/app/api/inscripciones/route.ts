@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { safeError, isUUID } from '@/lib/validation'
 import { internalFetch } from '@/lib/internalFetch'
@@ -23,22 +23,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
   }
 
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
+  const clubId = yo.club_id
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: profile } = await supabase
+  const { data: profile, error: profileErr } = await admin
     .from('profiles')
-    .select('baneado, fecha_liberacion, username, uniform, aprobado, club_id, ausente_desde, ausente_hasta')
-    .eq('id', user.id)
+    .select('baneado, fecha_liberacion, username, uniform, ausente_desde, ausente_hasta')
+    .eq('id', yo.id)
     .single()
 
-  if (!profile?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = profile.club_id
+  if (profileErr || !profile) return NextResponse.json({ error: 'Error leyendo tu perfil.' }, { status: 500 })
 
-  if (!profile?.aprobado) {
+  if (!yo.aprobado) {
     return NextResponse.json({ error: 'Tu cuenta aún no ha sido aprobada por el administrador.' }, { status: 403 })
   }
 
@@ -90,7 +88,7 @@ export async function POST(req: NextRequest) {
     .from('inscripciones')
     .select('id, estado')
     .eq('partido_id', partido_id)
-    .eq('player_id', user.id)
+    .eq('player_id', yo.id)
     .single()
 
   if (checkErr && checkErr.code !== 'PGRST116') return NextResponse.json({ error: 'Error verificando inscripción.' }, { status: 500 })
@@ -141,7 +139,7 @@ export async function POST(req: NextRequest) {
     // No uniform → always espera
   } else if (tieneUniforme && spotsLibres) {
     // Uniform + spots free → confirmed
-    const { error } = await admin.from('inscripciones').insert({ club_id: clubId, partido_id, player_id: user.id, estado: 'confirmado' })
+    const { error } = await admin.from('inscripciones').insert({ club_id: clubId, partido_id, player_id: yo.id, estado: 'confirmado' })
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
 
     // ── Race reconciliation ──────────────────────────────────────────────────
@@ -167,15 +165,15 @@ export async function POST(req: NextRequest) {
         if (rpcErr) console.error('[inscripciones] race-demote incrementar failed:', rpcErr.message)
         await admin.from('inscripciones').update({ estado: 'espera', posicion_espera: 1 }).eq('id', loser.id).eq('estado', 'confirmado')
       }
-      const yoDemovido = losers.some(l => l.player_id === user.id)
+      const yoDemovido = losers.some(l => l.player_id === yo.id)
       if (yoDemovido) {
-        await logActivity({ user_id: user.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'espera', razon: 'cupo_lleno_carrera' } })
+        await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'espera', razon: 'cupo_lleno_carrera' } })
         await pushAdmins('⏳ Nueva inscripción (espera)', `${profile.username} en lista de espera — ${dia}`)
         return NextResponse.json({ estado: 'espera', posicion_espera: 1 })
       }
     }
 
-    await logActivity({ user_id: user.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado' } })
+    await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado' } })
     await pushAdmins('✅ Nueva inscripción', `${profile.username} se inscribió (confirmado) — ${dia}`)
     return NextResponse.json({ estado: 'confirmado' })
   } else if (tieneUniforme && !spotsLibres && !equiposConfirmados) {
@@ -194,9 +192,9 @@ export async function POST(req: NextRequest) {
       if (rpcErr) console.error('[inscripciones] incrementar_posiciones_espera failed:', rpcErr.message)
       const { error: bumpErr } = await admin.from('inscripciones').update({ estado: 'espera', posicion_espera: 1 }).eq('id', toBump.id)
       if (bumpErr) console.error('[inscripciones] bump update failed:', bumpErr.message)
-      const { error } = await admin.from('inscripciones').insert({ club_id: clubId, partido_id, player_id: user.id, estado: 'confirmado' })
+      const { error } = await admin.from('inscripciones').insert({ club_id: clubId, partido_id, player_id: yo.id, estado: 'confirmado' })
       if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
-      await logActivity({ user_id: user.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado_prioridad' } })
+      await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado_prioridad' } })
       await logActivity({ user_id: toBump.player_id, accion: 'bumped_espera', detalles: { partido_id, fecha: partido.fecha, bumped_by: profile.username } })
       await pushAdmins('✅ Nueva inscripción (uniforme)', `${profile.username} entró confirmado — ${dia}`)
       return NextResponse.json({ estado: 'confirmado', prioridad: true })
@@ -208,25 +206,20 @@ export async function POST(req: NextRequest) {
   const { data: posicion, error: posErr } = await admin.rpc('siguiente_posicion_espera', { p_partido_id: partido_id })
   if (posErr) console.error('[inscripciones] siguiente_posicion_espera failed:', posErr.message)
   const { error } = await admin.from('inscripciones').insert({
-    club_id: clubId, partido_id, player_id: user.id, estado: 'espera', posicion_espera: posicion
+    club_id: clubId, partido_id, player_id: yo.id, estado: 'espera', posicion_espera: posicion
   })
   if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
-  await logActivity({ user_id: user.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'espera', posicion_espera: posicion } })
+  await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'espera', posicion_espera: posicion } })
   await pushAdmins('⏳ Nueva inscripción (espera)', `${profile.username} en lista de espera #${posicion} — ${dia}`)
   return NextResponse.json({ estado: 'espera', posicion_espera: posicion })
 }
 
 // DELETE /api/inscripciones — cancelar inscripción
 export async function DELETE(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: profileForClub } = await admin.from('profiles').select('club_id').eq('id', user.id).single()
-  if (!profileForClub?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = profileForClub.club_id
+  const clubId = yo.club_id
 
   let body: { partido_id?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Cuerpo inválido' }, { status: 400 }) }
@@ -237,28 +230,27 @@ export async function DELETE(req: NextRequest) {
   const { data: inscripcion } = await admin
     .from('inscripciones')
     .select('id, estado')
+    .eq('club_id', clubId)
     .eq('partido_id', partido_id)
-    .eq('player_id', user.id)
+    .eq('player_id', yo.id)
     .single()
 
   if (!inscripcion) return NextResponse.json({ error: 'No estás inscrito en este partido' }, { status: 404 })
 
   // Fetch info needed for admin notification before deletion
-  const [{ data: playerProfile }, { data: partidoInfo }] = await Promise.all([
-    admin.from('profiles').select('username, club_id').eq('id', user.id).single(),
-    admin.from('partidos').select('fecha, dia_semana').eq('id', partido_id as string).single(),
-  ])
-  const bajaClubId = (playerProfile as { club_id?: string } | null)?.club_id
+  const { data: partidoInfo } = await admin
+    .from('partidos').select('fecha, dia_semana').eq('id', partido_id as string).eq('club_id', clubId).single()
+  if (!partidoInfo) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
 
   await admin.from('inscripciones').delete().eq('id', inscripcion.id)
 
-  const username = (playerProfile as { username?: string } | null)?.username ?? 'Un jugador'
+  const username = yo.username || 'Un jugador'
   const dia = (partidoInfo as { dia_semana?: string } | null)?.dia_semana ?? ''
   const estado = inscripcion.estado === 'confirmado' ? 'confirmado' : 'lista de espera'
 
   // Si se sale el que invita, se van sus invitados: no se puede dejar a un
   // invitado jugando en nombre de alguien que ya no va. Ver lib/invitados.
-  const invCancelados = await cancelarInvitadosDe(admin, partido_id as string, user.id)
+  const invCancelados = await cancelarInvitadosDe(admin, partido_id as string, yo.id)
 
   // Un cupo por el jugador (si estaba confirmado) y uno por cada invitado
   // confirmado que se fue con él.
@@ -280,13 +272,12 @@ export async function DELETE(req: NextRequest) {
     await internalFetch('/api/notify', { method: 'POST' }).catch(() => {})
     // Si ya había equipos, el que subió ocupa el lugar del que se bajó y se
     // avisa del cambio. Ver lib/alineacion.
-    if (bajaClubId) await sincronizarAlineacion(admin, partido_id as string, bajaClubId)
+    await sincronizarAlineacion(admin, partido_id as string, clubId)
   }
 
   // Log synchronously — before return so Vercel doesn't kill it
-  const { logActivity } = await import('@/lib/activityLog')
   await logActivity({
-    user_id: user.id,
+    club_id: clubId, user_id: yo.id,
     username,
     accion: 'baja_partido',
     detalles: { partido_id, estado_previo: inscripcion.estado, dia, invitados_cancelados: invCancelados.nombres },
@@ -300,7 +291,7 @@ export async function DELETE(req: NextRequest) {
     ? ` · invitado${invCancelados.nombres.length > 1 ? 's' : ''} cancelado${invCancelados.nombres.length > 1 ? 's' : ''}: ${invCancelados.nombres.join(', ')}`
     : ''
   const bajaMsg = `${username} se retiró (${estado})${dia ? ` — ${dia}` : ''}${invBody}${promoBody}`
-  if (bajaClubId) await notifyAdmins(admin, bajaClubId, 'baja', '⚠️ Baja en el partido', bajaMsg)
+  await notifyAdmins(admin, clubId, 'baja', '⚠️ Baja en el partido', bajaMsg)
 
   return NextResponse.json({ ok: true })
 }

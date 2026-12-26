@@ -1,6 +1,9 @@
+import { MODULO_KEYS, moduloActivo } from '@/lib/modulos'
+import { MBAFC_CLUB_ID, getClubNombre } from '@/lib/club'
+import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { leerTodo } from '@/lib/paginar'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { getClubBadges } from '@/lib/categorias'
@@ -22,18 +25,14 @@ export const WRAPPED_KEY = 'wrapped_publico'
 // Todo se calcula en el servidor y con el club del perfil: los pulgares de la
 // gente solo salen como totales, y el cliente no puede leer esas tablas.
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: me } = await admin.from('profiles').select('id, club_id, role, aprobado').eq('id', user.id).single()
-  if (!me?.club_id || !me.aprobado) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  const clubId = me.club_id as string
+  if (!yo.aprobado) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const clubId = yo.club_id
   // Cerrado lo ven los admins y el superadmin (vista previa). Estuvo solo
   // para el superadmin unas horas el 2026-12-09; el usuario lo reabrió a admins.
-  const esAdmin = me.role === 'admin' || me.role === 'superadmin'
+  const esAdmin = yo.role === 'admin' || yo.role === 'superadmin'
 
   const { data: setting } = await admin.from('app_settings').select('value')
     .eq('club_id', clubId).eq('key', WRAPPED_KEY).maybeSingle()
@@ -41,6 +40,9 @@ export async function GET(req: NextRequest) {
   const anioHoy = Number(fechaColombia(new Date()).slice(0, 4))
 
   const sp = req.nextUrl.searchParams
+  if (!(await moduloActivoClub(admin, clubId, 'usar_wrapped'))) {
+    return sp.get('estado') ? NextResponse.json({ visible: false, publico: false, anio: anioHoy }) : moduloApagado()
+  }
   if (sp.get('estado')) {
     return NextResponse.json({ visible: publico || esAdmin, publico, anio: anioHoy })
   }
@@ -105,13 +107,24 @@ export async function GET(req: NextRequest) {
     ...ev, delta: Number(ev.delta), rating_after: ev.rating_after == null ? null : Number(ev.rating_after),
   }))
 
+  // Lo apagado no sale: se calcula como si no hubiera datos (nada se borra).
+  const { data: modRows, error: errMods } = await admin.from('app_settings').select('key, value').eq('club_id', clubId).in('key', [...MODULO_KEYS])
+  if (errMods) return NextResponse.json({ error: 'Error interno. Intenta de nuevo.' }, { status: 500 })
+  const mods = Object.fromEntries((modRows ?? []).map(r => [(r as { key: string }).key, (r as { value: unknown }).value]))
+  const conRating = moduloActivo(mods, 'usar_rating')
+  const conVotacion = moduloActivo(mods, 'usar_votacion')
+
   const { club, jugadores } = calcularWrapped({
-    anio, partidos, eventos: eventosNum, equipos, equipoJugadores, badges, pulgares, inscripciones, perfiles, bajas, invitados,
+    anio, partidos, equipos, equipoJugadores, inscripciones, perfiles, bajas,
+    eventos: conRating ? eventosNum : eventosNum.map(ev => ({ ...ev, rating_after: null })),
+    badges: conVotacion ? badges : [],
+    pulgares: conVotacion && moduloActivo(mods, 'usar_pulgares') ? pulgares : [],
+    invitados: moduloActivo(mods, 'usar_invitados') ? invitados : [],
     badgeConfig: badgeConfig.map(b => ({ id: b.id, emoji: b.emoji, nombre: b.nombre, signo: b.signo })),
   })
 
   // De quién: el propio, o (solo admins) el de otro jugador, para revisarlo.
-  let objetivo = me.id as string
+  let objetivo = yo.id
   const pedido = sp.get('jugador')
   if (pedido && esAdmin) {
     const p = perfiles.find(x => x.username.toLowerCase() === pedido.toLowerCase())
@@ -120,6 +133,9 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     anio,
+    // Para los textos: MBA conserva los suyos; los demás llevan su nombre.
+    esMBA: clubId === MBAFC_CLUB_ID,
+    clubNombre: getClubNombre(req),
     publico,
     es_admin: esAdmin,
     yo: jugadores.get(objetivo) ?? null,

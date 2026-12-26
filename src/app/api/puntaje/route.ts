@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
+import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { getClubBadges } from '@/lib/categorias'
 import { getQuorum, getThumbsPaso, getCastigoNoVotar } from '@/lib/reconocimientos'
 import { getFaltasGap } from '@/lib/faltas'
@@ -20,21 +21,16 @@ export const dynamic = 'force-dynamic'
 // ven en cada partido, el quórum se explica en la votación). El club sale del
 // perfil del usuario, nunca de un parámetro.
 
-export async function GET() {
-  const supabase = await createClient()
+export async function GET(req: NextRequest) {
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
+  const clubId = yo.club_id
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
+  if (!(await moduloActivoClub(admin, clubId, 'usar_rating'))) return moduloApagado()
 
   const { data: perfil } = await admin
-    .from('profiles').select('club_id, aprobado, role, habilidad').eq('id', user.id).single()
-  const p = perfil as { club_id?: string | null; aprobado?: boolean; role?: string; habilidad?: number | null } | null
-  const clubId = p?.club_id
-  if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  if (!p?.aprobado && p?.role !== 'admin' && p?.role !== 'superadmin') {
-    return NextResponse.json({ error: 'Cuenta pendiente de aprobación' }, { status: 403 })
-  }
+    .from('profiles').select('habilidad').eq('id', yo.id).single()
+  const p = perfil as { habilidad?: number | null } | null
 
   const [badges, thumbsPaso, faltasGap, castigo, quorum] = await Promise.all([
     getClubBadges(admin, clubId),
@@ -61,6 +57,6 @@ export async function GET() {
     // Solo los que mueven el puntaje: un reconocimiento neutral no entra en la
     // cuenta y ponerlo en el simulador haría creer que sí.
     badges: badges.filter(b => b.signo !== 'neutral'),
-    mi_puntaje: typeof p.habilidad === 'number' ? p.habilidad : BASE_RATING,
+    mi_puntaje: typeof p?.habilidad === 'number' ? p.habilidad : BASE_RATING,
   })
 }

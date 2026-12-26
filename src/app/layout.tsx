@@ -5,10 +5,11 @@ import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistratio
 import { PullToRefresh } from '@/components/PullToRefresh'
 import { getTemaClub } from '@/lib/temaServidor'
 import { cssDelTema, derivarTokens } from '@/lib/tema'
+import { decodificarNombre } from '@/lib/club'
 
 export async function generateMetadata(): Promise<Metadata> {
   const h = await headers()
-  const nombre = h.get('x-club-nombre') ?? 'Fútbol Club'
+  const nombre = decodificarNombre(h.get('x-club-nombre')) ?? 'Fútbol Club'
   return {
     title: nombre,
     description: `Inscripciones y partidos de ${nombre}`,
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const h = await headers()
-  const clubNombre = h.get('x-club-nombre') ?? 'Fútbol Club'
+  const clubNombre = decodificarNombre(h.get('x-club-nombre')) ?? 'Fútbol Club'
   // Colores del club. Viene en el HTML del servidor, así que el primer pintado
   // ya sale con ellos: sin parpadeo, incluso sin JS. Ver lib/tema.ts.
   const tema = await getTemaClub(h.get('x-club-id'))

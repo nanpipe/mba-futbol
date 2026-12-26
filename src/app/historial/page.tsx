@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { cargarMiembro } from '@/lib/miembroCliente'
+import { ErrorReintentar } from '@/components/ErrorReintentar'
 import Link from 'next/link'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { MatchResultCard, type MatchBadge, type MatchResult, type MovimientoPuntaje } from '@/components/MatchResultCard'
@@ -83,19 +85,21 @@ export default function HistorialPage() {
   const [extra, setExtra] = useState<PartidoHistorial[]>([])
   const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState(false)
   const [cargandoMas, setCargandoMas] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) { window.location.href = '/login'; return }
-      setMiId(user.id)
+    cargarMiembro().then(m => {
+      if (!m) return
+      setMiId(m.perfil.id)
       supabase.from('profiles')
         .select('id, username')
+        .eq('club_id', m.club.id)
         .eq('aprobado', true).eq('baneado', false)
         .order('username')
         .then(({ data }) => setJugadores((data as Jugador[]) ?? []))
-    })
+    }).catch(() => setFallo(true))
   }, [supabase])
 
   const query = useCallback((desdeOffset: number) => {
@@ -164,6 +168,8 @@ export default function HistorialPage() {
   const nombre = jugadores.find(j => j.id === jugador)?.username ?? ''
   const nombreRival = jugadores.find(j => j.id === rival)?.username ?? ''
   const f = datos?.ficha
+
+  if (fallo) return <ErrorReintentar />
 
   return (
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>

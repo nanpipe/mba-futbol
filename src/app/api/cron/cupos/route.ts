@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendPush, isDeadPushError } from '@/lib/push'
+import { leerTodo } from '@/lib/paginar'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { sendCuposEmail } from '@/lib/email'
 import { channelsFor } from '@/lib/notifications'
@@ -24,14 +25,18 @@ export async function GET(req: NextRequest) {
   const hoy = fechaColombia(now)
   let totalEnviados = 0
 
-  const { data: partidos } = await admin
-    .from('partidos')
-    .select('id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, club_id, cupos_total')
-    .gte('fecha', hoy)
-    .order('fecha', { ascending: true })
-    .limit(5)
+  // Sin tope: era global y un club con muchos partidos dejaba a otro sin aviso.
+  // Los que aún no abren se descartan abajo sin más consultas.
+  const partidos = await leerTodo<{ id: string; fecha: string; dia_semana: string; hora: string | null; hora_apertura: string | null; dias_antes_apertura: number | null; club_id: string; cupos_total: number }>(
+    (desde, hasta) => admin
+      .from('partidos')
+      .select('id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, club_id, cupos_total')
+      .gte('fecha', hoy)
+      .order('fecha', { ascending: true })
+      .order('id')
+      .range(desde, hasta))
 
-  for (const partido of partidos ?? []) {
+  for (const partido of partidos) {
     const { abierta } = calcularVentanaPartido(partido)
     if (!abierta) continue
 
@@ -76,7 +81,7 @@ export async function GET(req: NextRequest) {
     // Use parameterized .not().in() to avoid string concatenation
     const subsQuery = admin
       .from('push_subscriptions')
-      .select('endpoint, p256dh, auth, player_id')
+      .select('endpoint, p256dh, auth, club_id, player_id')
       .eq('club_id', clubId)
 
     const { data: subs } = ch.push
@@ -104,6 +109,8 @@ export async function GET(req: NextRequest) {
 
     // Send emails to approved, non-banned club players not on the list
     if (clubId && ch.email) {
+      const { data: club } = await admin.from('clubs').select('nombre').eq('id', clubId).single()
+      const clubNombre = (club as { nombre?: string } | null)?.nombre ?? 'el club'
       const emailProfilesQuery = admin
         .from('profiles')
         .select('id, email, username')
@@ -123,6 +130,7 @@ export async function GET(req: NextRequest) {
             username: (profile as { username: string }).username,
             diaSemana: partido.dia_semana,
             cuposLibres,
+            clubNombre,
           })
         } catch (err) {
           console.error('[cron/cupos] sendCuposEmail failed:', err)

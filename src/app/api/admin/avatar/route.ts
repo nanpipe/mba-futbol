@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 
@@ -45,18 +45,10 @@ function firmaValida(b: Buffer, tipo: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'superadmin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: prof } = await admin
-    .from('profiles').select('role, username, club_id').eq('id', user.id).single()
-  const yo = prof as { role?: string; username?: string; club_id?: string } | null
-  if (yo?.role !== 'superadmin') return NextResponse.json({ error: 'Solo superadmin' }, { status: 403 })
   const clubId = yo.club_id
-  if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
 
   let form: FormData
   try { form = await req.formData() } catch { return NextResponse.json({ error: 'Form inválido' }, { status: 400 }) }
@@ -78,7 +70,7 @@ export async function POST(req: NextRequest) {
   if (!destino) return NextResponse.json({ error: 'Jugador no encontrado' }, { status: 404 })
 
   // Se escribe SOBRE el mismo objeto, igual que el perfil: la ruta histórica
-  // es `<uid>/avatar.png` aunque el contenido ya sea WebP. Cambiar el nombre
+  // es `<profiles.id>/avatar.png` aunque el contenido ya sea WebP. Cambiar el nombre
   // dejaría el archivo viejo ocupando espacio, que es justo lo que esto viene
   // a recuperar. Manda el content-type, no la extensión.
   const ruta = `${player_id}/avatar.png`
@@ -99,7 +91,7 @@ export async function POST(req: NextRequest) {
   if (updErr) return NextResponse.json({ error: 'Error guardando URL' }, { status: 500 })
 
   await logActivity({
-    user_id: user.id, username: yo.username, accion: 'recomprimir_avatar',
+    club_id: clubId, user_id: yo.id, username: yo.username, accion: 'recomprimir_avatar',
     detalles: { player_id, bytes: file.size, tipo: file.type },
   })
   return NextResponse.json({ ok: true, avatar_url: url, bytes: file.size })

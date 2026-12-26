@@ -1,5 +1,7 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
+import { useClub } from '@/hooks/useClub'
 import { useState, useEffect } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { Card } from '@/components/Card'
@@ -84,6 +86,9 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
       cambiar algo. */
   onEditar?: () => void
 }) {
+  const ajustes = useClub().settings
+  const conRating = moduloActivo(ajustes, 'usar_rating')
+  const conVotacion = moduloActivo(ajustes, 'usar_votacion')
   const [data, setData] = useState<PerfilData | null>(null)
   const [error, setError] = useState('')
 
@@ -119,7 +124,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
 
     if (ausente) {
       return { ...azul, titulo: `✈️ Ausente hasta el ${fechaCorta(p!.ausente_hasta)}`,
-        detalle: 'No pierde puntaje por no inscribirse mientras dure.' }
+        detalle: conRating ? 'No pierde puntaje por no inscribirse mientras dure.' : '' }
     }
     if (a.posibles === 0) {
       return { ...gris, titulo: 'Recién llegado', detalle: 'Todavía no ha habido un partido desde que entró.' }
@@ -137,6 +142,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
     const dias = diasDesde(a.ultimo_jugado, hoy)
     const titulo = `No juega hace ${dias} día${dias !== 1 ? 's' : ''}` +
       ` (${a.partidos_desde_ultimo} partido${a.partidos_desde_ultimo !== 1 ? 's' : ''})`
+    if (!conRating) return { ...ambar, titulo, detalle: `${a.racha_faltas} faltas seguidas.` }
     const detalle = a.racha_faltas >= gap
       ? `${a.racha_faltas} faltas seguidas — ya le está restando rating en cada partido.`
       : `${a.racha_faltas} de ${gap} faltas seguidas. ` +
@@ -179,7 +185,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                       {rol.etiqueta}
                     </span>
                   )}
-                  {p.uniform && (
+                  {p.uniform && moduloActivo(ajustes, 'usar_uniforme') && (
                     <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', letterSpacing: '0.1em', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 6 }}>UNIFORME</span>
                   )}
                   {ausente && (
@@ -200,8 +206,8 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
             }}>
               <Stat valor={String(data.asistencia.jugados)} etiqueta="PARTIDOS" color="var(--primary)" />
               <Stat valor={data.asistencia.porcentaje === null ? '—' : `${data.asistencia.porcentaje}%`} etiqueta="ASISTENCIA" />
-              <Stat valor={String(data.badges.length)} etiqueta="RECONOCIMIENTOS" color="var(--amber)" />
-              <Stat valor={`★${formatRating(p.habilidad)}`} etiqueta={tier?.label.toUpperCase() ?? 'RATING'} />
+              {conVotacion && <Stat valor={String(data.badges.length)} etiqueta="RECONOCIMIENTOS" color="var(--amber)" />}
+              {conRating && <Stat valor={`★${formatRating(p.habilidad)}`} etiqueta={tier?.label.toUpperCase() ?? 'RATING'} />}
             </div>
 
             {/* Estado actual — lo único que es accionable */}
@@ -237,7 +243,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
             )}
 
             {/* Reconocimientos */}
-            <Bloque titulo={`RECONOCIMIENTOS (${data.badges.length})`}>
+            {conVotacion && <Bloque titulo={`RECONOCIMIENTOS (${data.badges.length})`}>
               {agrupados.length === 0 ? (
                 <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Todavía no tiene ninguno.</div>
               ) : (
@@ -253,7 +259,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                   ))}
                 </div>
               )}
-            </Bloque>
+            </Bloque>}
 
             {a && a.ultimo_jugado && (
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 18 }}>

@@ -1,9 +1,9 @@
+import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { isUUID, isSingleLine, isEmail, safeError } from '@/lib/validation'
-import { sendPush, isDeadPushError } from '@/lib/push'
 import { logActivity } from '@/lib/activityLog'
 import { notificarInvitadoConfirmado } from '@/lib/invitados'
 import { gameNumber } from '@/lib/gameConfig'
@@ -12,19 +12,15 @@ export const dynamic = 'force-dynamic'
 
 // POST /api/invitados — agregar un invitado al partido
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: meProfile } = await admin.from('profiles').select('club_id').eq('id', user.id).single()
-  if (!meProfile?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = meProfile.club_id
+  const clubId = yo.club_id
 
   // Club settings: invitados enabled? + per-player limit (superadmin-configurable)
-  const { data: settingRows } = await admin
+  const { data: settingRows, error: errSettings } = await admin
     .from('app_settings').select('key, value').eq('club_id', clubId).in('key', ['usar_invitados', 'max_invitados'])
+  if (errSettings) return NextResponse.json({ error: 'Error interno. Intenta de nuevo.' }, { status: 500 })
   const settings: Record<string, unknown> = {}
   for (const r of (settingRows ?? []) as { key: string; value: unknown }[]) settings[r.key] = r.value
   if (settings['usar_invitados'] === false) {
@@ -33,8 +29,7 @@ export async function POST(req: NextRequest) {
   const MAX_INVITADOS = gameNumber(settings, 'max_invitados')
 
   // Verify player is approved
-  const { data: playerProfile } = await supabase.from('profiles').select('aprobado, username').eq('id', user.id).single()
-  if (!playerProfile?.aprobado) return NextResponse.json({ error: 'Tu cuenta aún no ha sido aprobada.' }, { status: 403 })
+  if (!yo.aprobado) return NextResponse.json({ error: 'Tu cuenta aún no ha sido aprobada.' }, { status: 403 })
 
   let body: { partido_id?: unknown; nombre?: unknown; email?: unknown; guardar?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Cuerpo inválido' }, { status: 400 }) }
@@ -68,7 +63,7 @@ export async function POST(req: NextRequest) {
     .from('inscripciones')
     .select('id')
     .eq('partido_id', partido_id)
-    .eq('player_id', user.id)
+    .eq('player_id', yo.id)
     .maybeSingle()
   if (!miInscripcion) {
     return NextResponse.json({ error: 'Para traer un invitado tienes que estar inscrito en el partido.' }, { status: 403 })
@@ -79,7 +74,7 @@ export async function POST(req: NextRequest) {
     .from('invitados')
     .select('id', { count: 'exact', head: true })
     .eq('partido_id', partido_id)
-    .eq('player_id', user.id)
+    .eq('player_id', yo.id)
 
   if ((count ?? 0) >= MAX_INVITADOS) {
     return NextResponse.json({ error: `Máximo ${MAX_INVITADOS} invitados por partido` }, { status: 400 })
@@ -101,7 +96,7 @@ export async function POST(req: NextRequest) {
     .insert({
       club_id: clubId,
       partido_id,
-      player_id: user.id,
+      player_id: yo.id,
       nombre: (nombre as string).trim(),
       email: emailInvitado,
       estado: 'espera',
@@ -115,28 +110,23 @@ export async function POST(req: NextRequest) {
   if (guardar === true) {
     await admin.from('invitados_guardados').upsert({
       club_id: clubId,
-      player_id: user.id,
+      player_id: yo.id,
       nombre: (nombre as string).trim(),
       email: emailInvitado,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'player_id,nombre' })
   }
 
-  await logActivity({ user_id: user.id, username: (playerProfile as { username?: string })?.username ?? '', accion: 'alta_invitado', detalles: { partido_id, nombre: nombre as string, fecha: (partido as { fecha?: string })?.fecha } })
+  await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'alta_invitado', detalles: { partido_id, nombre: nombre as string, fecha: (partido as { fecha?: string })?.fecha } })
   return NextResponse.json({ ok: true, mensaje: `${nombre} agregado a lista de espera de invitados.` })
 }
 
 // DELETE /api/invitados — eliminar un invitado
 export async function DELETE(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: meProfile } = await admin.from('profiles').select('club_id, role').eq('id', user.id).single()
-  if (!meProfile?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = meProfile.club_id
+  const clubId = yo.club_id
 
   let body: { invitado_id?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Cuerpo inválido' }, { status: 400 }) }
@@ -155,32 +145,23 @@ export async function DELETE(req: NextRequest) {
   if (!inv) return NextResponse.json({ error: 'Invitado no encontrado' }, { status: 404 })
 
   // Allow owner OR admin to delete
-  const callerRole = (meProfile as { role?: string })?.role
-  const isAdmin = callerRole === 'admin' || callerRole === 'superadmin'
-  if (!isAdmin && inv.player_id !== user.id) {
+  const isAdmin = yo.role === 'admin' || yo.role === 'superadmin'
+  if (!isAdmin && inv.player_id !== yo.id) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
 
   await admin.from('invitados').delete().eq('id', invitado_id).eq('club_id', clubId)
-  await logActivity({ user_id: user.id, accion: 'baja_invitado', detalles: { invitado_id } })
+  await logActivity({ club_id: clubId, user_id: yo.id, accion: 'baja_invitado', detalles: { invitado_id } })
   return NextResponse.json({ ok: true })
 }
 
 // PATCH /api/invitados — admin confirms an invitado + notifies their invitador
 export async function PATCH(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  // Admin only
-  const { data: prof } = await admin.from('profiles').select('role, username, club_id').eq('id', user.id).single()
-  if ((prof as { role?: string })?.role !== 'admin' && (prof as { role?: string })?.role !== 'superadmin') {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  }
-  if (!(prof as { club_id?: string })?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = (prof as { club_id: string }).club_id
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_invitados'))) return moduloApagado()
 
   let body: { invitado_id?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -238,8 +219,8 @@ export async function PATCH(req: NextRequest) {
   catch (notifErr) { console.error('[invitados] notificar failed:', notifErr) }
 
   await logActivity({
-    user_id: user.id,
-    username: (prof as { username?: string })?.username,
+    club_id: clubId, user_id: yo.id,
+    username: yo.username,
     accion: 'confirmar_invitado',
     detalles: { invitado_id, nombre: inv.nombre, invitador_id: inv.player_id },
   })

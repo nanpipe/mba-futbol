@@ -7,6 +7,7 @@ import {
   calcularPuntaje, clampRating, round3,
   BASE_RATING, type Resultado, type SenalesPartido,
 } from '@/lib/puntaje'
+import { moduloActivoClub } from '@/lib/modulosServidor'
 
 // ── Player rating (v2) ───────────────────────────────────────────────────────
 // Stateful 1–5 rating stored on profiles.habilidad. Everyone starts at 3.0 and
@@ -104,6 +105,7 @@ export async function applyMatchRatings(
     .single()
 
   if (!partido?.club_id) return { applied: 0, skipped: 'sin_partido' }
+  if (!(await moduloActivoClub(admin, partido.club_id as string, 'usar_rating'))) return { applied: 0, skipped: 'modulo_apagado' }
   if (partido.evaluaciones_abiertas) return { applied: 0, skipped: 'evaluaciones_abiertas' }
 
   // A match the admins marked as not played moves nobody's rating. Read on its
@@ -320,7 +322,12 @@ export async function applyMatchRatings(
 
   if (events.length === 0) return { applied: 0, skipped: 'sin_jugadores' }
 
-  await admin.from('rating_events').insert(events)
+  // Si el insert falla (otra ejecución ya aplicó el partido), no se suma dos veces.
+  const { error: errEventos } = await admin.from('rating_events').insert(events)
+  if (errEventos) {
+    console.error('[rating] insert:', errEventos.message)
+    return { applied: 0, skipped: errEventos.code === '23505' ? 'ya_aplicado' : 'error_guardando' }
+  }
   await Promise.all(
     updates.map(u => admin.from('profiles').update({ habilidad: u.rating }).eq('id', u.id))
   )
@@ -337,8 +344,10 @@ export async function revertMatchRatings(
   partido_id: string
 ): Promise<{ reverted: number }> {
   const { data: evs } = await admin
-    .from('rating_events').select('player_id, delta').eq('partido_id', partido_id)
+    .from('rating_events').select('player_id, delta, club_id').eq('partido_id', partido_id)
   if (!evs || evs.length === 0) return { reverted: 0 }
+  // Con el puntaje apagado no se toca lo ya guardado (nada volvería a aplicarlo).
+  if (!(await moduloActivoClub(admin, (evs[0] as { club_id: string }).club_id, 'usar_rating'))) return { reverted: 0 }
 
   const playerIds = evs.map(e => (e as { player_id: string }).player_id)
   const { data: profs } = await admin

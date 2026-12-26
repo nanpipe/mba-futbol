@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isRateLimited, getClientIp } from '@/lib/rateLimit'
 
 // Hosts of the push services browsers actually hand out (Chrome/Android,
@@ -28,15 +28,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
   }
 
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: profile } = await admin.from('profiles').select('club_id').eq('id', user.id).single()
-  if (!profile?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = profile.club_id
 
   let sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }
   try { sub = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -59,7 +53,7 @@ export async function POST(req: NextRequest) {
   const { error } = await admin
     .from('push_subscriptions')
     .upsert(
-      { club_id: clubId, player_id: user.id, endpoint, p256dh, auth },
+      { club_id: yo.club_id, player_id: yo.id, endpoint, p256dh, auth },
       { onConflict: 'player_id,endpoint' }
     )
 
@@ -71,11 +65,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
 
   let parsed: Record<string, unknown>
   try { parsed = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -88,7 +80,7 @@ export async function DELETE(req: NextRequest) {
   await admin
     .from('push_subscriptions')
     .delete()
-    .eq('player_id', user.id)
+    .eq('player_id', yo.id)
     .eq('endpoint', endpoint)
 
   return NextResponse.json({ ok: true })

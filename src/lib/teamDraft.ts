@@ -1,3 +1,4 @@
+import { moduloActivoClub } from '@/lib/modulosServidor'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { balancearEquipos, type JugadorEquipo } from '@/lib/teamBalancer'
 
@@ -15,6 +16,7 @@ export interface DraftResult {
 interface Contexto {
   jugadores: JugadorEquipo[]
   esMinitorneo: boolean
+  usarIA: boolean
   clubNombre: string
   knowledge: KnowledgeRow[]
   feedback: FeedbackRow[]
@@ -40,7 +42,7 @@ export async function cargarContexto(
   // through to roster queries filtered only by partido_id, which would hand
   // back another club's players and their ratings.
   if (!pTipo) {
-    return { jugadores: [], esMinitorneo: false, clubNombre: 'el club', knowledge: [], feedback: [] }
+    return { jugadores: [], esMinitorneo: false, usarIA: false, clubNombre: 'el club', knowledge: [], feedback: [] }
   }
   const esMinitorneo = (pTipo as { tipo?: string } | null)?.tipo === 'minitorneo'
 
@@ -87,6 +89,7 @@ export async function cargarContexto(
   return {
     jugadores,
     esMinitorneo,
+    usarIA: await moduloActivoClub(admin, clubId, 'usar_balanceador_ia'),
     clubNombre,
     knowledge: (knowledgeRes.data ?? []) as KnowledgeRow[],
     feedback: (feedbackRes.data ?? []) as FeedbackRow[],
@@ -180,6 +183,7 @@ function snakeDraft(ctx: Contexto): DraftResult {
  * from getting teams.
  */
 export async function calcularEquipos(ctx: Contexto): Promise<DraftResult> {
+  if (!ctx.usarIA) return { ...snakeDraft(ctx), fallbackReason: 'balanceador IA apagado' }
   const geminiKey = process.env.GEMINI_API_KEY
   if (!geminiKey || ctx.jugadores.length < 2) {
     return { ...snakeDraft(ctx), fallbackReason: !geminiKey ? 'GEMINI_API_KEY no configurada' : 'muy pocos jugadores' }
@@ -268,11 +272,24 @@ export async function persistirEquipos(
   partido_id: string,
   clubId: string,
   teams: { equipoA: { id: string }[]; equipoB: { id: string }[]; equipoC?: { id: string }[] }
-): Promise<{ ok: boolean; error?: string; totales: number[] }> {
+): Promise<{ ok: boolean; error?: string; status?: number; totales: number[] }> {
   const esMinitorneo = !!teams.equipoC
+
+  // El partido y los jugadores llegan del navegador: sin esto se podrían colgar
+  // equipos de un partido de otro club, o meter en ellos a gente de otro.
+  const pedidos = [teams.equipoA, teams.equipoB, teams.equipoC].flatMap(l => (l ?? []).map(p => p.id))
+  const [{ data: propio }, { data: delClub }] = await Promise.all([
+    admin.from('partidos').select('id').eq('id', partido_id).eq('club_id', clubId).maybeSingle(),
+    admin.from('profiles').select('id').eq('club_id', clubId),
+  ])
+  if (!propio) return { ok: false, error: 'Partido no encontrado', status: 404, totales: [] }
+  const miembros = new Set((delClub ?? []).map((p: { id: string }) => p.id))
 
   const { data: invitadosIds } = await admin
     .from('invitados').select('id').eq('partido_id', partido_id)
+  if (!pedidos.every(id => miembros.has(id) || (invitadosIds ?? []).some((i: { id: string }) => i.id === id))) {
+    return { ok: false, error: 'Hay jugadores que no son de este partido', status: 400, totales: [] }
+  }
   const invSet = new Set((invitadosIds ?? []).map((i: { id: string }) => i.id))
 
   // FK on delete set null clears invitados.equipo_id automatically.

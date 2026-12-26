@@ -46,7 +46,9 @@ export default function RecuperarPage() {
       })
       const data = res.ok ? await res.json() : null
       if (!data?.email) {
-        setErrorPwd('Usuario no encontrado.')
+        setErrorPwd(data?.ambiguo
+          ? 'Ese usuario existe en más de un club. Escribe tu correo.'
+          : 'Usuario no encontrado.')
         setLoadingPwd(false)
         return
       }

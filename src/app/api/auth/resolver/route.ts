@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isString } from '@/lib/validation'
 import { isRateLimited, getClientIp } from '@/lib/rateLimit'
+import { clubExplicito, getClubId } from '@/lib/club'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,9 +33,11 @@ export async function POST(req: NextRequest) {
   const admin = createAdminClient()
 
   // ── Is this username taken? Signup only needs a yes/no. ──
+  // El usuario es único dentro de cada club, no en toda la plataforma.
   if (body.accion === 'username_disponible') {
-    const { data } = await admin
-      .from('profiles').select('id').eq('username', valor).maybeSingle()
+    const { data, error } = await admin
+      .from('profiles').select('id').eq('club_id', getClubId(req)).eq('username', valor).maybeSingle()
+    if (error) return NextResponse.json({ error: 'Error interno' }, { status: 500 })
     return NextResponse.json({ ok: true, disponible: !data })
   }
 
@@ -43,11 +46,25 @@ export async function POST(req: NextRequest) {
   // account exists, which the login form already surfaces via its generic
   // error — no extra field is returned.
   if (body.accion === 'email_de') {
-    const col = valor.includes('@') ? 'email' : 'username'
-    const { data } = await admin
-      .from('profiles').select('email, aprobado').eq(col, valor).maybeSingle()
-    if (!data?.email) return NextResponse.json({ ok: true, email: null })
-    return NextResponse.json({ ok: true, email: data.email, aprobado: data.aprobado })
+    // Una persona en dos clubes tiene dos filas con el mismo correo.
+    if (valor.includes('@')) {
+      const { data, error } = await admin.from('profiles').select('email').eq('email', valor).limit(1)
+      if (error) return NextResponse.json({ error: 'Error interno' }, { status: 500 })
+      return NextResponse.json({ ok: true, email: data?.[0]?.email ?? null })
+    }
+
+    let consulta = admin.from('profiles').select('user_id').eq('username', valor)
+    if (clubExplicito(req)) consulta = consulta.eq('club_id', getClubId(req))
+    const { data, error } = await consulta.limit(20)
+    if (error) return NextResponse.json({ error: 'Error interno' }, { status: 500 })
+
+    const personas = [...new Set((data ?? []).map(p => p.user_id as string))]
+    if (personas.length > 1) return NextResponse.json({ ok: true, email: null, ambiguo: true })
+    if (!personas.length) return NextResponse.json({ ok: true, email: null })
+
+    // El correo de Auth: el de profiles lo puede editar un superadmin.
+    const { data: auth } = await admin.auth.admin.getUserById(personas[0])
+    return NextResponse.json({ ok: true, email: auth?.user?.email ?? null })
   }
 
   return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })

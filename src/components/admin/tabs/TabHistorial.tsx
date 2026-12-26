@@ -1,5 +1,7 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
+import { useClub } from '@/hooks/useClub'
 import { useState, useCallback, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { HistorialPartido } from '@/types/admin'
@@ -15,6 +17,7 @@ import { PlayerAvatar } from '@/components/PlayerAvatar'
 
 interface Props {
   active: boolean
+  clubId: string
 }
 
 interface InscripcionHistorial {
@@ -138,8 +141,11 @@ function ListaJugadores({ inscripciones, equipoDe }: {
   )
 }
 
-export function TabHistorial({ active }: Props) {
+export function TabHistorial({ active, clubId }: Props) {
   const supabase = createClient()
+  const ajustes = useClub().settings
+  const conVotacion = moduloActivo(ajustes, 'usar_votacion')
+  const conRating = moduloActivo(ajustes, 'usar_rating')
   const [historial, setHistorial] = useState<HistorialPartido[]>([])
   const [loading, setLoading] = useState(false)
   const [flash, setFlash] = useState('')
@@ -208,6 +214,7 @@ export function TabHistorial({ active }: Props) {
     const { data } = await supabase
       .from('partidos')
       .select('id, fecha, dia_semana, hora, jugado, resultado, goles_a, goles_b, puntos_blanco, puntos_negro, puntos_morado, equipos_confirmados, evaluaciones_abiertas, foto_url, cupos_total, tipo, inscripciones(estado), player_badges(badge_id, player_id, badge_emoji, badge_nombre, votos, profiles!player_badges_player_id_fkey(username))')
+      .eq('club_id', clubId)
       .lte('fecha', hoy)
       .order('fecha', { ascending: false })
       .limit(30)
@@ -221,7 +228,7 @@ export function TabHistorial({ active }: Props) {
       .catch(() => {})
 
     setLoading(false)
-  }, [supabase])
+  }, [supabase, clubId])
 
   useEffect(() => {
     if (active) cargar()
@@ -233,11 +240,12 @@ export function TabHistorial({ active }: Props) {
     supabase
       .from('profiles')
       .select('id, username, aprobado, baneado, role')
+      .eq('club_id', clubId)
       .eq('aprobado', true)
       .eq('baneado', false)
       .order('username')
       .then(({ data }) => setAllPlayers((data as PlayerBasic[]) ?? []))
-  }, [active, supabase])
+  }, [active, supabase, clubId])
 
   const cargarInscripciones = useCallback(async (partidoId: string) => {
     setLoadingIns(true)
@@ -245,14 +253,16 @@ export function TabHistorial({ active }: Props) {
       supabase
         .from('inscripciones')
         .select('id, estado, player_id, profiles!player_id(username, id, avatar_url)')
+        .eq('club_id', clubId)
         .eq('partido_id', partidoId)
         .order('estado')
         .order('posicion_espera', { ascending: true, nullsFirst: false }),
       supabase
         .from('equipo_jugadores')
         .select('player_id, equipos!inner(partido_id, color)')
+        .eq('club_id', clubId)
         .eq('equipos.partido_id', partidoId),
-      supabase.from('equipos').select('id, color').eq('partido_id', partidoId).order('nombre'),
+      supabase.from('equipos').select('id, color').eq('club_id', clubId).eq('partido_id', partidoId).order('nombre'),
     ])
     setEquiposPartido((eqs as { id: string; color: string | null }[]) ?? [])
     const porJugador: Record<string, string> = {}
@@ -263,7 +273,7 @@ export function TabHistorial({ active }: Props) {
     setEquipoDe(porJugador)
     setInscripciones((data as unknown as InscripcionHistorial[]) ?? [])
     setLoadingIns(false)
-  }, [supabase])
+  }, [supabase, clubId])
 
   /** Deja el formulario con lo que ya está guardado. */
   const prefillResultado = (p: HistorialPartido) => {
@@ -581,7 +591,7 @@ export function TabHistorial({ active }: Props) {
                     {p.jugado === false && (
                       <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', border: '1px solid var(--border)', padding: '2px 8px', borderRadius: 6 }}>NO JUGADO</span>
                     )}
-                    {p.evaluaciones_abiertas && (
+                    {conVotacion && p.evaluaciones_abiertas && (
                       <span className="mono" style={{ fontSize: 12, color: 'var(--mini)', border: '1px solid var(--mini-line)', padding: '2px 8px', borderRadius: 6 }}>EVAL ✓</span>
                     )}
                     <span className="mono" style={{ fontSize: 14, color: 'var(--text-dim)' }}>{isExpanded ? '▲' : '▼'}</span>
@@ -589,7 +599,7 @@ export function TabHistorial({ active }: Props) {
                 </button>
 
                 {/* Badges */}
-                {badges.length > 0 && (
+                {conVotacion && badges.length > 0 && (
                   <div style={{ paddingLeft: 20, paddingRight: 20, paddingBottom: isExpanded ? 0 : 12, maxWidth: '100%', overflowX: 'auto' }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {badges.map((b, i) => {
@@ -690,7 +700,7 @@ export function TabHistorial({ active }: Props) {
                       )}
                       </div>
                       <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
-                        Se muestra en el dashboard cuando cierran las evaluaciones.
+                        {conVotacion ? 'Se muestra en el dashboard cuando cierran las evaluaciones.' : 'Se muestra en el dashboard.'}
                       </div>
                     </div>
 
@@ -823,7 +833,7 @@ export function TabHistorial({ active }: Props) {
                         {/* Agregar o quitar a alguien cambia quién jugó; el
                             puntaje del partido no se mueve solo. Cambiar de
                             equipo sí recalcula. */}
-                        {p.jugado === true && (
+                        {conRating && p.jugado === true && (
                           <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                             <button
                               onClick={() => handleRecalcular(p.id)}
@@ -952,7 +962,7 @@ export function TabHistorial({ active }: Props) {
 
 
                     {/* ── Evaluaciones ── */}
-                    <div>
+                    {conVotacion && <div>
                       <SectionHeader title="EVALUACIONES" color="var(--text-muted)" />
                       {p.evaluaciones_abiertas ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -986,7 +996,7 @@ export function TabHistorial({ active }: Props) {
                           </div>
                         </div>
                       )}
-                    </div>
+                    </div>}
 
                   </div>
                 )}

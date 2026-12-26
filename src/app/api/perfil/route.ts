@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { safeError, isString } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 import { isPosicion } from '@/lib/posiciones'
@@ -10,22 +10,9 @@ export const dynamic = 'force-dynamic'
 
 // PATCH /api/perfil — player updates their own profile (username, avatar_url)
 export async function PATCH(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  // Guard: player must be approved
-  const { data: currentProfile } = await admin
-    .from('profiles')
-    .select('username, aprobado, role, club_id')
-    .eq('id', user.id)
-    .single()
-
-  if (!currentProfile?.aprobado && currentProfile?.role !== 'admin' && currentProfile?.role !== 'superadmin') {
-    return NextResponse.json({ error: 'Cuenta pendiente de aprobación' }, { status: 403 })
-  }
 
   let body: Record<string, unknown>
   try {
@@ -42,8 +29,7 @@ export async function PATCH(req: NextRequest) {
   // ── Username ──────────────────────────────────────────────────────────────
   if (username !== undefined) {
     // Check setting — this club's, not whichever club's row comes back first.
-    const clubId = (currentProfile as { club_id?: string | null })?.club_id
-    if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
+    const clubId = yo.club_id
     const { data: unSetting } = await admin
       .from('app_settings').select('value').eq('club_id', clubId).eq('key', 'usuarios_pueden_cambiar_username').maybeSingle()
     const canChange = unSetting !== null && (unSetting as { value: unknown })?.value === true
@@ -59,8 +45,8 @@ export async function PATCH(req: NextRequest) {
     }
     // Check uniqueness
     const { data: existing } = await admin
-      .from('profiles').select('id').eq('username', clean).maybeSingle()
-    if (existing && (existing as { id: string }).id !== user.id) {
+      .from('profiles').select('id').eq('club_id', clubId).eq('username', clean).maybeSingle()
+    if (existing && (existing as { id: string }).id !== yo.id) {
       return NextResponse.json({ error: 'Ese nombre de usuario ya está en uso.' }, { status: 409 })
     }
     updates.username = clean
@@ -92,8 +78,12 @@ export async function PATCH(req: NextRequest) {
     }
     try {
       const parsed = new URL(avatar_url as string)
-      // Only allow Supabase storage URLs for security
-      if (!parsed.hostname.endsWith('.supabase.co')) {
+      // Solo un archivo de la carpeta propia en el bucket de este proyecto. El
+      // `%` se rechaza para que no se cuele un `..%2F` que storage sí decodifique.
+      const propio = parsed.origin === new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin
+        && parsed.pathname.startsWith(`/storage/v1/object/public/avatars/${yo.id}/`)
+        && !parsed.pathname.includes('%')
+      if (!propio) {
         return NextResponse.json({ error: 'Solo se permiten imágenes de Supabase Storage.' }, { status: 400 })
       }
     } catch {
@@ -106,12 +96,13 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Nada que actualizar.' }, { status: 400 })
   }
 
-  const { error } = await admin.from('profiles').update(updates).eq('id', user.id)
+  const { error } = await admin.from('profiles').update(updates).eq('id', yo.id).eq('club_id', yo.club_id)
   if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
 
   await logActivity({
-    user_id: user.id,
-    username: (currentProfile as { username?: string })?.username,
+    club_id: yo.club_id,
+    user_id: yo.id,
+    username: yo.username,
     accion: 'actualizar_perfil',
     detalles: { fields: Object.keys(updates) },
     ip,

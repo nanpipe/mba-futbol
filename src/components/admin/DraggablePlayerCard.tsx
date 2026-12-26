@@ -1,5 +1,7 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
+import { useClub } from '@/hooks/useClub'
 import { useDraggable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { posicionEmoji } from '@/lib/teamBalancer'
@@ -14,6 +16,7 @@ interface Props {
 }
 
 export function DraggablePlayerCard({ jugador, equipo, confirmado }: Props) {
+  const conRating = moduloActivo(useClub().settings, 'usar_rating')
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: jugador.id,
     data: { equipo },
@@ -47,7 +50,7 @@ export function DraggablePlayerCard({ jugador, equipo, confirmado }: Props) {
           {jugador.username}
         </div>
         <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          {posicionEmoji(jugador.posicion)} ★{formatRating(jugador.habilidad)}
+          {posicionEmoji(jugador.posicion)} {conRating && `★${formatRating(jugador.habilidad)}`}
         </div>
       </div>
       {!confirmado && <span style={{ color: 'var(--text-dim)', fontSize: 14, flexShrink: 0 }}>⠿</span>}

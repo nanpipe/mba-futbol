@@ -3,6 +3,11 @@ import { Resend } from 'resend'
 const resend = new Resend(process.env.RESEND_API_KEY)
 const FROM = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev'
 
+export const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://futbolmba.com'
+
+/** Enlace a una pantalla de SU club: el middleware convierte /<slug>/ruta en la cookie del club. */
+const enlaceClub = (slug: string | null, ruta = '') => `${APP_URL}${slug ? `/${slug}` : ''}${ruta}`
+
 /** Escape user-supplied strings before interpolating into HTML email bodies. */
 function esc(s: string): string {
   return s
@@ -18,13 +23,13 @@ export async function sendPromovido({
   username,
   fechaPartido,
   diaSemana,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
 }: {
   email: string
   username: string
   fechaPartido: string
   diaSemana: string
-  clubNombre?: string
+  clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
   const result = await resend.emails.send({
@@ -66,7 +71,8 @@ export async function sendAperturaEmail({
   fechaPartido,
   hora,
   lugar,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
+  clubSlug,
 }: {
   email: string
   username: string
@@ -74,7 +80,8 @@ export async function sendAperturaEmail({
   fechaPartido: string
   hora: string
   lugar?: string | null
-  clubNombre?: string
+  clubNombre: string
+  clubSlug: string | null
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -94,7 +101,7 @@ export async function sendAperturaEmail({
           <div style="background: #1a1a1a; border-left: 3px solid #facc15; padding: 16px 20px; border-radius: 4px; margin-bottom: 32px;">
             <p style="margin: 0; font-size: 14px; color: #facc15;">⚽ Inscripciones ABIERTAS</p>
           </div>
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://mba-futbol.vercel.app'}"
+          <a href="${enlaceClub(clubSlug)}"
              style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
             Ver partido →
           </a>
@@ -114,12 +121,14 @@ export async function sendAdminAlertEmail({
   email,
   titulo,
   mensaje,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
+  clubSlug,
 }: {
   email: string
   titulo: string
   mensaje: string
-  clubNombre?: string
+  clubNombre: string
+  clubSlug: string | null
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -131,7 +140,7 @@ export async function sendAdminAlertEmail({
           <div style="font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: #888; margin-bottom: 32px;">${esc(clubNombre)}</div>
           <h1 style="font-size: 24px; font-weight: 400; margin: 0 0 16px 0; line-height: 1.3;">${esc(titulo)}</h1>
           <p style="color: #aaa; font-size: 16px; line-height: 1.6; margin: 0 0 32px 0;">${esc(mensaje)}</p>
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://mba-futbol.vercel.app'}/admin"
+          <a href="${enlaceClub(clubSlug, '/admin')}"
              style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
             Ir al panel →
           </a>
@@ -153,14 +162,14 @@ export async function sendRecordatorioEmail({
   diaSemana,
   hora,
   lugar,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
 }: {
   email: string
   username: string
   diaSemana: string
   hora: string
   lugar?: string | null
-  clubNombre?: string
+  clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -197,10 +206,10 @@ export async function sendRecordatorioEmail({
 
 export async function sendTestEmail({
   email,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
 }: {
   email: string
-  clubNombre?: string
+  clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -236,15 +245,16 @@ export async function sendEquipoConfirmado({
   username,
   colorEq,
   compañeros,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
+  clubSlug,
 }: {
   email: string
   username: string
   colorEq: string
   compañeros: string[]
-  clubNombre?: string
+  clubNombre: string
+  clubSlug: string | null
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mba-futbol.vercel.app'
   const listHtml = compañeros.length
     ? `<ul style="margin: 0; padding: 0 0 0 18px; color: #aaa; font-size: 14px; line-height: 1.8;">${compañeros.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`
     : '<p style="color:#666;font-size:13px;margin:0;">—</p>'
@@ -266,7 +276,7 @@ export async function sendEquipoConfirmado({
             <p style="margin: 0 0 10px 0; font-size: 12px; color: #888; letter-spacing: 2px; text-transform: uppercase;">Tus compañeros</p>
             ${listHtml}
           </div>
-          <a href="${appUrl}" style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
+          <a href="${enlaceClub(clubSlug)}" style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
             Ver alineación →
           </a>
           <hr style="border: none; border-top: 1px solid #222; margin: 32px 0;" />
@@ -286,13 +296,13 @@ export async function sendCuposEmail({
   username,
   diaSemana,
   cuposLibres,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
 }: {
   email: string
   username: string
   diaSemana: string
   cuposLibres: number
-  clubNombre?: string
+  clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -329,13 +339,13 @@ export async function sendInvitadoConfirmadoEmail({
   username,
   nombreInvitado,
   fechaStr,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
 }: {
   email: string
   username: string
   nombreInvitado: string
   fechaStr: string
-  clubNombre?: string
+  clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -372,13 +382,15 @@ export async function sendEvaluacionesEmail({
   username,
   diaSemana,
   partidoId,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
+  clubSlug,
 }: {
   email: string
   username: string
   diaSemana: string
   partidoId: string
-  clubNombre?: string
+  clubNombre: string
+  clubSlug: string | null
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -397,7 +409,7 @@ export async function sendEvaluacionesEmail({
           <div style="background: #1a1a1a; border-left: 3px solid #818cf8; padding: 16px 20px; border-radius: 4px; margin-bottom: 32px;">
             <p style="margin: 0; font-size: 14px; color: #818cf8;">📊 Evaluaciones ABIERTAS</p>
           </div>
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://mba-futbol.vercel.app'}/evaluar/${esc(partidoId)}"
+          <a href="${enlaceClub(clubSlug, `/evaluar/${esc(partidoId)}`)}"
              style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
             Evaluar →
           </a>
@@ -418,13 +430,17 @@ export async function sendRecordatorioVotarEmail({
   username,
   diaSemana,
   partidoId,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
+  clubSlug,
+  castigo,
 }: {
   email: string
   username: string
   diaSemana: string
   partidoId: string
-  clubNombre?: string
+  clubNombre: string
+  clubSlug: string | null
+  castigo: boolean
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -444,10 +460,10 @@ export async function sendRecordatorioVotarEmail({
           <div style="background: #2d1f00; border-left: 3px solid #facc15; padding: 16px 20px; border-radius: 4px; margin-bottom: 28px;">
             <p style="margin: 0; font-size: 15px; color: #facc15;">⏰ Tienes hasta esta noche a medianoche.</p>
             <p style="margin: 8px 0 0 0; font-size: 13px; color: #aaa;">
-              Después de esa hora la votación cierra y pierdes 0.02 de puntaje por no haber votado.
+              Después de esa hora la votación cierra${castigo ? ' y pierdes 0.02 de puntaje por no haber votado' : ''}.
             </p>
           </div>
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://mba-futbol.vercel.app'}/evaluar/${esc(partidoId)}"
+          <a href="${enlaceClub(clubSlug, `/evaluar/${esc(partidoId)}`)}"
              style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
             Votar ahora →
           </a>
@@ -469,14 +485,18 @@ export async function sendBadgeRemovidoEmail({
   badgeNombre,
   badgeEmoji,
   motivo,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
+  clubSlug,
+  conPuntaje = true,
 }: {
   email: string
   username: string
   badgeNombre: string
   badgeEmoji: string
   motivo?: string | null
-  clubNombre?: string
+  clubNombre: string
+  clubSlug: string | null
+  conPuntaje?: boolean
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -499,9 +519,9 @@ export async function sendBadgeRemovidoEmail({
             <p style="margin: 0; font-size: 14px; color: #aaa;">Motivo: ${esc(motivo)}</p>
           </div>` : ''}
           <p style="color: #666; font-size: 14px; line-height: 1.6; margin: 0 0 32px 0;">
-            Tu rating del partido se recalculó sin él. Si crees que fue un error, escríbele a un admin.
+            ${conPuntaje ? 'Tu rating del partido se recalculó sin él. ' : ''}Si crees que fue un error, escríbele a un admin.
           </p>
-          <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://mba-futbol.vercel.app'}/perfil"
+          <a href="${enlaceClub(clubSlug, '/perfil')}"
              style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
             Ver mi perfil →
           </a>
@@ -520,11 +540,11 @@ export async function sendBadgeRemovidoEmail({
 export async function sendUsernameEmail({
   email,
   username,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
 }: {
   email: string
   username: string
-  clubNombre?: string
+  clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const result = await resend.emails.send({
@@ -563,7 +583,7 @@ export async function sendInvitadoEntraEmail({
   fechaStr,
   hora,
   lugar,
-  clubNombre = 'MBA Fútbol Club',
+  clubNombre,
 }: {
   email: string
   nombreInvitado: string
@@ -571,7 +591,7 @@ export async function sendInvitadoEntraEmail({
   fechaStr: string
   hora?: string | null
   lugar?: string | null
-  clubNombre?: string
+  clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     const detalles = [
@@ -605,6 +625,47 @@ export async function sendInvitadoEntraEmail({
       `,
     })
     return { ok: true, id: (result as { data?: { id?: string } }).data?.id }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return { ok: false, error: msg }
+  }
+}
+
+/** Enlace para cambiar la contraseña, pedido por el superadmin del club. */
+export async function sendRecuperacionEmail({
+  email,
+  username,
+  enlace,
+  clubNombre,
+}: {
+  email: string
+  username: string
+  enlace: string
+  clubNombre: string
+}): Promise<{ ok: boolean; error?: string; id?: string }> {
+  try {
+    const result = await resend.emails.send({
+      from: FROM,
+      to: email,
+      subject: `\u{1F511} Cambia tu contraseña — ${clubNombre}`,
+      html: `
+        <div style="font-family: 'Georgia', serif; max-width: 480px; margin: 0 auto; background: #0a0a0a; color: #f0f0f0; padding: 40px 32px; border-radius: 8px;">
+          <div style="font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: #888; margin-bottom: 32px;">${esc(clubNombre)}</div>
+          <h1 style="font-size: 28px; font-weight: 400; margin: 0 0 16px 0; line-height: 1.2;">¡Hola <strong>${esc(username)}</strong>!</h1>
+          <p style="color: #aaa; font-size: 16px; line-height: 1.6; margin: 0 0 24px 0;">El administrador te envió este enlace para cambiar tu contraseña.</p>
+          <a href="${esc(enlace)}"
+             style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
+            Cambiar contraseña →
+          </a>
+          <p style="color: #aaa; font-size: 14px; line-height: 1.6; margin: 0 0 32px 0;">Si no lo esperabas, puedes ignorar este correo: tu contraseña no cambia.</p>
+          <hr style="border: none; border-top: 1px solid #222; margin: 32px 0;" />
+          <p style="color: #444; font-size: 12px; margin: 0; letter-spacing: 1px;">${esc(clubNombre.toUpperCase())}</p>
+        </div>
+      `,
+    })
+    // Resend no lanza cuando rechaza el envío: devuelve `error`.
+    if (result.error) return { ok: false, error: result.error.message }
+    return { ok: true, id: result.data?.id }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err)
     return { ok: false, error: msg }

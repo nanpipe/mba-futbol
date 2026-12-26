@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 import { leerTodo } from '@/lib/paginar'
+import { moduloActivoClub } from '@/lib/modulosServidor'
 import {
   fichaDeEventos, cruzarEquipos, resultadoDeMotivos,
   esResultado, esRelacion, esFecha, tamanoPagina,
@@ -89,6 +90,7 @@ async function movimientosPorPartido(
 ): Promise<Map<string, Movimiento[]>> {
   const m = new Map<string, Movimiento[]>()
   if (partidoIds.length === 0) return m
+  if (!(await moduloActivoClub(admin, clubId, 'usar_rating'))) return m
 
   type Fila = {
     id: string; partido_id: string; player_id: string; delta: number | string; motivos: unknown
@@ -121,20 +123,10 @@ async function movimientosPorPartido(
 }
 
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: perfil } = await admin
-    .from('profiles').select('club_id, aprobado, role').eq('id', user.id).single()
-  const p = perfil as { club_id?: string | null; aprobado?: boolean; role?: string } | null
-  const clubId = p?.club_id
-  if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  if (!p?.aprobado && p?.role !== 'admin' && p?.role !== 'superadmin') {
-    return NextResponse.json({ error: 'Cuenta pendiente de aprobación' }, { status: 403 })
-  }
+  const clubId = yo.club_id
 
   const q = req.nextUrl.searchParams
   const jugador = q.get('jugador')
@@ -243,10 +235,11 @@ export async function GET(req: NextRequest) {
     // arriba, que sí cuenta solo los `jugó` (ver `fichaDeEventos`).
     //
     // Un solo `contains` con los dos valores: es contención de arreglo jsonb,
-    // así que exige ambos a la vez.
+    // así que exige ambos a la vez. Va como texto JSON: con un arreglo de JS,
+    // postgrest-js manda `{a,b}`, que solo vale para columnas text[].
     qp = qp
       .eq('rating_events.player_id', jugador)
-      .contains('rating_events.motivos', resultado ? ['jugó', resultado] : ['jugó'])
+      .contains('rating_events.motivos', JSON.stringify(resultado ? ['jugó', resultado] : ['jugó']))
   }
 
   // Se pide uno de más para saber si hay página siguiente sin un count aparte.

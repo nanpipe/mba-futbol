@@ -1,27 +1,18 @@
+import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 
 export const dynamic = 'force-dynamic'
 
-async function getAdminUser(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-  const { data: p } = await supabase.from('profiles').select('role, username, club_id').eq('id', user.id).single()
-  if (p?.role !== 'admin' && p?.role !== 'superadmin') return null
-  return { ...user, username: (p as { username?: string })?.username ?? 'admin', club_id: (p as { club_id?: string })?.club_id }
-}
-
 // GET /api/balancer-feedback — fetch all feedback (admin only)
-export async function GET(_req: NextRequest) {
-  const supabase = await createClient()
+export async function GET(req: NextRequest) {
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const adminUser = await getAdminUser(supabase)
-  if (!adminUser) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  if (!adminUser.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = adminUser.club_id
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_balanceador_ia'))) return moduloApagado()
 
   const { data } = await admin
     .from('balancer_feedback')
@@ -35,13 +26,11 @@ export async function GET(_req: NextRequest) {
 
 // POST /api/balancer-feedback — save new feedback (admin only)
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const adminUser = await getAdminUser(supabase)
-  if (!adminUser) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  if (!adminUser.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = adminUser.club_id
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_balanceador_ia'))) return moduloApagado()
 
   let body: { feedback: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -52,7 +41,7 @@ export async function POST(req: NextRequest) {
   const { error: fbErr } = await admin.from('balancer_feedback').insert({
     club_id: clubId,
     feedback: body.feedback.trim(),
-    admin_id: adminUser.id,
+    admin_id: yo.id,
   })
   if (fbErr) {
     console.error('[balancer-feedback] insert error:', fbErr.message)
@@ -64,13 +53,11 @@ export async function POST(req: NextRequest) {
 
 // DELETE /api/balancer-feedback — delete a single entry (admin only)
 export async function DELETE(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const adminUser = await getAdminUser(supabase)
-  if (!adminUser) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  if (!adminUser.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = adminUser.club_id
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_balanceador_ia'))) return moduloApagado()
 
   let body: { id: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }

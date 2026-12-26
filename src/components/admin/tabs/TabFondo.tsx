@@ -52,7 +52,7 @@ const CHIP: Record<string, { texto: string; color: string }> = {
 }
 
 /**
- * Fondo MBA: el saldo real del club.
+ * El fondo: el saldo real del club.
  *
  * Esto mostraba una cuenta teórica (1.000 por persona y por partido, derivada de
  * las inscripciones) sin forma de registrar nada. El número era lo recaudado

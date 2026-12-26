@@ -1,6 +1,7 @@
+import { moduloActivo } from '@/lib/modulos'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { channelsFor } from '@/lib/notifications'
-import { sendPush, isDeadPushError } from '@/lib/push'
+import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { sendBadgeRemovidoEmail } from '@/lib/email'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -23,7 +24,7 @@ export async function avisarBadgeRemovido(
     badgeNombre: string
     badgeEmoji: string
     motivo?: string | null
-    clubNombre?: string
+    clubNombre: string
   }
 ): Promise<{ push_enviados: number; email_enviado: boolean }> {
   const out = { push_enviados: 0, email_enviado: false }
@@ -36,7 +37,7 @@ export async function avisarBadgeRemovido(
     if (!ch.email && !ch.push) return out
 
     const { data: player } = await admin
-      .from('profiles').select('email, username').eq('id', opts.playerId).maybeSingle()
+      .from('profiles').select('email, username').eq('club_id', opts.clubId).eq('id', opts.playerId).maybeSingle()
     if (!player) return out
     const p = player as { email?: string | null; username?: string | null }
 
@@ -47,7 +48,7 @@ export async function avisarBadgeRemovido(
 
     if (ch.push) {
       const { data: subs } = await admin
-        .from('push_subscriptions').select('endpoint, p256dh, auth').eq('player_id', opts.playerId)
+        .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').eq('player_id', opts.playerId)
       const results = await Promise.allSettled(
         (subs ?? []).map(sub =>
           sendPush(sub, { title: titulo, body: cuerpo, url: '/perfil' })
@@ -69,6 +70,8 @@ export async function avisarBadgeRemovido(
         badgeEmoji: opts.badgeEmoji,
         motivo: opts.motivo,
         clubNombre: opts.clubNombre,
+        clubSlug: await slugDeClub(opts.clubId),
+        conPuntaje: moduloActivo(settings, 'usar_rating'),
       }).catch(err => { console.error('[notifyBadge] email failed:', err); return { ok: false } })
       out.email_enviado = r.ok
     }

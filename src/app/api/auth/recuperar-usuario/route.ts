@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { sendUsernameEmail } from '@/lib/email'
 import { isEmail } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
-import { getClubNombre } from '@/lib/club'
+import { clubExplicito, getClubId, getClubNombre } from '@/lib/club'
 import { isRateLimited, getClientIp } from '@/lib/rateLimit'
 
 export const dynamic = 'force-dynamic'
@@ -25,20 +25,25 @@ export async function POST(req: NextRequest) {
   if (!isEmail(email)) return NextResponse.json({ error: 'Email inválido' }, { status: 400 })
 
   const admin = createAdminClient()
-  const { data: profile } = await admin
+  const { data } = await admin
     .from('profiles')
-    .select('username, aprobado')
+    .select('username, club_id, clubs(nombre)')
     .eq('email', (email as string).trim().toLowerCase())
-    .single()
+  const perfiles = (data ?? []) as unknown as
+    { username: string; club_id: string; clubs: { nombre: string } | null }[]
 
   // Always return ok to avoid email enumeration
-  if (!profile?.username) return NextResponse.json({ ok: true })
+  if (!perfiles.length) return NextResponse.json({ ok: true })
 
-  await sendUsernameEmail({
-    email: (email as string).trim().toLowerCase(),
-    username: profile.username,
-    clubNombre: getClubNombre(req),
-  })
+  // Con el enlace de un club, ese; si no, uno por cada club (con tope).
+  const delClub = clubExplicito(req) ? perfiles.filter(p => p.club_id === getClubId(req)) : []
+  for (const p of (delClub.length ? delClub : perfiles).slice(0, 5)) {
+    await sendUsernameEmail({
+      email: (email as string).trim().toLowerCase(),
+      username: p.username,
+      clubNombre: p.clubs?.nombre ?? getClubNombre(req),
+    })
+  }
 
   await logActivity({ accion: 'recuperar_usuario', detalles: { email: (email as string).trim().toLowerCase() }, ip: getClientIp(req) })
 

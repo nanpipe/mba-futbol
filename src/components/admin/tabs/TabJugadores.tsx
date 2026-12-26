@@ -1,5 +1,7 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
+import { useClub } from '@/hooks/useClub'
 import { useState } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { SectionHeader } from '@/components/SectionHeader'
@@ -48,8 +50,7 @@ interface Props {
 
 export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperAdmin, usarUniforme = true }: Props) {
   const [editModal, setEditModal] = useState<Player | null>(null)
-  const [editEmail, setEditEmail] = useState('')
-  const [editPassword, setEditPassword] = useState('')
+  const conRating = moduloActivo(useClub().settings, 'usar_rating')
   const [editSuspenderOpen, setEditSuspenderOpen] = useState(false)
   const [editBanRazon, setEditBanRazon] = useState('')
   const [editBanFecha, setEditBanFecha] = useState('')
@@ -83,7 +84,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
     .sort((a, b) => {
       // Por puntaje el rol no manda: la pregunta es quién juega mejor, y un
       // admin en la mitad de la tabla debe salir en la mitad de la tabla.
-      if (porPuntaje) {
+      if (porPuntaje && conRating) {
         const d = (b.habilidad ?? 3) - (a.habilidad ?? 3)
         if (d !== 0) return d
         return a.username.localeCompare(b.username)
@@ -123,8 +124,6 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
 
   const abrirEdit = (p: Player) => {
     setEditModal(p)
-    setEditEmail(p.email)
-    setEditPassword('')
     setEditSuspenderOpen(false)
     setEditBanRazon('')
     setEditBanFecha('')
@@ -135,7 +134,6 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
 
   const cerrarEdit = () => {
     setEditModal(null)
-    setEditPassword('')
     setEditSuspenderOpen(false)
     setEditBanRazon('')
     setEditBanFecha('')
@@ -143,15 +141,10 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
     setEditDeleteConfirm('')
   }
 
-  const confirmarEdit = async () => {
+  const enviarRecuperacion = async () => {
     if (!editModal) return
-    if (isSuperAdmin) {
-      await accionAdmin('editar_jugador', { player_id: editModal.id, email: editEmail })
-      if (editPassword.trim().length >= 6) {
-        await accionAdmin('cambiar_password', { player_id: editModal.id, password: editPassword.trim() })
-      }
-    }
-    cerrarEdit()
+    if (!window.confirm(`¿Enviar a ${editModal.username} un correo para cambiar su contraseña?`)) return
+    await accionAdmin('enviar_recuperacion', { player_id: editModal.id })
   }
 
   const confirmarSuspender = async () => {
@@ -226,9 +219,11 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
             <ChipFiltro activo={filtros.has('push')} color="var(--amber)" onClick={() => alternarFiltro('push')}>
               🔔 AVISOS {conPush}
             </ChipFiltro>
-            <ChipFiltro activo={porPuntaje} color="var(--mini)" onClick={() => setPorPuntaje(v => !v)}>
-              ★ MAYOR PUNTAJE
-            </ChipFiltro>
+            {conRating && (
+              <ChipFiltro activo={porPuntaje} color="var(--mini)" onClick={() => setPorPuntaje(v => !v)}>
+                ★ MAYOR PUNTAJE
+              </ChipFiltro>
+            )}
             {(filtros.size > 0 || porPuntaje) && (
               <button
                 onClick={() => { setFiltros(new Set()); setPorPuntaje(false) }}
@@ -253,8 +248,10 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               const abierto = abiertoId === p.id
               return (
                 <div key={p.id} style={{
-                  background: c.fondo, border: `1px solid ${abierto ? c.acento : c.borde}`,
-                  borderLeft: `4px solid ${c.acento}`, borderRadius: 10, overflow: 'hidden',
+                  background: c.fondo, borderStyle: 'solid', borderWidth: '1px 1px 1px 4px',
+                  // Un solo atajo de color: mezclar `border` y `borderLeft` hace que React los pise al abrir.
+                  borderColor: `${abierto ? c.acento : c.borde} ${abierto ? c.acento : c.borde} ${abierto ? c.acento : c.borde} ${c.acento}`,
+                  borderRadius: 10, overflow: 'hidden',
                 }}>
                   {/* La fila entera es el botón: sin "Ver" y "Editar" en cada
                       renglón cabe un avatar del doble de tamaño, que es lo que
@@ -277,12 +274,12 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                             necesita ícono, lo excepcional sí. */}
                         {hasPush && <span title="Notificaciones activadas" style={{ fontSize: 13, lineHeight: 1 }}>🔔</span>}
                       </div>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
+                      {conRating && <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
                         ★{formatRating(p.habilidad)}
                         <span style={{ color: 'var(--text-dim)', marginLeft: 6 }}>
                           {ratingTierStyle(p.habilidad ?? 3).label}
                         </span>
-                      </div>
+                      </div>}
                       {ausenteActiva(p) && (
                         <div className="mono" style={{
                           fontSize: 12, color: 'var(--info)', letterSpacing: '0.1em', marginTop: 5,
@@ -340,7 +337,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               </div>
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.7, marginBottom: 14 }}>
                 Para viajes o lesiones. Mientras esté ausente:<br />
-                · no pierde puntaje por no inscribirse<br />
+                {conRating && <>· no pierde puntaje por no inscribirse<br /></>}
                 · no recibe avisos de inscripción ni de cupos<br />
                 · no puede inscribirse solo — si vuelve antes, quítasela<br />
                 · si juega igual, el partido cuenta normal
@@ -404,29 +401,11 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
             )}
 
             {isSuperAdmin && !isPrivileged(editModal.role) && (
-              <>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                  <div>
-                    <FormLabel label="EMAIL" />
-                    <input type="email" value={editEmail} onChange={e => setEditEmail(e.target.value)} placeholder="email@ejemplo.com" />
-                  </div>
-                  <div>
-                    <FormLabel label="NUEVA CONTRASEÑA" />
-                    <input type="password" value={editPassword} onChange={e => setEditPassword(e.target.value)} placeholder="Dejar vacío para no cambiar" autoComplete="new-password" />
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Mínimo 6 caracteres. Vacío = sin cambio.</div>
-                  </div>
-                </div>
-                <ButtonGroup gap={12} marginTop={20}>
-                  <button onClick={confirmarEdit} className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>Guardar cambios</button>
-                  <button onClick={cerrarEdit} className="btn btn-ghost">Cancelar</button>
-                </ButtonGroup>
-              </>
+              <button onClick={enviarRecuperacion} className="btn btn-ghost" style={{ width: '100%', fontSize: 12, marginBottom: 12 }}>
+                Enviar enlace para cambiar contraseña
+              </button>
             )}
-            {(!isSuperAdmin || isPrivileged(editModal.role)) && (
-              <div style={{ marginTop: 4 }}>
-                <button onClick={cerrarEdit} className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center' }}>Cerrar</button>
-              </div>
-            )}
+            <button onClick={cerrarEdit} className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center' }}>Cerrar</button>
 
             {/* Danger zone — no aplica a admins: el API rechaza suspenderlos y
                 eliminarlos, así que mostrar los botones sería mentir. */}

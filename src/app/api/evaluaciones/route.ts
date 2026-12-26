@@ -1,6 +1,7 @@
+import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 import { getClubBadges } from '@/lib/categorias'
@@ -124,15 +125,11 @@ export async function tallyAndAssign(
 
 // ── GET /api/evaluaciones?partido_id=xxx ─────────────────────────────────────
 export async function GET(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: profile } = await admin.from('profiles').select('club_id').eq('id', user.id).single()
-  if (!profile?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = profile.club_id
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_votacion'))) return moduloApagado()
 
   const partido_id = req.nextUrl.searchParams.get('partido_id')
   if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
@@ -151,7 +148,7 @@ export async function GET(req: NextRequest) {
     .from('inscripciones')
     .select('id')
     .eq('partido_id', partido_id)
-    .eq('player_id', user.id)
+    .eq('player_id', yo.id)
     .eq('estado', 'confirmado')
     .maybeSingle()
 
@@ -162,7 +159,7 @@ export async function GET(req: NextRequest) {
     .from('votos_reconocimiento')
     .select('id', { count: 'exact', head: true })
     .eq('partido_id', partido_id)
-    .eq('votante_id', user.id)
+    .eq('votante_id', yo.id)
 
   const yaVoto = (count ?? 0) > 0
 
@@ -172,7 +169,7 @@ export async function GET(req: NextRequest) {
     .select('player_id, profiles!player_id(id, username, avatar_url, posicion)')
     .eq('partido_id', partido_id)
     .eq('estado', 'confirmado')
-    .neq('player_id', user.id) : { data: null }
+    .neq('player_id', yo.id) : { data: null }
 
   const clubBadges = await getClubBadges(admin, clubId)
 
@@ -279,6 +276,8 @@ export async function GET(req: NextRequest) {
     votantes: votantesTotal,
     quorum: quorumInfo,
     thumbs_paso: await getThumbsPaso(admin, clubId),
+    pulgares: await moduloActivoClub(admin, clubId, 'usar_pulgares'),
+    rating: await moduloActivoClub(admin, clubId, 'usar_rating'),
   })
 }
 
@@ -289,15 +288,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
   }
 
-  const supabase = await createClient()
+  const m = await miembroActual(req); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: profile } = await admin.from('profiles').select('club_id').eq('id', user.id).single()
-  if (!profile?.club_id) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
-  const clubId = profile.club_id
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_votacion'))) return moduloApagado()
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -320,7 +315,7 @@ export async function POST(req: NextRequest) {
     .from('inscripciones')
     .select('id')
     .eq('partido_id', partido_id)
-    .eq('player_id', user.id)
+    .eq('player_id', yo.id)
     .eq('estado', 'confirmado')
     .maybeSingle()
 
@@ -330,7 +325,7 @@ export async function POST(req: NextRequest) {
     .from('votos_reconocimiento')
     .select('id', { count: 'exact', head: true })
     .eq('partido_id', partido_id)
-    .eq('votante_id', user.id)
+    .eq('votante_id', yo.id)
 
   if ((yaVoto ?? 0) > 0) {
     return NextResponse.json({ error: 'Ya enviaste tus votos.' }, { status: 409 })
@@ -359,28 +354,29 @@ export async function POST(req: NextRequest) {
     if (votado_id === null) {
       seen.add(categoria)
       abstenciones++
-      rows.push({ club_id: clubId, partido_id, votante_id: user.id, votado_id: null, categoria })
+      rows.push({ club_id: clubId, partido_id, votante_id: yo.id, votado_id: null, categoria })
       continue
     }
     if (!isUUID(votado_id)) continue
-    if (votado_id === user.id) continue
+    if (votado_id === yo.id) continue
     if (!validTargets.has(votado_id as string)) continue
     seen.add(categoria)
-    rows.push({ club_id: clubId, partido_id, votante_id: user.id, votado_id, categoria })
+    rows.push({ club_id: clubId, partido_id, votante_id: yo.id, votado_id, categoria })
   }
 
   // Thumbs up/down — one per target, must be a confirmed participant, not self
   const thumbRows: object[] = []
   const thumbSeen = new Set<string>()
-  for (const t of (thumbs as Array<Record<string, unknown>>) ?? []) {
+  const conPulgares = await moduloActivoClub(admin, clubId, 'usar_pulgares')
+  for (const t of (conPulgares ? thumbs as Array<Record<string, unknown>> : []) ?? []) {
     const { votado_id, value } = t
     if (!isUUID(votado_id)) continue
-    if (votado_id === user.id) continue
+    if (votado_id === yo.id) continue
     if (!validTargets.has(votado_id as string)) continue
     if (value !== 1 && value !== -1) continue
     if (thumbSeen.has(votado_id as string)) continue
     thumbSeen.add(votado_id as string)
-    thumbRows.push({ club_id: clubId, partido_id, votante_id: user.id, votado_id, value })
+    thumbRows.push({ club_id: clubId, partido_id, votante_id: yo.id, votado_id, value })
   }
 
   if (rows.length === 0 && thumbRows.length === 0) {
@@ -403,7 +399,8 @@ export async function POST(req: NextRequest) {
   }
 
   await logActivity({
-    user_id: user.id,
+    club_id: clubId,
+      user_id: yo.id,
     accion: 'enviar_votos',
     detalles: {
       partido_id,
@@ -428,7 +425,8 @@ export async function POST(req: NextRequest) {
     // Recognitions are final — apply rating deltas (no-op if result not yet entered).
     try { await applyMatchRatings(admin, partido_id as string) } catch (e) { console.error('[rating] auto_cerrar:', e) }
     await logActivity({
-      user_id: user.id,
+      club_id: clubId,
+      user_id: yo.id,
       accion: 'auto_cerrar_votacion',
       detalles: { partido_id, razon: 'todos_votaron', badges_asignados },
     })
@@ -440,18 +438,11 @@ export async function POST(req: NextRequest) {
 
 // ── PUT /api/evaluaciones — admin: close voting + assign badges ───────────────
 export async function PUT(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: prof } = await admin.from('profiles').select('role, username, club_id').eq('id', user.id).single()
-  if ((prof as { role?: string })?.role !== 'admin' && (prof as { role?: string })?.role !== 'superadmin') {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  }
-  const clubId = (prof as { club_id?: string })?.club_id
-  if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_votacion'))) return moduloApagado()
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -471,8 +462,9 @@ export async function PUT(req: NextRequest) {
   try { await applyMatchRatings(admin, partido_id as string) } catch (e) { console.error('[rating] cerrar_votacion:', e) }
 
   await logActivity({
-    user_id: user.id,
-    username: (prof as { username?: string })?.username,
+    club_id: clubId,
+      user_id: yo.id,
+    username: yo.username,
     accion: 'cerrar_votacion',
     detalles: { partido_id, badges_asignados, sin_quorum },
   })
@@ -489,18 +481,11 @@ export async function PUT(req: NextRequest) {
 
 // ── PATCH /api/evaluaciones — admin: reopen voting + delete badges ────────────
 export async function PATCH(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: prof } = await admin.from('profiles').select('role, username, club_id').eq('id', user.id).single()
-  if ((prof as { role?: string })?.role !== 'admin' && (prof as { role?: string })?.role !== 'superadmin') {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  }
-  const clubId = (prof as { club_id?: string })?.club_id
-  if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
+  const clubId = yo.club_id
+  if (!(await moduloActivoClub(admin, clubId, 'usar_votacion'))) return moduloApagado()
 
   let body: Record<string, unknown>
   try { body = await req.json() } catch { return NextResponse.json({ error: 'JSON inválido' }, { status: 400 }) }
@@ -526,8 +511,9 @@ export async function PATCH(req: NextRequest) {
   try { await revertMatchRatings(admin, partido_id as string) } catch (e) { console.error('[rating] reabrir_votacion:', e) }
 
   await logActivity({
-    user_id: user.id,
-    username: (prof as { username?: string })?.username,
+    club_id: clubId,
+      user_id: yo.id,
+    username: yo.username,
     accion: 'reabrir_votacion',
     detalles: { partido_id },
   })

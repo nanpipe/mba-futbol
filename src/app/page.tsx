@@ -1,8 +1,10 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import type { User } from '@supabase/supabase-js'
+import { cargarMiembro, type MiembroCliente } from '@/lib/miembroCliente'
+import { ErrorReintentar } from '@/components/ErrorReintentar'
 import Link from 'next/link'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
@@ -110,12 +112,13 @@ function formatHora12(hora?: string | null): string {
 export default function HomePage() {
   const supabase = createClient()
   const club = useClub()
-  const [user, setUser] = useState<User | null>(null)
+  const [yo, setYo] = useState<MiembroCliente | null>(null)
   const [profile, setProfile] = useState<{ username: string; role: string; baneado: boolean; avatar_url: string | null } | null>(null)
   const [ventana, setVentana] = useState<VentanaInfo | null>(null)
   const [inscripciones, setInscripciones] = useState<Inscripcion[]>([])
   const [miInscripcion, setMiInscripcion] = useState<Inscripcion | null>(null)
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState(false)
   const [inscribiendose, setInscribiendose] = useState(false)
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
   const [misInvitados, setMisInvitados] = useState<Invitado[]>([])
@@ -134,19 +137,23 @@ export default function HomePage() {
 
   useEffect(() => {
     if ('Notification' in window) setPushPermission(Notification.permission)
+  }, [])
 
-    // Auto-heal: if push already granted, silently refresh the subscription.
-    // Repairs subs minted under a rotated VAPID key (otherwise 403 forever).
-    if ('Notification' in window && Notification.permission === 'granted') {
-      ensurePushSubscription().catch(err => console.error('[push] auto-heal failed:', err))
+  // Auto-heal: if push already granted, silently refresh the subscription.
+  // Repairs subs minted under a rotated VAPID key (otherwise 403 forever), and
+  // registers this device for the active club's profile.
+  const perfilId = yo?.perfil.id
+  useEffect(() => {
+    if (perfilId && 'Notification' in window && Notification.permission === 'granted') {
+      ensurePushSubscription(perfilId).catch(err => console.error('[push] auto-heal failed:', err))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [perfilId])
 
   // Subscribe (or refresh) push. If an existing subscription was minted with a
   // different VAPID key (e.g. keys rotated), unsubscribe + re-subscribe so the
   // server can sign for it. Otherwise old subs get 403'd forever (dead).
-  const ensurePushSubscription = async (): Promise<boolean> => {
+  const ensurePushSubscription = async (perfilId: string, forzar = false): Promise<boolean> => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return false
     const reg = await navigator.serviceWorker.ready
     const wantKey = urlBase64ToUint8Array(process.env.NEXT_PUBLIC_PUSHER_APP_KEY!)
@@ -170,11 +177,17 @@ export default function HomePage() {
       })
     }
 
+    // No en cada apertura, pero sí cada 7 días: si el servidor borró la fila y
+    // el endpoint no cambió, así se vuelve a registrar sola.
+    const marca = `push:${perfilId}:${sub.endpoint}`
+    if (!forzar && Date.now() - Number(localStorage.getItem(marca)) < 7 * 86400000) return true
+
     const res = await fetch('/api/push/subscribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(sub),
     })
+    if (res.ok) localStorage.setItem(marca, String(Date.now()))
     return res.ok
   }
 
@@ -182,8 +195,8 @@ export default function HomePage() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
     const permission = await Notification.requestPermission()
     setPushPermission(permission)
-    if (permission !== 'granted') return
-    await ensurePushSubscription()
+    if (permission !== 'granted' || !yo) return
+    await ensurePushSubscription(yo.perfil.id, true)
   }
 
   function urlBase64ToUint8Array(base64String: string) {
@@ -195,16 +208,17 @@ export default function HomePage() {
 
   // Per-partido data: inscriptions, teams, invitees — reloaded when switching
   // between open matches via the selector pills.
-  const cargarDatosPartido = useCallback(async (partido: Partido, u: User) => {
+  const cargarDatosPartido = useCallback(async (partido: Partido, m: MiembroCliente) => {
     const { data: ins } = await supabase
       .from('inscripciones')
       .select('id, player_id, estado, posicion_espera, profiles!player_id(username)')
+      .eq('club_id', m.club.id)
       .eq('partido_id', partido.id)
       .order('estado', { ascending: true })
       .order('posicion_espera', { ascending: true, nullsFirst: false })
 
     setInscripciones((ins as unknown as Inscripcion[]) ?? [])
-    setMiInscripcion((ins as unknown as Inscripcion[])?.find(i => i.player_id === u.id) ?? null)
+    setMiInscripcion((ins as unknown as Inscripcion[])?.find(i => i.player_id === m.perfil.id) ?? null)
 
     // Load teams whenever they exist — a draft is shown as "sugerida".
     {
@@ -212,7 +226,7 @@ export default function HomePage() {
       const teamsData = await teamsRes.json()
       if (teamsData.equipos) {
         const eqs: Equipo[] = teamsData.equipos
-        const mine = eqs.find(e => e.jugadores.some(j => j.id === u.id)) ?? null
+        const mine = eqs.find(e => e.jugadores.some(j => j.id === m.perfil.id)) ?? null
         setMisEquipos({ equipos: eqs, miEquipo: mine, partido_id: partido.id })
       } else {
         setMisEquipos(null)
@@ -224,12 +238,14 @@ export default function HomePage() {
       supabase
         .from('invitados')
         .select('id, nombre, estado, posicion_espera')
+        .eq('club_id', m.club.id)
         .eq('partido_id', partido.id)
-        .eq('player_id', u.id)
+        .eq('player_id', m.perfil.id)
         .order('posicion_espera', { ascending: true }),
       supabase
         .from('invitados')
         .select('id, nombre, estado, posicion_espera, player_id, profiles(username)')
+        .eq('club_id', m.club.id)
         .eq('partido_id', partido.id)
         .order('posicion_espera', { ascending: true, nullsFirst: false }),
     ])
@@ -237,9 +253,12 @@ export default function HomePage() {
     setTodosInvitados((todosInvs as unknown as InvitadoPublico[]) ?? [])
   }, [supabase])
 
-  const cargarDatos = useCallback(async (u: User) => {
-    const { data: prof } = await supabase.from('profiles').select('username, role, baneado, avatar_url').eq('id', u.id).single()
-    setProfile(prof)
+  const cargarDatos = useCallback(async (m: MiembroCliente) => {
+    const clubId = m.club.id
+    // Refresca rol, veto y foto sin frenar la carga. No se vuelve a llamar a
+    // cargarMiembro: un corte de red al volver a la app taparía la pantalla con el error.
+    supabase.from('profiles').select('username, role, baneado, avatar_url').eq('id', m.perfil.id).single()
+      .then(({ data }) => { if (data) setProfile(data) })
 
     // Cuántos partidos lleva jugados: es lo que decide el tono del aviso de la
     // foto de perfil. Solo hace falta el número, así que va con `head: true` y
@@ -247,7 +266,8 @@ export default function HomePage() {
     supabase
       .from('inscripciones')
       .select('id', { count: 'exact', head: true })
-      .eq('player_id', u.id)
+      .eq('club_id', clubId)
+      .eq('player_id', m.perfil.id)
       .eq('estado', 'confirmado')
       .then(({ count }) => setPartidosJugados(count ?? 0))
 
@@ -261,6 +281,7 @@ export default function HomePage() {
       const { data: recientes } = await supabase
         .from('partidos')
         .select('id, fecha, dia_semana, hora, evaluaciones_abiertas, foto_url, goles_a, goles_b, resultado, tipo, puntos_blanco, puntos_negro, puntos_morado')
+        .eq('club_id', clubId)
         .lte('fecha', hoy)
         .order('fecha', { ascending: false })
         .limit(3)
@@ -272,11 +293,13 @@ export default function HomePage() {
           supabase
             .from('inscripciones')
             .select('id, player_id, estado, posicion_espera, profiles!player_id(username)')
+            .eq('club_id', clubId)
             .eq('partido_id', ultimo.id)
             .eq('estado', 'confirmado'),
           supabase
             .from('player_badges')
             .select('badge_id, badge_emoji, badge_nombre, votos, player_id, profiles!player_badges_player_id_fkey(username, avatar_url)')
+            .eq('club_id', clubId)
             .eq('partido_id', ultimo.id),
           // Cuánto subió o bajó cada quien con este partido. Existe solo desde
           // que cerraron las votaciones; antes de eso viene vacío y la tarjeta
@@ -284,6 +307,7 @@ export default function HomePage() {
           supabase
             .from('rating_events')
             .select('player_id, delta, motivos, profiles!rating_events_player_id_fkey(username)')
+            .eq('club_id', clubId)
             .eq('partido_id', ultimo.id),
         ])
 
@@ -292,6 +316,7 @@ export default function HomePage() {
         const { data: eqj } = await supabase
           .from('equipo_jugadores')
           .select('player_id, equipos!inner(partido_id, color)')
+          .eq('club_id', clubId)
           .eq('equipos.partido_id', ultimo.id)
         const color = new Map<string, string>()
         for (const f of (eqj ?? []) as unknown as { player_id: string; equipos: { color: string | null } | { color: string | null }[] | null }[]) {
@@ -331,6 +356,7 @@ export default function HomePage() {
     const { data: proximos } = await supabase
       .from('partidos')
       .select('id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, cupos_total, equipos_confirmados, evaluaciones_abiertas, tipo, lugar')
+      .eq('club_id', clubId)
       .gte('fecha', hoy)
       .order('fecha', { ascending: true })
       .limit(5)
@@ -376,15 +402,20 @@ export default function HomePage() {
     partidoSelIdRef.current = partido.id
     setVentana({ abierta: true, partido, abreEn: null, msHastaAbre: 0 })
 
-    await cargarDatosPartido(partido, u)
+    await cargarDatosPartido(partido, m)
     setLoading(false)
   }, [supabase, cargarDatosPartido])
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user: u } }) => {
-      setUser(u)
-      if (u) cargarDatos(u)
-      else setLoading(false)
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) { setLoading(false); return }
+      // null: ya está redirigiendo (se deja el "cargando" puesto).
+      cargarMiembro().then(m => {
+        if (!m) return
+        setYo(m)
+        setProfile(m.perfil)
+        cargarDatos(m)
+      }).catch(() => setFallo(true))
     })
   }, [supabase, cargarDatos])
 
@@ -404,7 +435,7 @@ export default function HomePage() {
       if (ms <= 0) {
         parar()
         setCountdown('')
-        if (user) cargarDatos(user)
+        if (yo) cargarDatos(yo)
         return
       }
       const h = Math.floor(ms / 3600000)
@@ -422,40 +453,40 @@ export default function HomePage() {
       parar()
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [ventana, user, cargarDatos])
+  }, [ventana, yo, cargarDatos])
 
   // Reload at kickoff (sign-up buttons go away) and an hour later (the match
   // leaves the screen) without waiting for the app to be reopened.
   useEffect(() => {
-    if (!user || !ventana?.partido) return
+    if (!yo || !ventana?.partido) return
     const { cierra, termina } = calcularVentanaPartido(ventana.partido)
     const ahora = Date.now()
     const siguiente = [cierra.getTime(), termina.getTime()].find(t => t > ahora)
     if (!siguiente) return
     const ms = siguiente - ahora + 1000
     if (ms > 2 ** 31 - 1) return // beyond setTimeout's range; visibility refresh covers it
-    const t = setTimeout(() => cargarDatos(user), ms)
+    const t = setTimeout(() => cargarDatos(yo), ms)
     return () => clearTimeout(t)
-  }, [user, ventana, cargarDatos])
+  }, [yo, ventana, cargarDatos])
 
   // Refresh data when the app returns to the foreground — cupos may have
   // changed while backgrounded (someone else signed up or canceled).
   useEffect(() => {
-    if (!user) return
+    if (!yo) return
     const onVisible = () => {
-      if (document.visibilityState === 'visible') cargarDatos(user)
+      if (document.visibilityState === 'visible') cargarDatos(yo)
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [user, cargarDatos])
+  }, [yo, cargarDatos])
 
   // Switch between simultaneously-open matches (selector pills)
   const seleccionarPartido = (p: Partido) => {
-    if (!user || p.id === ventana?.partido?.id) return
+    if (!yo || p.id === ventana?.partido?.id) return
     partidoSelIdRef.current = p.id
     setVentana(prev => (prev ? { ...prev, partido: p } : prev))
     setMensaje(null)
-    cargarDatosPartido(p, user)
+    cargarDatosPartido(p, yo)
   }
 
   // Signing up is the moment they actually want something — nag first, then let
@@ -466,7 +497,7 @@ export default function HomePage() {
   }
 
   const ejecutarInscripcion = async () => {
-    if (!ventana?.partido || !user) return
+    if (!ventana?.partido || !yo) return
     setNagAbierto(false)
     setInscribiendose(true)
     setMensaje(null)
@@ -481,13 +512,13 @@ export default function HomePage() {
         setMensaje({ tipo: 'error', texto: data.error })
         // State may have changed under us (someone else took the spot,
         // or we're already inscribed from another tab) — resync.
-        cargarDatos(user)
+        cargarDatos(yo)
       } else {
         const texto = data.estado === 'confirmado'
           ? '¡Estás dentro! Cupo confirmado.'
           : `En lista de espera — posición #${data.posicion_espera}`
         setMensaje({ tipo: 'ok', texto })
-        cargarDatos(user)
+        cargarDatos(yo)
       }
     } catch {
       setMensaje({ tipo: 'error', texto: 'Error de conexión. Intenta de nuevo.' })
@@ -496,7 +527,7 @@ export default function HomePage() {
   }
 
   const cancelar = async () => {
-    if (!ventana?.partido || !user || !miInscripcion) return
+    if (!ventana?.partido || !yo || !miInscripcion) return
     // Los invitados salen con quien los trajo (ver lib/invitados): avisarlo
     // antes, que es lo que alguien no espera al soltar su cupo.
     const nombres = misInvitados.map(i => i.nombre)
@@ -511,7 +542,7 @@ export default function HomePage() {
     })
     if (res.ok) {
       setMensaje({ tipo: 'ok', texto: nombres.length ? `Cupo liberado. ${nombres.length > 1 ? 'Tus invitados también salieron' : 'Tu invitado también salió'}.` : 'Cupo liberado.' })
-      cargarDatos(user)
+      cargarDatos(yo)
     }
   }
 
@@ -537,7 +568,7 @@ export default function HomePage() {
           partido={p}
           badges={ultimoPartido.badges}
           movimientos={ultimoPartido.movimientos}
-          miId={user?.id ?? null}
+          miId={yo?.perfil.id ?? null}
         />
       </div>
     )
@@ -548,7 +579,10 @@ export default function HomePage() {
   const cuposTotal = ventana?.partido?.cupos_total ?? 14
   const maxInvitados = parseInt(club.settings?.max_invitados ?? '3', 10) || 3
   const invitadosConfirmados = todosInvitados.filter(i => i.estado === 'confirmado')
-  const invitadosEspera = todosInvitados.filter(i => i.estado === 'espera')
+  const conInvitados = moduloActivo(club.settings, 'usar_invitados')
+  // Con invitados apagados siguen saliendo los ya confirmados (ocupan cupo), no la espera.
+  const invitadosVisibles = conInvitados ? todosInvitados : invitadosConfirmados
+  const invitadosEspera = invitadosVisibles.filter(i => i.estado === 'espera')
   const totalConfirmados = confirmados.length + invitadosConfirmados.length
   // Sequential position in espera (gaps removed — someone may have been confirmed out of order)
   const miPosicionEspera = miInscripcion?.estado === 'espera'
@@ -558,6 +592,8 @@ export default function HomePage() {
   // Between kickoff and kickoff + 1h: the list and lineups stay up, but there
   // is nothing left to sign up for, cancel, or invite.
   const enJuego = !!ventana?.partido && Date.now() >= calcularVentanaPartido(ventana.partido).cierra.getTime()
+
+  if (fallo) return <ErrorReintentar />
 
   if (loading) {
     return (
@@ -569,7 +605,7 @@ export default function HomePage() {
     )
   }
 
-  if (!user) {
+  if (!yo) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 32 }}>
         <Header club={club} />
@@ -581,15 +617,23 @@ export default function HomePage() {
     )
   }
 
+  const nombreBarra = (
+    <span className="display" style={{
+      fontSize: 24, letterSpacing: '0.08em',
+      minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+    }}><NombreClub nombre={club.nombre} /></span>
+  )
+
   return (
     <div style={{ minHeight: '100vh', paddingBottom: 80 }}>
       {/* Nav */}
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '6px 0', position: 'sticky', top: 0, zIndex: 30, background: 'var(--bg)' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span className="display" style={{
-            fontSize: 24, letterSpacing: '0.08em',
-            minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-          }}><NombreClub nombre={club.nombre} /></span>
+          {yo.clubes.length > 1 ? (
+            <Link href="/clubes" aria-label="Cambiar de club" style={{ minWidth: 0, minHeight: 44, display: 'flex', alignItems: 'center', color: 'inherit', textDecoration: 'none' }}>
+              {nombreBarra}
+            </Link>
+          ) : nombreBarra}
           {/* Todo lo de la derecha mide 44 px de alto: es el mínimo para el
               pulgar. Antes eran 28 px uno al lado del otro, y "Salir" quedaba
               pegado al avatar (ahora vive en Mi perfil). La campana va sin
@@ -642,7 +686,7 @@ export default function HomePage() {
 
         {/* Admins land here — ask "¿Se jugó?" where they'll actually see it. */}
         {(profile?.role === 'admin' || profile?.role === 'superadmin') && (
-          <CierrePartidoCard onDone={() => user && cargarDatos(user)} />
+          <CierrePartidoCard onDone={() => cargarDatos(yo)} />
         )}
 
         {/* Estado ventana */}
@@ -834,14 +878,14 @@ export default function HomePage() {
             )}
 
             {/* Mis invitados */}
-            {!enJuego && miInscripcion && ventana?.partido && (
+            {conInvitados && !enJuego && miInscripcion && ventana?.partido && (
               <MisInvitados
                 partidoId={ventana.partido.id}
                 misInvitados={misInvitados}
                 invitadosEspera={invitadosEspera}
                 maxInvitados={maxInvitados}
                 horaPromo={club.settings?.hora_promo_invitados ?? '2:00 PM'}
-                onChanged={() => user && cargarDatos(user)}
+                onChanged={() => cargarDatos(yo)}
               />
             )}
 
@@ -895,7 +939,7 @@ export default function HomePage() {
                   )}
 
                   {misEquipos.equipos.map(eq => {
-                    const isMyTeam = eq.jugadores.some(j => j.id === user?.id)
+                    const isMyTeam = eq.jugadores.some(j => j.id === yo.perfil.id)
                     const myRole = isMyTeam ? getMyRole(eq) : null
                     const accent = colorAccent(eq)
                     const border = colorBorder(eq)
@@ -938,7 +982,7 @@ export default function HomePage() {
                         {/* Players list */}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 1, background: 'var(--bg)' }}>
                           {eq.jugadores.map(j => {
-                            const isMe = j.id === user?.id
+                            const isMe = j.id === yo.perfil.id
                             const isPorteroFijo = eq.portero_fijo && eq.portero_fijo_id === j.username
                             return (
                               <div key={j.id} style={{
@@ -996,7 +1040,7 @@ export default function HomePage() {
                     <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>No estás asignado a ningún equipo.</div>
                   )}
 
-                  {esBorrador && miInscripcion?.estado === 'confirmado' && ventana?.partido && (
+                  {moduloActivo(club.settings, 'usar_votos_alineacion') && esBorrador && miInscripcion?.estado === 'confirmado' && ventana?.partido && (
                     <AlineacionVoto partidoId={ventana.partido.id} />
                   )}
                 </div>
@@ -1004,7 +1048,7 @@ export default function HomePage() {
             })()}
 
             {/* Evaluation CTA */}
-            {ventana?.partido?.evaluaciones_abiertas && ventana?.partido?.equipos_confirmados && miInscripcion?.estado === 'confirmado' && (
+            {moduloActivo(club.settings, 'usar_votacion') && ventana?.partido?.evaluaciones_abiertas && ventana?.partido?.equipos_confirmados && miInscripcion?.estado === 'confirmado' && (
               <div style={{ marginTop: 32 }}>
                 <EvaluationCTA
                   partidoId={ventana.partido.id}
@@ -1026,12 +1070,14 @@ export default function HomePage() {
                     "sube si ganas" no dice cuánto, ni por qué el número se
                     movió distinto que el del vecino. Ahora lleva a /puntaje,
                     donde están las reglas y el simulador. */}
+                {moduloActivo(club.settings, 'usar_rating') && (
                 <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
                   ⭐ Tu puntaje se gana en la cancha: sube si juegas y ganas, baja si faltas o pierdes.{' '}
                   <Link href="/puntaje" style={{ color: 'var(--primary)', textDecoration: 'none', whiteSpace: 'nowrap' }}>
                     Ver las reglas y simular →
                   </Link>
                 </div>
+                )}
                 {/* Dos columnas: catorce nombres en una sola eran 14 filas de
                     desplazamiento. Los usuarios son cortos y caben. */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4 }}>
@@ -1039,11 +1085,11 @@ export default function HomePage() {
                     <div key={ins.id} style={{
                       display: 'flex', alignItems: 'center', gap: 8, minWidth: 0,
                       padding: '10px 12px', background: 'var(--bg-card)', borderRadius: 10,
-                      border: ins.player_id === user.id ? '1px solid var(--primary-line)' : '1px solid transparent'
+                      border: ins.player_id === yo.perfil.id ? '1px solid var(--primary-line)' : '1px solid transparent'
                     }}>
                       <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', width: 18, flexShrink: 0 }}>{idx + 1}</span>
                       <span style={{ fontSize: 15, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ins.profiles.username}</span>
-                      {ins.player_id === user.id && (
+                      {ins.player_id === yo.perfil.id && (
                         <span className="mono" style={{ fontSize: 12, color: 'var(--primary)', letterSpacing: '0.1em', flexShrink: 0 }}>TÚ</span>
                       )}
                     </div>
@@ -1060,12 +1106,12 @@ export default function HomePage() {
                         <div key={ins.id} style={{
                           display: 'flex', alignItems: 'center', gap: 8, minWidth: 0,
                           padding: '10px 12px', background: 'var(--bg-card)', borderRadius: 10,
-                          border: ins.player_id === user.id ? '1px solid var(--warn-line)' : '1px solid transparent',
+                          border: ins.player_id === yo.perfil.id ? '1px solid var(--warn-line)' : '1px solid transparent',
                           opacity: 0.7
                         }}>
                           <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', width: 22, flexShrink: 0 }}>#{idx + 1}</span>
                           <span style={{ fontSize: 15, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ins.profiles.username}</span>
-                          {ins.player_id === user.id && (
+                          {ins.player_id === yo.perfil.id && (
                             <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', letterSpacing: '0.1em', flexShrink: 0 }}>TÚ</span>
                           )}
                         </div>
@@ -1075,13 +1121,13 @@ export default function HomePage() {
                 )}
 
                 {/* Invitados waiting list — visible to everyone */}
-                {todosInvitados.length > 0 && (
+                {invitadosVisibles.length > 0 && (
                   <>
                     <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', margin: '24px 0 12px' }}>
-                      LISTA DE ESPERA — INVITADOS ({todosInvitados.filter(i => i.estado === 'espera').length})
+                      {conInvitados ? `LISTA DE ESPERA — INVITADOS (${invitadosEspera.length})` : 'INVITADOS'}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      {todosInvitados.map((inv) => (
+                      {invitadosVisibles.map((inv) => (
                         <div key={inv.id} style={{
                           display: 'flex', alignItems: 'center', gap: 12,
                           padding: '10px 16px', background: 'var(--bg-card)', borderRadius: 10,
@@ -1115,9 +1161,8 @@ export default function HomePage() {
         )}
 
         {/* Evaluation CTA — last match, always visible regardless of inscription state */}
-        {ultimoPartido?.partido?.evaluaciones_abiertas &&
-          user &&
-          ultimoPartido.inscripciones.some(i => i.player_id === user.id) && (
+        {moduloActivo(club.settings, 'usar_votacion') && ultimoPartido?.partido?.evaluaciones_abiertas &&
+          ultimoPartido.inscripciones.some(i => i.player_id === yo.perfil.id) && (
           <div style={{ marginTop: 32 }} className="fade-in">
             <EvaluationCTA
               partidoId={ultimoPartido.partido.id}

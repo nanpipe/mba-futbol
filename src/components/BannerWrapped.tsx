@@ -1,5 +1,7 @@
 'use client'
 
+import { MBAFC_CLUB_ID } from '@/lib/club'
+import { useClub } from '@/hooks/useClub'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { fechaColombia } from '@/lib/promoHora'
@@ -12,6 +14,7 @@ import { fechaColombia } from '@/lib/promoHora'
 export function BannerWrapped() {
   const [anio, setAnio] = useState<number | null>(null)
   const [soloAdmins, setSoloAdmins] = useState(false)
+  const club = useClub()
 
   useEffect(() => {
     const mes = Number(fechaColombia(new Date()).slice(5, 7))
@@ -36,7 +39,7 @@ export function BannerWrapped() {
     }}>
       <span style={{ fontSize: 34 }}>🎁</span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span className="display" style={{ display: 'block', fontSize: 26, letterSpacing: '0.04em', lineHeight: 1 }}>Tu MBA Wrapped {anio}</span>
+        <span className="display" style={{ display: 'block', fontSize: 26, letterSpacing: '0.04em', lineHeight: 1 }}>Tu {club.id === MBAFC_CLUB_ID ? 'MBA ' : ''}Wrapped {anio}</span>
         <span style={{ display: 'block', fontSize: 14, opacity: 0.9, marginTop: 4 }}>
           {soloAdmins ? 'Vista previa: solo la ven los admins' : 'Tu año en la cancha. Todo vale.'}
         </span>

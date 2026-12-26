@@ -96,7 +96,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', event => {
   const data = event.data?.json() ?? {}
   event.waitUntil(
-    self.registration.showNotification(data.title ?? 'MBA FC', {
+    self.registration.showNotification(data.title ?? 'Fútbol Club', {
       body: data.body ?? '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',
@@ -108,14 +108,21 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
+  // La url trae el club (/<slug>/…): hay que navegar, no solo enfocar, o el
+  // aviso de un club se abre sobre la pantalla del otro.
+  const url = new URL(event.notification.data?.url ?? '/', self.location.origin).href
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
-      for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
-          return client.focus()
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
+      const abierta = clientList.find(c => new URL(c.url).origin === self.location.origin)
+      if (abierta) {
+        try {
+          await abierta.focus()
+          if (await abierta.navigate(url)) return
+        } catch {
+          // navigate() falla en ventanas que este SW no controla.
         }
       }
-      if (clients.openWindow) return clients.openWindow(event.notification.data.url)
+      if (clients.openWindow) return clients.openWindow(url)
     })
   )
 })

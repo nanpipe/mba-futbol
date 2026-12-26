@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
 
       // Club name for email branding
       const clubId = (notif as Record<string, unknown>).club_id as string | undefined
-      let clubNombre = 'MBA Fútbol Club'
+      let clubNombre = 'el club'
       if (clubId) {
         const { data: clubRow } = await admin.from('clubs').select('nombre').eq('id', clubId).single()
         if ((clubRow as { nombre?: string } | null)?.nombre) clubNombre = (clubRow as { nombre: string }).nombre
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       // Push — enviar a todas las suscripciones del jugador
       const { data: subs } = await admin
         .from('push_subscriptions')
-        .select('endpoint, p256dh, auth')
+        .select('endpoint, p256dh, auth, club_id')
         .eq('player_id', notif.player_id)
 
       let pushEnviados = 0

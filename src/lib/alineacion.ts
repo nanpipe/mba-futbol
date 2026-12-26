@@ -281,12 +281,12 @@ async function avisarJugadores(admin: Admin, playerIds: string[], title: string,
   const { sendPush, isDeadPushError } = await import('@/lib/push')
   const { data: subs } = await admin
     .from('push_subscriptions')
-    .select('endpoint, p256dh, auth')
+    .select('endpoint, p256dh, auth, club_id')
     .in('player_id', playerIds)
   // En paralelo: esto corre dentro de la petición del que se está bajando, y
   // catorce envíos en fila le harían esperar varios segundos a que responda.
   await Promise.allSettled(
-    ((subs ?? []) as { endpoint: string; p256dh: string; auth: string }[]).map(async sub => {
+    ((subs ?? []) as { endpoint: string; p256dh: string; auth: string; club_id: string }[]).map(async sub => {
       try {
         await sendPush(sub, { title, body, url: '/' })
       } catch (err) {

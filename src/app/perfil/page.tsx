@@ -1,9 +1,11 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
-import type { User } from '@supabase/supabase-js'
+import { cargarMiembro, type MiembroCliente } from '@/lib/miembroCliente'
+import { ErrorReintentar } from '@/components/ErrorReintentar'
 import { posicionEmoji } from '@/lib/teamBalancer'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -53,14 +55,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+const filaEnlace: React.CSSProperties = {
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+  width: '100%', minHeight: 44, marginTop: 8, fontSize: 12, textDecoration: 'none',
+}
+
 export default function PerfilPage() {
   const supabase = createClient()
   const club = useClub()
-  const [user, setUser] = useState<User | null>(null)
+  const [yo, setYo] = useState<MiembroCliente | null>(null)
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [badges, setBadges] = useState<Badge[]>([])
   const [totalMatches, setTotalMatches] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState(false)
 
   // Positions (up to 2)
   const [posiciones, setPosiciones] = useState<Posicion[]>([])
@@ -107,48 +115,57 @@ export default function PerfilPage() {
   const fechaLarga = (f: string) => new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
 
   const guardarAusencia = async (hasta: string) => {
-    if (!user) return
+    if (!yo) return
     setSavingAusencia(true)
     try {
       const res = await fetch('/api/admin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accion: 'marcar_ausencia', player_id: user.id, hasta }),
+        body: JSON.stringify({ accion: 'marcar_ausencia', player_id: yo.perfil.id, hasta }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) { flash('error', data.error ?? 'No se pudo guardar.'); return }
       flash('ok', data.mensaje ?? 'Listo.')
       setAusenciaHasta('')
-      await cargarDatos(user)
+      await cargarDatos()
     } finally {
       setSavingAusencia(false)
     }
   }
 
-  const cargarDatos = useCallback(async (u: User) => {
+  const cargarDatos = useCallback(async () => {
+    const [m, { data: { user } }] = await Promise.all([
+      cargarMiembro().catch(() => { setFallo(true); return null }),
+      supabase.auth.getUser(),
+    ])
+    if (!m) return
+    if (!user) { window.location.href = '/login'; return }
+    setYo(m)
     const [{ data: prof }, { data: badgesData }, { count }] = await Promise.all([
       supabase
         .from('profiles')
-        .select('username, email, avatar_url, created_at, posicion, posiciones, habilidad, role, ausente_desde, ausente_hasta')
-        .eq('id', u.id)
+        .select('username, avatar_url, created_at, posicion, posiciones, habilidad, role, ausente_desde, ausente_hasta')
+        .eq('id', m.perfil.id)
         .single(),
       supabase
         .from('player_badges')
         .select('badge_id, badge_emoji, badge_nombre, partido_id, earned_at')
-        .eq('player_id', u.id)
+        .eq('club_id', m.club.id)
+        .eq('player_id', m.perfil.id)
         .order('earned_at', { ascending: false }),
       supabase
         .from('inscripciones')
         .select('id', { count: 'exact', head: true })
-        .eq('player_id', u.id)
+        .eq('club_id', m.club.id)
+        .eq('player_id', m.perfil.id)
         .eq('estado', 'confirmado'),
     ])
 
     if (prof) {
-      setProfile(prof as ProfileData)
+      setProfile({ ...prof, email: user.email ?? '' } as ProfileData)
       const pos = (prof.posiciones as Posicion[] | null)
       setPosiciones(pos?.length ? pos : (prof.posicion ? [prof.posicion as Posicion] : []))
-      setNewEmail(prof.email ?? '')
+      setNewEmail(user.email ?? '')
     }
     setBadges((badgesData as Badge[]) ?? [])
     setTotalMatches(count ?? 0)
@@ -157,12 +174,8 @@ export default function PerfilPage() {
   }, [supabase])
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user: u } }) => {
-      if (!u) { window.location.href = '/login'; return }
-      setUser(u)
-      await cargarDatos(u)
-    })
-  }, [supabase, cargarDatos])
+    cargarDatos()
+  }, [cargarDatos])
 
   const guardarPosicion = async () => {
     setSavingPos(true)
@@ -218,7 +231,7 @@ export default function PerfilPage() {
   const elegirAvatar = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''   // permite reelegir la misma tras cancelar
-    if (!file || !user) return
+    if (!file || !yo) return
     if (!file.type.startsWith('image/')) { flash('error', 'Solo se permiten imágenes.'); return }
     if (file.size > 20 * 1024 * 1024) { flash('error', 'Máximo 20 MB.'); return }
     setAvatarPorRecortar(file)
@@ -250,7 +263,7 @@ export default function PerfilPage() {
 
   /** Lo que sale del recortador: ya viene cuadrado y a 256 px. */
   const subirAvatar = async (recortado: File) => {
-    if (!user) return
+    if (!yo) return
     setAvatarPorRecortar(null)
     setUploadingAvatar(true)
 
@@ -296,7 +309,7 @@ export default function PerfilPage() {
       // manda es el content-type, no la extensión; la URL lleva `?t=` para
       // romper la caché, que ya estaba resuelto abajo.
       setAvatarStatus('Subiendo...')
-      const ruta = `${user.id}/avatar.png`
+      const ruta = `${yo.perfil.id}/avatar.png`
       const { error: uploadError } = await supabase.storage.from('avatars')
         .upload(ruta, avatar.blob, { upsert: true, contentType: avatar.tipo })
 
@@ -326,6 +339,8 @@ export default function PerfilPage() {
       setUploadingAvatar(false)
     }
   }
+
+  if (fallo) return <ErrorReintentar />
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
@@ -409,20 +424,20 @@ export default function PerfilPage() {
             <div className="display" style={{ fontSize: 28, color: 'var(--primary)' }}>{totalMatches}</div>
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>PARTIDOS</div>
           </div>
-          <div style={{ flex: 1, textAlign: 'center', borderRight: '1px solid var(--border)' }}>
+          {moduloActivo(club.settings, 'usar_votacion') && <div style={{ flex: 1, textAlign: 'center', borderRight: '1px solid var(--border)' }}>
             <div className="display" style={{ fontSize: 28, color: 'var(--amber)' }}>{badges.length}</div>
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>RECONOCIMIENTOS</div>
-          </div>
-          <div style={{ flex: 1, textAlign: 'center' }}>
+          </div>}
+          {moduloActivo(club.settings, 'usar_rating') && <div style={{ flex: 1, textAlign: 'center' }}>
             <div className="display" style={{ fontSize: 28 }}>★{formatRating(profile?.habilidad)}</div>
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
               {ratingTierStyle(profile?.habilidad ?? 3, club?.tiers).label}
             </div>
-          </div>
+          </div>}
         </Card>
 
         {/* Badges */}
-        {badges.length > 0 && (
+        {moduloActivo(club.settings, 'usar_votacion') && badges.length > 0 && (
           <Section title="MIS BADGES">
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {agruparBadges(badges).map(b => (
@@ -450,7 +465,7 @@ export default function PerfilPage() {
         {esAdmin && (
           <Section title="MI AUSENCIA">
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 12 }}>
-              ¿De viaje o lesionado? Mientras estés ausente no pierdes puntaje por no inscribirte ni te llegan avisos.
+              ¿De viaje o lesionado? Mientras estés ausente {moduloActivo(club.settings, 'usar_rating') ? 'no pierdes puntaje por no inscribirte ni' : 'no'} te llegan avisos.
               No puedes inscribirte hasta quitarla, y si juegas, el partido cuenta normal.
             </div>
             {ausenteActiva ? (
@@ -494,9 +509,11 @@ export default function PerfilPage() {
         )}
 
         {/* Positions (up to 2) */}
-        <Section title="MIS INVITADOS GUARDADOS">
-          <InvitadosGuardados />
-        </Section>
+        {moduloActivo(club.settings, 'usar_invitados') && (
+          <Section title="MIS INVITADOS GUARDADOS">
+            <InvitadosGuardados />
+          </Section>
+        )}
 
         <Section title="MIS POSICIONES">
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
@@ -570,6 +587,13 @@ export default function PerfilPage() {
             {savingPass ? 'Guardando...' : 'Cambiar contraseña'}
           </button>
         </Section>
+
+        {yo && yo.clubes.length > 1 && (
+          <Link href="/clubes" className="btn btn-ghost" style={filaEnlace}>Cambiar de club</Link>
+        )}
+        {yo?.operador && (
+          <Link href="/plataforma" className="btn btn-ghost" style={filaEnlace}>Plataforma</Link>
+        )}
 
         {/* Cerrar sesión vive acá y no en la barra del inicio: allá quedaba
             pegado al avatar y un toque fallido sacaba a la persona de la app.

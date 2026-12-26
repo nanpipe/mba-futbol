@@ -1,25 +1,24 @@
+import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isUUID, safeError } from '@/lib/validation'
 
 export const dynamic = 'force-dynamic'
 
 const MAX_COMENTARIO = 200
 
-async function getCaller() {
-  const supabase = await createClient()
+async function getCaller(req: NextRequest) {
+  const m = await miembroActual(req)
+  if (!m.ok) return m
+  const { yo } = m
+  if (!yo.aprobado) return { ok: false as const, res: NextResponse.json({ error: 'No autorizado' }, { status: 403 }) }
   const admin = createAdminClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-  const { data: prof } = await admin
-    .from('profiles').select('club_id, role, aprobado').eq('id', user.id).single()
-  if (!prof?.club_id || !prof.aprobado) return null
-  const role = (prof as { role?: string }).role
+  if (!(await moduloActivoClub(admin, yo.club_id, 'usar_votos_alineacion'))) return { ok: false as const, res: moduloApagado() }
   return {
-    admin, user,
-    clubId: prof.club_id as string,
-    isAdmin: role === 'admin' || role === 'superadmin',
+    ok: true as const, admin, yo,
+    clubId: yo.club_id,
+    isAdmin: yo.role === 'admin' || yo.role === 'superadmin',
   }
 }
 
@@ -27,8 +26,8 @@ async function getCaller() {
 // Players get the counts plus their own vote. Admins also get the comments, so
 // they can act on them while reviewing the draft.
 export async function GET(req: NextRequest) {
-  const caller = await getCaller()
-  if (!caller) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const caller = await getCaller(req)
+  if (!caller.ok) return caller.res
 
   const partido_id = req.nextUrl.searchParams.get('partido_id')
   if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
@@ -49,7 +48,7 @@ export async function GET(req: NextRequest) {
 
   const aFavor = rows.filter(v => v.voto === 1).length
   const enContra = rows.filter(v => v.voto === -1).length
-  const mio = rows.find(v => v.player_id === caller.user.id) ?? null
+  const mio = rows.find(v => v.player_id === caller.yo.id) ?? null
 
   // How many could vote at all — gives the tally a denominator.
   const { count: totalConfirmados } = await caller.admin
@@ -75,8 +74,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/alineacion-votos — cast or change your vote
 export async function POST(req: NextRequest) {
-  const caller = await getCaller()
-  if (!caller) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  const caller = await getCaller(req)
+  if (!caller.ok) return caller.res
 
   let body: { partido_id?: unknown; voto?: unknown; comentario?: unknown }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Cuerpo inválido' }, { status: 400 }) }
@@ -99,7 +98,7 @@ export async function POST(req: NextRequest) {
   // Only someone actually playing gets a say.
   const { data: ins } = await caller.admin
     .from('inscripciones').select('id')
-    .eq('partido_id', partido_id).eq('player_id', caller.user.id).eq('estado', 'confirmado')
+    .eq('partido_id', partido_id).eq('player_id', caller.yo.id).eq('estado', 'confirmado')
     .maybeSingle()
   if (!ins) return NextResponse.json({ error: 'No estás confirmado en este partido.' }, { status: 403 })
 
@@ -110,7 +109,7 @@ export async function POST(req: NextRequest) {
   const { error } = await caller.admin.from('alineacion_votos').upsert({
     club_id: caller.clubId,
     partido_id,
-    player_id: caller.user.id,
+    player_id: caller.yo.id,
     voto: body.voto,
     comentario: body.voto === -1 ? comentario : null,
     updated_at: new Date().toISOString(),

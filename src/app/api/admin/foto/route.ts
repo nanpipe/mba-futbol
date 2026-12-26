@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 import { listarCarpeta, sobrantes, PAGINA_STORAGE } from '@/lib/fotosStorage'
@@ -21,17 +21,10 @@ const BUCKET = 'match-photos'
 // Uploads with the service-role client (bypasses storage RLS) so admins never
 // hit "new row violates row-level security policy" on the bucket.
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
+  const m = await miembroActual(req, { rol: 'admin' }); if (!m.ok) return m.res
+  const { yo } = m
   const admin = createAdminClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const { data: prof } = await admin.from('profiles').select('role, username, club_id').eq('id', user.id).single()
-  const role = (prof as { role?: string })?.role
-  if (role !== 'admin' && role !== 'superadmin') return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
-  const clubId = (prof as { club_id?: string })?.club_id
-  if (!clubId) return NextResponse.json({ error: 'Club no encontrado' }, { status: 403 })
+  const clubId = yo.club_id
 
   let form: FormData
   try { form = await req.formData() } catch { return NextResponse.json({ error: 'Form inválido' }, { status: 400 }) }
@@ -94,6 +87,6 @@ export async function POST(req: NextRequest) {
     console.error('[foto] no se pudieron borrar las fotos previas', e)
   }
 
-  await logActivity({ user_id: user.id, username: (prof as { username?: string })?.username, accion: 'guardar_foto_partido', detalles: { partido_id } })
+  await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_foto_partido', detalles: { partido_id } })
   return NextResponse.json({ ok: true, foto_url: publicUrl })
 }

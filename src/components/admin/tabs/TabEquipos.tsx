@@ -1,5 +1,7 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
+import { useClub } from '@/hooks/useClub'
 import { useState, useCallback, useEffect } from 'react'
 import {
   DndContext,
@@ -42,6 +44,10 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   const [puntosBlanco, setPuntosBlanco] = useState('')
   const [puntosNegro, setPuntosNegro] = useState('')
   const [puntosMoredo, setPuntosMoredo] = useState('')
+  const ajustes = useClub().settings
+  const conRating = moduloActivo(ajustes, 'usar_rating')
+  const conIA = moduloActivo(ajustes, 'usar_balanceador_ia')
+  const conVotacion = moduloActivo(ajustes, 'usar_votacion')
   const [evaluacionesAbiertas, setEvaluacionesAbiertas] = useState(false)
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [rotacionA, setRotacionA] = useState<RotacionEquipo | null>(null)
@@ -434,7 +440,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
           {/* Status row */}
           <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
             {equiposConfirmado && <span className="badge badge-green">✓ EQUIPOS CONFIRMADOS</span>}
-            {evaluacionesAbiertas && <span className="badge badge-amber">📊 EVALUACIONES ABIERTAS</span>}
+            {conVotacion && evaluacionesAbiertas && <span className="badge badge-amber">📊 EVALUACIONES ABIERTAS</span>}
             {equiposDraft && !equiposConfirmado && (
               <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', letterSpacing: '0.1em' }}>● BORRADOR SIN GUARDAR</span>
             )}
@@ -466,7 +472,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
                     }}>
                       <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', flexShrink: 0 }}>✋ {c.username}</span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)', flex: 1, minWidth: 120 }}>{c.comentario}</span>
-                      <button
+                      {conIA && <button
                         onClick={() => setFeedbackText(prev => prev ? `${prev}
 ${c.comentario}` : c.comentario)}
                         title="Copiar al feedback del balanceador"
@@ -477,7 +483,7 @@ ${c.comentario}` : c.comentario)}
                         }}
                       >
                         ↓ Usar como feedback
-                      </button>
+                      </button>}
                     </div>
                   ))}
                 </div>
@@ -486,7 +492,7 @@ ${c.comentario}` : c.comentario)}
           )}
 
           {/* Skill balance */}
-          {(equipoA.length > 0 || equipoB.length > 0) && (() => {
+          {conRating && (equipoA.length > 0 || equipoB.length > 0) && (() => {
             const avgA = equipoA.length ? equipoA.reduce((s, p) => s + (p.habilidad ?? 3), 0) / equipoA.length : 0
             const avgB = equipoB.length ? equipoB.reduce((s, p) => s + (p.habilidad ?? 3), 0) / equipoB.length : 0
             const diff = Math.abs(avgA - avgB)
@@ -605,7 +611,7 @@ ${c.comentario}` : c.comentario)}
           )}
 
           {/* Gemini razon + feedback */}
-          {balancerSource !== null && (
+          {conIA && balancerSource !== null && (
             <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24, marginBottom: 24 }}>
               <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 12 }}>
                 🤖 BALANCEADOR IA
@@ -705,7 +711,7 @@ ${c.comentario}` : c.comentario)}
           </div>
 
           {/* Evaluaciones */}
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24 }}>
+          {conVotacion && <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24 }}>
             <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 12 }}>EVALUACIONES ENTRE PARES</div>
             <ButtonGroup gap={8} style={{ flexWrap: 'wrap', marginBottom: 8 }}>
               {!evaluacionesAbiertas ? (
@@ -730,7 +736,7 @@ ${c.comentario}` : c.comentario)}
                 ? 'Los jugadores pueden votar reconocimientos. Al cerrar, se asignan badges.'
                 : 'Al abrir, los jugadores confirmados pueden votar reconocimientos entre pares.'}
             </div>
-          </div>
+          </div>}
         </>
       )}
     </div>

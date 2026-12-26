@@ -25,6 +25,8 @@ interface Datos {
   anio: number
   publico: boolean
   es_admin: boolean
+  esMBA: boolean
+  clubNombre: string
   yo: WJugador | null
   club: WClub
   jugadores?: string[]
@@ -214,6 +216,8 @@ function armarHistorias(d: Datos): Historia[] {
   const h: Historia[] = []
   const y = d.yo
   const anio = d.anio
+  const wrapped = d.esMBA ? 'MBA Wrapped' : 'Wrapped'
+  const marca = d.esMBA ? 'MBA FC' : d.clubNombre
   let i = 0
   const col = () => PALETA[i++ % PALETA.length]
 
@@ -221,12 +225,12 @@ function armarHistorias(d: Datos): Historia[] {
     h.push({
       key: 'intro', colores: col(),
       cuerpo: <>
-        <Kicker>MBA Wrapped {anio}</Kicker>
+        <Kicker>{wrapped} {anio}</Kicker>
         <Titulo>@{y.username}</Titulo>
         <Texto>Este fue tu año en la cancha. Hay datos lindos, datos feos y datos que nadie pidió.</Texto>
         <Texto>Avanza solo. Toca a la derecha para saltar, a la izquierda para volver, y con el botón de pausa (abajo) lo paras cuando quieras. Todo vale: el que haga bromas, soporta.</Texto>
       </>,
-      tarjeta: { kicker: `MBA Wrapped ${anio}`, titulo: `@${y.username}`, lineas: ['Mi año en la cancha.'] },
+      tarjeta: { kicker: `${wrapped} ${anio}`, titulo: `@${y.username}`, lineas: ['Mi año en la cancha.'] },
     })
 
     if (y.primer) {
@@ -461,7 +465,7 @@ function armarHistorias(d: Datos): Historia[] {
       <Texto><strong>{c.goles}</strong> goles · <strong>{c.jugadores}</strong> jugadores distintos.</Texto>
       <Texto>Ahora sí, los premios. Que nadie llore.</Texto>
     </>,
-    tarjeta: { kicker: `MBA FC · ${anio}`, titulo: 'partidos', grande: String(c.partidos), lineas: [`${c.goles} goles · ${c.jugadores} jugadores`] },
+    tarjeta: { kicker: `${marca} · ${anio}`, titulo: 'partidos', grande: String(c.partidos), lineas: [`${c.goles} goles · ${c.jugadores} jugadores`] },
   })
 
   // Cada podio es su categoría: "MVP del año", "Aizaga del año"… y el
@@ -577,9 +581,10 @@ function armarHistorias(d: Datos): Historia[] {
       <Texto>🙋 <strong>{c.invitados_distintos}</strong> invitados distintos jugaron <strong>{c.invitados_jugaron}</strong> veces.</Texto>
       <Texto>⚽ Y se metieron <strong>{puntos(c.goles)}</strong> goles en {c.partidos} partidos ({(c.goles / Math.max(1, c.partidos)).toFixed(1)} por partido).</Texto>
     </>,
-    tarjeta: { kicker: `MBA FC · la app en ${anio}`, titulo: 'jugadores nuevos', grande: String(c.nuevos_jugadores), lineas: [`🙋 ${c.invitados_distintos} invitados jugaron ${c.invitados_jugaron} veces`, `⚽ ${puntos(c.goles)} goles en ${c.partidos} partidos`] },
+    tarjeta: { kicker: `${marca} · la app en ${anio}`, titulo: 'jugadores nuevos', grande: String(c.nuevos_jugadores), lineas: [`🙋 ${c.invitados_distintos} invitados jugaron ${c.invitados_jugaron} veces`, `⚽ ${puntos(c.goles)} goles en ${c.partidos} partidos`] },
   })
-  h.push({
+  // Las cifras del repo y la chela son del desarrollador: solo en su club.
+  if (d.esMBA) h.push({
     key: 'detras', colores: ['#1c1917', '#c2410c'], emoji: '⚙️', confeti: true,
     cuerpo: <>
       <Kicker>Y la app, ¿no cuenta?</Kicker>
@@ -607,7 +612,7 @@ function armarHistorias(d: Datos): Historia[] {
         <Texto>Compártela y que arda el grupo. Nos vemos en {anio + 1}.</Texto>
       </>,
       tarjeta: {
-        kicker: `Mi ${anio} en MBA FC`, titulo: `@${y.username}`,
+        kicker: `Mi ${anio} en ${marca}`, titulo: `@${y.username}`,
         lineas: [
           `⚽ ${y.jugados} partidos · ${y.ganados} ganados`,
           ...(y.pct != null ? [`📊 Gané el ${y.pct}% (${y.ganados} de ${y.ganados + y.perdidos + y.empatados})`] : []),
@@ -620,7 +625,7 @@ function armarHistorias(d: Datos): Historia[] {
   }
 
   // La última: la chela del desarrollador. Nadie lo hará, pero se intenta.
-  h.push({
+  if (d.esMBA) h.push({
     key: 'chela', colores: ['#422006', '#ca8a04'], emoji: '🍺', confeti: true,
     cuerpo: <>
       <Kicker>Un último favor</Kicker>
@@ -802,14 +807,14 @@ export default function WrappedPage() {
   // Video: las tarjetas personales (o las del club si no jugó) y el cierre.
   const escenasVideo = useMemo(() => {
     if (!datos) return []
-    const quien = datos.yo?.username ?? 'mba'
+    const quien = datos.yo?.username ?? (datos.esMBA ? 'mba' : 'club')
     const PERSONALES = ['intro', 'primer', 'numeros', 'goles', 'peor', 'mejor', 'rachas', 'puntaje', 'reco', 'pulgares', 'gente', 'amuleto', 'registro', 'factos']
     const elegidas = datos.yo
       ? historias.filter(x => PERSONALES.includes(x.key))
       : historias.filter(x => x.key === 'club' || x.key.startsWith('podio-')).slice(0, 8)
     const cierre = historias.find(x => x.key === 'cierre')
     return [...elegidas.slice(0, 13), ...(cierre ? [cierre] : [])].map(x => ({
-      tarjeta: { ...x.tarjeta, colores: x.colores, pie: `MBA Wrapped ${datos.anio} · @${quien}` },
+      tarjeta: { ...x.tarjeta, colores: x.colores, pie: `${datos.esMBA ? 'MBA ' : ''}Wrapped ${datos.anio} · @${quien}` },
       mascota: (Array.isArray(x.mascota) ? x.mascota[0] : x.mascota) ?? null,
       emoji: x.emoji,
     }))
@@ -826,11 +831,11 @@ export default function WrappedPage() {
   const compartir = async () => {
     if (!actual || !datos) return
     setCompartiendo(true); setAviso('')
-    const quien = datos.yo?.username ?? 'mba'
+    const quien = datos.yo?.username ?? (datos.esMBA ? 'mba' : 'club')
     const mascotaSvg = document.querySelector('.w-mascota svg')?.outerHTML ?? null
     const r = await compartirTarjeta(
-      { ...actual.tarjeta, colores: actual.colores, pie: `MBA Wrapped ${datos.anio} · @${quien}`, mascotaSvg },
-      `mba-wrapped-${datos.anio}-${actual.key}`,
+      { ...actual.tarjeta, colores: actual.colores, pie: `${datos.esMBA ? 'MBA ' : ''}Wrapped ${datos.anio} · @${quien}`, mascotaSvg },
+      `${datos.esMBA ? 'mba-' : ''}wrapped-${datos.anio}-${actual.key}`,
     )
     setCompartiendo(false)
     if (r === 'descargada') setAviso('Imagen descargada ✓')
@@ -1000,7 +1005,7 @@ export default function WrappedPage() {
         <VideoWrapped
           escenas={escenasVideo}
           audio={() => musica.current?.flujoParaGrabar() ?? null}
-          nombre={`mba-wrapped-${datos.anio}-${datos.yo?.username ?? 'club'}`}
+          nombre={`${datos.esMBA ? 'mba-' : ''}wrapped-${datos.anio}-${datos.yo?.username ?? 'club'}`}
           onCerrar={() => setHaciendoVideo(false)}
         />
       )}

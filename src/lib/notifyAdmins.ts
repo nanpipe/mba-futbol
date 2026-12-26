@@ -1,6 +1,6 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { channelsFor } from '@/lib/notifications'
-import { sendPush, isDeadPushError } from '@/lib/push'
+import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { sendAdminAlertEmail } from '@/lib/email'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -30,17 +30,20 @@ export async function notifyAdmins(
     if (!adminIds.length) return
 
     if (ch.email) {
+      const { data: club } = await admin.from('clubs').select('nombre').eq('id', clubId).single()
+      const clubNombre = (club as { nombre?: string } | null)?.nombre ?? 'el club'
+      const clubSlug = await slugDeClub(clubId)
       await Promise.allSettled(
         (admins ?? [])
           .filter((a: { email?: string }) => a.email)
-          .map((a: { email?: string }) => sendAdminAlertEmail({ email: a.email!, titulo, mensaje })
+          .map((a: { email?: string }) => sendAdminAlertEmail({ email: a.email!, titulo, mensaje, clubNombre, clubSlug })
             .catch(err => console.error('[notifyAdmins] email failed:', err)))
       )
     }
 
     if (ch.push) {
       const { data: subs } = await admin
-        .from('push_subscriptions').select('endpoint, p256dh, auth').in('player_id', adminIds)
+        .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').in('player_id', adminIds)
       await Promise.allSettled(
         (subs ?? []).map(sub =>
           sendPush(sub, { title: titulo, body: mensaje, url: '/admin' })

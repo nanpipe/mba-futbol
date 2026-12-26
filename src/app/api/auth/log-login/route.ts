@@ -1,36 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { miembroActual } from '@/lib/miembro'
 import { logActivity } from '@/lib/activityLog'
 import { getClientIp } from '@/lib/rateLimit'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(req: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const { data: profile } = await admin
-    .from('profiles')
-    .select('username, role')
-    .eq('id', user.id)
-    .single()
+  const m = await miembroActual(req)
+  // Sin perfil aprobado en el club activo no hay ingreso que anotar.
+  if (!m.ok) return m.res.status === 403 ? NextResponse.json({ ok: true }) : m.res
+  const { yo } = m
 
   // IP que pone el proxy, no la que dice el cliente.
   const clientIp = getClientIp(req)
   const ip = clientIp === 'unknown' ? null : clientIp
 
-  const role = (profile as { role?: string })?.role ?? 'player'
-  const username = (profile as { username?: string })?.username ?? user.email ?? 'unknown'
-
   await logActivity({
-    user_id: user.id,
-    username,
+    user_id: yo.id,
+    username: yo.username,
+    club_id: yo.club_id,
     accion: 'login',
-    detalles: { role },
+    detalles: { role: yo.role },
     ip,
   })
 

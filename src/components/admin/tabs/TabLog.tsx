@@ -14,7 +14,7 @@ const LOG_FILTERS = [
   { id: 'inscripcion',  label: 'Inscripción',   match: ['inscripcion', 'baja_partido', 'invitado', 'bumped_espera', 'agregar_jugador_partido'] as const },
   { id: 'carta',        label: 'Carta',         match: ['enviar_carta', 'aprobar_carta', 'rechazar_carta'] as const },
   { id: 'partido',      label: 'Partido',       match: ['crear_partido', 'editar_partido', 'eliminar_partido', 'registrar_resultado', 'forzar_notif_apertura', 'abrir_evaluaciones', 'guardar_equipos', 'confirmar_equipos', 'resetear_equipos'] as const },
-  { id: 'jugador',      label: 'Jugador',       match: ['aprobar_jugador', 'rechazar_jugador', 'banear', 'liberar_ban', 'eliminar_jugador', 'editar_jugador', 'cambiar_password', 'actualizar_posicion', 'toggle_uniform', 'mover_espera', 'remover_partido', 'promover_espera_manual'] as const },
+  { id: 'jugador',      label: 'Jugador',       match: ['aprobar_jugador', 'rechazar_jugador', 'banear', 'liberar_ban', 'eliminar_jugador', 'editar_jugador', 'cambiar_password', 'enviar_recuperacion', 'actualizar_posicion', 'toggle_uniform', 'mover_espera', 'remover_partido', 'promover_espera_manual'] as const },
   { id: 'perfil',       label: 'Perfil',        match: ['actualizar_perfil', 'subir_avatar'] as const },
   { id: 'notif',        label: 'Notif',         match: ['cron_notificaciones', 'guardar_setting', 'enviar_email_prueba', 'notif_', 'push_'] as const },
 ] as const

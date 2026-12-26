@@ -1,5 +1,9 @@
 'use client'
 
+import { useClub, refrescarClub } from '@/hooks/useClub'
+import { FONDO_CONFIG } from '@/lib/fondoConfig'
+import { MODULOS, moduloActivo, type ModuloKey } from '@/lib/modulos'
+import { MBAFC_CLUB_ID } from '@/lib/club'
 import { useState, useCallback, useEffect } from 'react'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -17,15 +21,13 @@ import { ColoresClub } from '@/components/admin/ColoresClub'
 import { parseTema, type Tema } from '@/lib/tema'
 
 const CLUB_TOGGLES = [
-  { key: 'usar_uniforme',                    label: 'Gestión de uniformes',        desc: 'Prioridad por uniforme en inscripciones y badge en panel de jugadores' },
-  { key: 'usar_invitados',                   label: 'Sistema de invitados',         desc: 'Jugadores pueden agregar invitados a los partidos' },
   { key: 'usuarios_pueden_cambiar_username', label: 'Jugadores editan su usuario',  desc: 'Permite cambiar el nombre de usuario desde el perfil' },
-  { key: 'wrapped_publico',                  label: 'MBA Wrapped para todos',       desc: 'El resumen del año. Apagado, solo lo ven los admins (para revisarlo antes de soltarlo)' },
+  { key: 'wrapped_publico',                  label: 'Wrapped para todos',       desc: 'El resumen del año. Apagado, solo lo ven los admins (para revisarlo antes de soltarlo)' },
 ] as const
 
 const CLUB_TEXT_FIELDS = [
-  { key: 'club_nombre', label: 'Nombre del club', placeholder: 'MBA FC' },
-  { key: 'club_ciudad', label: 'Ciudad',           placeholder: 'Bogotá' },
+  { key: 'club_nombre', label: 'Nombre del club', placeholder: 'Nombre del club', max: 40 },
+  { key: 'club_ciudad', label: 'Ciudad',           placeholder: 'Ciudad',          max: 60 },
 ] as const
 
 // Días/horarios de partido se derivan de los partidos reales, no se configuran como texto.
@@ -68,8 +70,6 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     notif_recordatorio: true,
     notif_cupos: true,
     notif_invitados: true,
-    usar_uniforme: true,
-    usar_invitados: true,
     usuarios_pueden_cambiar_username: false,
     // Apagado si nunca se guardó: el toggle pinta "prendido" todo lo que no
     // sea false, y el Wrapped arranca cerrado.
@@ -192,6 +192,32 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     return def
   }
 
+  const club = useClub()
+  const on = (k: ModuloKey) => moduloActivo(settings, k)
+  const [aviso, setAviso] = useState<{ ok: boolean; msg: string } | null>(null)
+
+  /** Los canales de avisos de una función apagada no se muestran. */
+  const MODULO_DE_AVISO: Record<string, ModuloKey> = {
+    evaluaciones: 'usar_votacion', recordatorio_votar: 'usar_votacion',
+    badge_removido: 'usar_votacion', invitado: 'usar_invitados',
+  }
+
+  const cambiarModulo = async (key: ModuloKey, value: boolean) => {
+    setSettings(prev => ({ ...prev, [key]: value }))
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accion: 'guardar_setting', key, value }),
+    }).catch(() => null)
+    if (!res?.ok) {
+      setSettings(prev => ({ ...prev, [key]: !value }))
+      setAviso({ ok: false, msg: 'No se pudo guardar. Intenta de nuevo.' })
+      return
+    }
+    setAviso(null)
+    refrescarClub()
+  }
+
   const toggleSetting = async (key: string, value: boolean) => {
     setSettings(prev => ({ ...prev, [key]: value }))
     await fetch('/api/admin', {
@@ -203,11 +229,16 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
   const guardarTexto = async (key: string, value: string) => {
     setSavingText(key)
-    await fetch('/api/admin', {
+    const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accion: 'guardar_setting', key, value }),
-    })
+    }).catch(() => null)
+    if (key === 'club_nombre' || key === 'club_ciudad') {
+      const data = await res?.json().catch(() => null)
+      setAviso({ ok: !!res?.ok, msg: data?.mensaje ?? data?.error ?? 'No se pudo guardar.' })
+      if (res?.ok) refrescarClub()
+    }
     setSavingText(null)
   }
 
@@ -339,7 +370,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     })
     const data = await res.json()
     if (res.ok) {
-      setCronResult({ ok: data.ok ?? false, msg: `Status ${data.status} · ${JSON.stringify(data.resultado ?? {})}` })
+      setCronResult({ ok: data.ok ?? false, msg: data.ok ? 'Las notificaciones pendientes se procesaron.' : 'El cron respondió con error.' })
     } else {
       setCronResult({ ok: false, msg: data.error ?? 'Error desconocido' })
     }
@@ -390,7 +421,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                 <div className="mono" style={{ width: 44, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>📧</div>
                 <div className="mono" style={{ width: 44, textAlign: 'center', fontSize: 12, color: 'var(--text-muted)' }}>🔔</div>
               </div>
-              {NOTIF_EVENTS.map(ev => {
+              {NOTIF_EVENTS.filter(ev => !MODULO_DE_AVISO[ev.key] || on(MODULO_DE_AVISO[ev.key])).map(ev => {
                 const emailOn = chanOn(ev.emailKey, ev.emailDefault)
                 const pushOn = chanOn(ev.pushKey, ev.pushDefault)
                 return (
@@ -416,13 +447,39 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
           {/* ── Club ── */}
           <Group show={sub === 'club'}>
 
+          {isSuperAdmin && (
+            <Card padding="20px 24px">
+              <SectionHeader title="MÓDULOS" icon="🧩" color="var(--primary)" />
+              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
+                Lo que apagues desaparece de la app. No se borra nada de lo guardado.
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {MODULOS.map(m => (
+                  <div key={m.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 500 }}>{m.nombre}</div>
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{m.descripcion}</div>
+                    </div>
+                    <ToggleSwitch checked={on(m.key)} onChange={v => cambiarModulo(m.key, v)} />
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {aviso && (
+            <div className="mono" role="status" style={{ fontSize: 12, lineHeight: 1.6, color: aviso.ok ? 'var(--pos)' : 'var(--red)' }}>
+              {aviso.msg}
+            </div>
+          )}
+
           {/* Club settings */}
           <Card padding="20px 24px">
             <SectionHeader title="CONFIGURACIÓN DEL CLUB" icon="⚽" color="var(--primary)" />
 
             {/* Text fields */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 24 }}>
-              {CLUB_TEXT_FIELDS.map(({ key, label, placeholder }) => (
+              {CLUB_TEXT_FIELDS.map(({ key, label, placeholder, max }) => (
                 <div key={key}>
                   <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
                     {label}
@@ -430,6 +487,8 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                   </label>
                   <input
                     type="text"
+                    maxLength={max}
+                    disabled={!isSuperAdmin}
                     value={(settings[key] as string) ?? ''}
                     placeholder={placeholder}
                     onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
@@ -444,10 +503,10 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
             {/* Toggle fields */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {CLUB_TOGGLES.map(({ key, label, desc }) => (
+              {CLUB_TOGGLES.filter(t => t.key !== 'wrapped_publico' || on('usar_wrapped')).map(({ key, label, desc }) => (
                 <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 500 }}>{label}</div>
+                    <div style={{ fontSize: 14, fontWeight: 500 }}>{key === 'wrapped_publico' && club.id === MBAFC_CLUB_ID ? 'MBA Wrapped para todos' : label}</div>
                     <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{desc}</div>
                   </div>
                   <ToggleSwitch
@@ -460,7 +519,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
           </Card>
 
           {/* Horarios y días */}
-          <Card padding="20px 24px">
+          {on('usar_invitados') && <Card padding="20px 24px">
             <SectionHeader title="INVITADOS" icon="🎟️" color="var(--amber)" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {HORARIOS_FIELDS.map(({ key, label, placeholder }) => (
@@ -479,10 +538,34 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                 </div>
               ))}
             </div>
-          </Card>
+          </Card>}
+
+          {on('usar_fondo') && (
+            <Card padding="20px 24px">
+              <SectionHeader title="FONDO" icon="💰" color="var(--primary)" />
+              {FONDO_CONFIG.map(({ key, label, desc, def }) => (
+                <div key={key}>
+                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                    {label}
+                    {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={(settings[key] as string) ?? ''}
+                    placeholder={def}
+                    onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
+                    onBlur={e => guardarTexto(key, e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box' }}
+                  />
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.6 }}>{desc}</div>
+                </div>
+              ))}
+            </Card>
+          )}
 
           {isSuperAdmin && tema && (
-            <ColoresClub inicial={tema} clubNombre={typeof settings['club_nombre'] === 'string' && settings['club_nombre'] ? settings['club_nombre'] : 'MBA FC'} />
+            <ColoresClub inicial={tema} clubNombre={typeof settings['club_nombre'] === 'string' && settings['club_nombre'] ? settings['club_nombre'] : club.nombre} />
           )}
 
           {/* Ubicaciones — canchas del club */}
@@ -495,7 +578,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             <textarea
               rows={4}
               value={(settings['ubicaciones'] as string) ?? ''}
-              placeholder={'Maracaná, Cali'}
+              placeholder={club.id === MBAFC_CLUB_ID ? 'Maracaná, Cali' : 'Nombre de la cancha, ciudad'}
               onChange={e => setSettings(prev => ({ ...prev, ubicaciones: e.target.value }))}
               onBlur={e => guardarTexto('ubicaciones', e.target.value)}
               style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical' }}
@@ -508,11 +591,14 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
           <Group show={sub === 'puntaje'}>
 
           {/* Insignias + rangos de puntaje */}
-          <BadgesEditor badges={badges} onChange={setBadges} />
-          <TiersEditor tiers={tiers} onChange={setTiers} />
+          {on('usar_votacion') && <BadgesEditor badges={badges} onChange={setBadges} />}
+          {on('usar_rating') && <TiersEditor tiers={tiers} onChange={setTiers} />}
+          {!on('usar_votacion') && !on('usar_rating') && (
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>Tu club tiene apagados el puntaje y la votación.</div>
+          )}
 
           {/* Quórum de reconocimientos */}
-          <Card padding="20px 24px">
+          {on('usar_votacion') && <Card padding="20px 24px">
             <SectionHeader title="QUÓRUM DE RECONOCIMIENTOS" icon="🏅" color="var(--amber)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
               Cuánto respaldo necesita una votación para repartir el reconocimiento.
@@ -544,6 +630,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
               salvo que se reabra y vuelva a cerrarse la votación.
             </div>
 
+            {on('usar_rating') && <>
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
               marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--border)',
@@ -584,10 +671,11 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                   : 'Sin fecha no se castiga a nadie. Ponla en el próximo partido para que la regla no sea retroactiva.'}
               </div>
             </div>
-          </Card>
+            </>}
+          </Card>}
 
           {/* Recalcular ratings — superadmin */}
-          {isSuperAdmin && (
+          {isSuperAdmin && on('usar_rating') && (
             <Card padding="20px 24px">
               <SectionHeader title="RECALCULAR RATINGS" icon="♻️" color="var(--mini)" />
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
@@ -665,7 +753,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
           )}
 
           {/* Faltas */}
-          <Card padding="20px 24px">
+          {on('usar_rating') && <Card padding="20px 24px">
             <SectionHeader title="FALTAS" icon="📉" color="var(--amber)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
               No inscribirse solo resta cuando ya hay racha. Cualquier señal de
@@ -693,10 +781,10 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                 </div>
               ))}
             </div>
-          </Card>
+          </Card>}
 
           {/* Pulgares */}
-          <Card padding="20px 24px">
+          {on('usar_votacion') && on('usar_pulgares') && <Card padding="20px 24px">
             <SectionHeader title="PULGARES" icon="👍" color="var(--primary)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
               Los 👍/👎 de la evaluación mueven el rating por grupos, no de a uno.
@@ -723,7 +811,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                 </div>
               ))}
             </div>
-          </Card>
+          </Card>}
 
           {/* Configuración de juego — superadmin only */}
           {isSuperAdmin && (
@@ -815,7 +903,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                   </div>
                 )}
               </div>
-              <div>
+              {isSuperAdmin && <div>
                 <button
                   onClick={dispararCron}
                   disabled={cronSending}
@@ -834,7 +922,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
                     {cronResult.ok ? '✓ ' : '✕ '}{cronResult.msg}
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
           </Card>
 

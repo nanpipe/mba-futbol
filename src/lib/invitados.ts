@@ -40,7 +40,7 @@ export async function notificarInvitadoConfirmado(
   const fechaStr = fechaPartidoStr(partido)
   const hora = partido?.hora?.substring(0, 5) ?? null
 
-  let clubNombre = 'MBA Fútbol Club'
+  let clubNombre = 'el club'
   if (partido?.club_id) {
     const { data: club } = await admin.from('clubs').select('nombre').eq('id', partido.club_id).single()
     clubNombre = (club as { nombre?: string } | null)?.nombre ?? clubNombre
@@ -52,7 +52,7 @@ export async function notificarInvitadoConfirmado(
 
   // ── Player who invited them: push ──
   const { data: subs } = await admin
-    .from('push_subscriptions').select('endpoint, p256dh, auth').eq('player_id', inv.player_id)
+    .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').eq('player_id', inv.player_id)
   for (const sub of subs ?? []) {
     try {
       await sendPush(sub, {

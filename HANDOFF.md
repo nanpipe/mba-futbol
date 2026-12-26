@@ -2,7 +2,7 @@
 
 Varias sesiones de Claude trabajan este repo (local en Windows y cloud). **GitHub `main` es lo único que comparten.** Esta conversación, `.env.local`, las ramas locales y la memoria de cada sesión no viajan. Si algo importa, va aquí.
 
-Última actualización: 2026-12-09 (cloud — MBA Wrapped en `/wrapped` con mascotas animadas, cerrado: solo admins y superadmin hasta que se prenda `wrapped_publico`; sin migraciones). Antes, 2026-11-12 (local — Fondo MBA real: libro de movimientos, aportes por partido y gastos. **Las dos cosas corridas y verificadas**: la migración y la carga de los 10 meses (saldo 627.000, 7 partidos sin registrar). Antes, 2026-11-10 (cloud): la prioridad por uniforme ya no saca a nadie con equipos confirmados; 2026-11-04: rediseño y colores por club (§5.9), corrección de equipos y recálculo por partido desde el historial, modal del recorte que quedaba tapado; **sin migraciones pendientes**).
+Última actualización: 2026-12-26 (local — **multi-club y mudanza a `futbolmba.com`: código listo en la rama `staging`, SIN publicar**. Espera `20261226_perfil_por_club.sql`, ver §4 y §5.10. No publicar esa rama a `main` antes. No hay partidos hasta el 2027-01-07). Antes, 2026-12-09 (cloud — MBA Wrapped en `/wrapped` con mascotas animadas, cerrado: solo admins y superadmin hasta que se prenda `wrapped_publico`; sin migraciones). Antes, 2026-11-12 (local — Fondo MBA real: libro de movimientos, aportes por partido y gastos. **Las dos cosas corridas y verificadas**: la migración y la carga de los 10 meses (saldo 627.000, 7 partidos sin registrar). Antes, 2026-11-10 (cloud): la prioridad por uniforme ya no saca a nadie con equipos confirmados; 2026-11-04: rediseño y colores por club (§5.9), corrección de equipos y recálculo por partido desde el historial, modal del recorte que quedaba tapado; **sin migraciones pendientes**).
 
 ---
 
@@ -39,7 +39,8 @@ Ojo: `npm install` a secas **borra** el `playwright` que instaló el hook (va co
 |---|---|
 | El cliente service-role se salta RLS | Toda query en `src/app/api/**` con `createAdminClient()` lleva `.eq('club_id', clubId)`, o verifica primero que el recurso es del club. Sin club → 403 (fail closed). |
 | Fechas en UTC | `partidos.fecha` es fecha de **Colombia**. Usar `fechaColombia()` / `horaColombia()` de `lib/promoHora.ts`. `new Date().toISOString().split('T')[0]` cambia de día a las 7 PM Colombia. |
-| Política RLS que consulta su propia tabla | Recursión infinita, tumbó la app entera. Usar `public.mi_club_id()` (SECURITY DEFINER). |
+| Política RLS que consulta su propia tabla | Recursión infinita, tumbó la app entera. Usar `public.mis_clubes()` / `mis_perfiles()` (SECURITY DEFINER; `mi_club_id()` desaparece con `20261227`). |
+| `profiles.id` ya no es siempre `auth.uid()` | Desde multi-club, `profiles.user_id` es la persona y `profiles.id` es esa persona **en un club**. En los perfiles viejos coinciden, así que confundirlos no falla con MBA y sí con el segundo club. Servidor: `miembroActual()`; navegador: `cargarMiembro()`. Nunca pasar `profiles.id` a `auth.admin.*`. Contrato en `docs/multi-club/CONTRATO.md`. |
 | Verificar RLS solo con la llave anon | "0 filas" también es lo que ves cuando rompiste todo. Probar también con sesión autenticada. |
 | `activity_log.club_id` es NOT NULL | `logActivity` sin `user_id` ni `club_id` se descarta en silencio. En crons, pasar siempre `club_id`. |
 | IP del cliente | Usar `getClientIp()` de `lib/rateLimit.ts`. El primer valor de `x-forwarded-for` lo controla el cliente. |
@@ -62,7 +63,7 @@ Ojo: `npm install` a secas **borra** el `playwright` que instaló el hook (va co
 
 Asignar con el usuario. Hasta que se asigne, preguntar antes de tocar:
 
-**Invariante de RLS (2026-09-17):** en el esquema `public` quedan **13 políticas, todas `SELECT` y todas `{authenticated}`**. Cero de escritura, cero concedidas a `{public}`. Eso es correcto y hay que mantenerlo: el navegador no escribe en ninguna tabla, todas las escrituras pasan por rutas de API con la service key, que se salta RLS. Una política de escritura para el cliente no habilita ninguna función del producto — abre un camino paralelo que evita todas las validaciones del API. Si una sesión cree que necesita una, primero preguntar.
+**Invariante de RLS (2026-09-17):** en el esquema `public` quedan **13 políticas, todas `SELECT` y todas `{authenticated}`**. Cero de escritura, cero concedidas a `{public}`. Eso es correcto y hay que mantenerlo: el navegador no escribe en ninguna tabla, todas las escrituras pasan por rutas de API con la service key, que se salta RLS. Una política de escritura para el cliente no habilita ninguna función del producto — abre un camino paralelo que evita todas las validaciones del API. Si una sesión cree que necesita una, primero preguntar. **Con `20261226` pasan a ser 8** (solo las tablas que el navegador lee).
 
 | Área | Archivos principales | Dueño |
 |---|---|---|
@@ -99,6 +100,9 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20260917_ausencia.sql` | corrida | `profiles.ausente_desde` / `ausente_hasta`. Se deduce del recálculo total del 2026-09-17: `applyMatchRatings` pide esas columnas y devolvió ratings con dispersión real (2.78–4.00), cosa imposible si el `select` estuviera fallando. |
 | `20261223_rpc_solo_servidor.sql` | corrida | cierra las funciones de la lista de espera, que se podían ejecutar con la llave pública |
 | `20261112_fondo_movimientos.sql` | corrida | `fondo_movimientos`. La carga de la historia (`supabase/correcciones/20261112_fondo_historia.sql`) también se corrió. Verificado contra producción: 48 movimientos, 44 aportes por 627.000, 2 pendientes, 2 sin recoger, 2 aportes sin partido (5 y 8 de mayo) y 7 partidos jugados sin renglón |
+| `20261226_perfil_por_club.sql` | **pendiente** | va ANTES de publicar multi-club; la app actual sigue andando con ella. Esperado: `0 · 8 · 0 · mba` |
+| `20261227_perfil_por_club_cierre.sql` | **pendiente** | DESPUÉS de publicar; antes rompe la app vieja. Esperado: `false · false · true · true` |
+| `20261228_mudanza_dominio.sql` | **pendiente** | DESPUÉS de publicar, en dos partes: borra suscripciones push viejas (pide fecha de corte) y apunta pg_cron a `futbolmba.com` |
 
 ---
 
@@ -189,8 +193,8 @@ Medido en producción: **storage 56 MB de 1 GB (5,5%), creciendo 119 MB/año →
 - Pendiente menor: `activity_log` tiene 87 sitios que escriben y **nada que borre**. ~2 MB/año, no urge, pero es la única tabla que crece por uso y no por partidos.
 
 ### 5.4 Otros
-- **Invitaciones / multi-club:** pausado hasta comprar dominio (subdominios por club, `NEXT_PUBLIC_ROOT_DOMAIN`, `ALLOWED_ORIGINS`).
-- **Prueba de aislamiento entre clubes:** propuesta, no hecha. Un club canario con datos dummy, más un script que inicie sesión en cada club e intente leer y escribir datos del otro por cada ruta y tabla. Requiere que el usuario cree el usuario canario.
+- **Invitaciones por correo:** pausadas. Multi-club ya no usa subdominios (§5.10).
+- **Prueba de aislamiento entre clubes:** hecha, `node scripts/aislamiento/correr.mjs` (local, contra un imitador de Supabase; nunca toca producción). Falla si aparece una ruta o acción sin caso. **Correrla al tocar `src/app/api`.** `--servir` levanta la app con datos de mentira para mirar pantallas.
 - **Verificar en Vercel** que `NEXT_PUBLIC_SITE_URL` no sea localhost.
 - **Recordatorio de votación:** desde 2026-09-28 sale a las **10 PM del mismo día del partido** (ver §6), y solo si la votación no llegó a `reco_min_votantes`. Vale la pena mirar el `activity_log` esa noche: `recordatorio_votar` (con cuántos push/email salieron) o `recordatorio_votar_omitido` si ya había quórum.
 - **Prueba funcional con sesión de jugador, sin hacer:** las migraciones de RLS quitaron todas las políticas de escritura. La app no debería notarlo (el navegador no escribe en ninguna tabla: cero `insert`/`update`/`delete`/`upsert` y cero `.rpc()` en los doce archivos que usan el cliente de navegador), pero eso se verificó leyendo el código, no usando la app. Falta abrir home, lista del partido, historial y perfil con una sesión de jugador normal, e inscribirse y retirarse.
@@ -209,6 +213,17 @@ Auditoría completa en `docs/diseno/INFORME.md` (+ `mockup.html` con editor de c
 5. ✅ Inicio (2026-11-03): tocar la tarjeta de CUPOS baja a la lista; confirmados y espera en dos columnas; el formulario de invitado queda detrás de "+ Invitado".
 6. ✅ Modal del recorte tapado por el contador (2026-11-04): ver §2 y la trampa 6 de `ui-movil`.
 Pendiente suelto: `var(--surface)` no existe y se usa en `TabPartidos` (esas cajas quedan sin fondo).
+
+### 5.10 Multi-club y mudanza — listo, sin publicar (2026-12-26)
+Plan en `docs/multi-club/PLAN.md`, reglas técnicas en `docs/multi-club/CONTRATO.md`. Orden:
+1. El usuario corre `20261226`.
+2. Vercel: `NEXT_PUBLIC_SITE_URL` y `NEXT_PUBLIC_APP_URL` = `https://futbolmba.com`, y publicar. Site URL de Supabase Auth al mismo valor.
+3. `20261227`, luego `20261228`, e insertar al operador en `plataforma_operadores`.
+4. Comprobar entrar, inscribirse y que `mba-futbol.vercel.app` muestre "Nos mudamos". **La dirección vieja queda apagada a propósito**: solo responden `/api/cron/*` y `/api/notify`. Quitarlas cuando pg_cron ya apunte al dominio nuevo.
+
+Sin comprobar: Safari/iOS, push y correos reales, Supabase real. Antes de que entre otro club: `/api/auth/resolver` devuelve el correo de un usuario sin sesión, y `disparar_cron` corre el cron de todos los clubes. Conocido: dos recálculos a la vez del mismo partido podrían restar dos veces (`revertMatchRatings`).
+
+Idea sin aprobar: `docs/v2-canchas.md`.
 
 ## 6. Decisiones de producto vigentes
 

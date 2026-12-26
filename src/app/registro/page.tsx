@@ -1,11 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 import { FormCenterLayout } from '@/components/FormCenterLayout'
 import { FormLabel } from '@/components/FormLabel'
 import { ErrorAlert } from '@/components/ErrorAlert'
+
+/** El club activo según el servidor; null si no se pudo preguntar. */
+const cargarClub = (): Promise<{ nombre: string; slug: string } | null> =>
+  fetch('/api/club')
+    .then(r => r.json())
+    .then(d => d.club ?? null)
+    .catch((err) => {
+      console.error('[registro] club fetch failed:', err)
+      return null
+    })
+
+const CORREO_EN_USO = 'Ese correo ya tiene cuenta. Inicia sesión y pide unirte.'
 
 export default function RegistroPage() {
   const supabase = createClient()
@@ -18,16 +30,9 @@ export default function RegistroPage() {
   const [exito, setExito] = useState(false)
   const [clubNombre, setClubNombre] = useState('')
 
-  // Solo para el título. El club de la cuenta lo decide el servidor por el
-  // dominio, no este fetch.
-  useState(() => {
-    fetch('/api/club')
-      .then(r => r.json())
-      .then(d => {
-        if (d.club) setClubNombre(d.club.nombre)
-      })
-      .catch((err) => console.error('[registro] club fetch failed:', err))
-  })
+  useEffect(() => {
+    cargarClub().then(c => { if (c) setClubNombre(c.nombre) })
+  }, [])
 
   const handleRegistro = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -67,22 +72,36 @@ export default function RegistroPage() {
       return
     }
 
+    // Se pregunta aquí y no al montar: sin slug la cuenta nacería en otro club.
+    const club = await cargarClub()
+    if (!club?.slug) {
+      setError('No pudimos cargar el club. Revisa tu conexión e intenta de nuevo.')
+      setLoading(false)
+      return
+    }
+
     // Crear cuenta en Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
       options: {
-        // Solo el username: lo elige el jugador y no da privilegios. La IP y el
-        // club los sella el servidor abajo — mandarlos desde aquí dejaba que
-        // cualquiera se inventara la IP que ve el admin o se
-        // metiera a otro club poniendo su uuid.
-        data: { username: usernameClean }
+        // Usuario y club: ninguno da privilegios, el perfil nace sin aprobar.
+        // La IP la sella el servidor abajo, para que no se pueda inventar.
+        data: { username: usernameClean, club_slug: club.slug }
       }
     })
 
+    // Con confirmación de correo, Supabase no da error si ya existe: devuelve
+    // un usuario sin identidades.
+    if (authData.user && authData.user.identities?.length === 0) {
+      setError(CORREO_EN_USO)
+      setLoading(false)
+      return
+    }
+
     if (authError || !authData.user) {
       if (authError?.message.includes('already registered')) {
-        setError('Ese email ya tiene una cuenta registrada.')
+        setError(CORREO_EN_USO)
       } else {
         setError(authError?.message ?? 'Error al crear la cuenta.')
       }
@@ -90,8 +109,7 @@ export default function RegistroPage() {
       return
     }
 
-    // El trigger de DB crea el perfil sin IP y en el club por defecto; el
-    // servidor los sella acá, leyendo la IP del proxy y el club del dominio.
+    // El trigger de DB crea el perfil sin IP; el servidor la sella acá.
     // Antes del aviso a admins, para que el perfil ya esté completo cuando lo abran.
     try {
       await fetch('/api/auth/stamp-registro', { method: 'POST' })

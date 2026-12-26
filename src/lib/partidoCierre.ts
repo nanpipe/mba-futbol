@@ -4,9 +4,10 @@
 
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { channelsFor } from '@/lib/notifications'
-import { sendPush, isDeadPushError } from '@/lib/push'
+import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { sendEvaluacionesEmail } from '@/lib/email'
 import { applyMatchRatings, revertMatchRatings } from '@/lib/rating'
+import { moduloActivoClub } from '@/lib/modulosServidor'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -35,6 +36,10 @@ export async function abrirEvaluaciones(
   clubId: string,
   opts: { soloPrimeraVez?: boolean } = {}
 ): Promise<{ abiertas: boolean; push_enviados: number; jugadores: number }> {
+  // Votación apagada: el partido se cierra normal, sin abrir ni avisar. El
+  // puntaje se aplica al guardar el resultado porque nada queda abierto.
+  if (!(await moduloActivoClub(admin, clubId, 'usar_votacion'))) return { abiertas: false, push_enviados: 0, jugadores: 0 }
+
   let q = admin.from('partidos')
     .update({ evaluaciones_abiertas: true, evaluaciones_ya_abiertas: true })
     .eq('id', partidoId).eq('club_id', clubId)
@@ -59,7 +64,7 @@ export async function abrirEvaluaciones(
   let pushEnviados = 0
   if (ch.push) {
     const { data: subs } = await admin
-      .from('push_subscriptions').select('endpoint, p256dh, auth').in('player_id', playerIds)
+      .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').in('player_id', playerIds)
     for (const sub of subs ?? []) {
       try {
         await sendPush(sub, {
@@ -76,11 +81,14 @@ export async function abrirEvaluaciones(
   }
 
   if (ch.email) {
+    const { data: club } = await admin.from('clubs').select('nombre').eq('id', clubId).single()
+    const clubNombre = (club as { nombre?: string } | null)?.nombre ?? 'el club'
+    const clubSlug = await slugDeClub(clubId)
     const { data: perfiles } = await admin.from('profiles').select('email, username').in('id', playerIds)
     for (const p of (perfiles ?? []) as { email?: string; username?: string }[]) {
       if (!p.email) continue
       try {
-        await sendEvaluacionesEmail({ email: p.email, username: p.username ?? '', diaSemana, partidoId })
+        await sendEvaluacionesEmail({ email: p.email, username: p.username ?? '', diaSemana, partidoId, clubNombre, clubSlug })
       } catch (err) {
         console.error('[partidoCierre] sendEvaluacionesEmail failed:', err)
       }

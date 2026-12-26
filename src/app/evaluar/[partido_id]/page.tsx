@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, use } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { cargarMiembro } from '@/lib/miembroCliente'
+import { ErrorReintentar } from '@/components/ErrorReintentar'
 import Link from 'next/link'
 import { DEFAULT_BADGES, type Badge } from '@/lib/categorias'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
@@ -159,7 +160,6 @@ function cierreLegible(fecha: string): string {
 
 export default function EvaluarPage({ params }: { params: Promise<{ partido_id: string }> }) {
   const { partido_id } = use(params)
-  const supabase = createClient()
 
   const [estado, setEstado] = useState<'loading' | 'closed' | 'not-participant' | 'already' | 'open' | 'done'>('loading')
   const [compañeros, setCompañeros] = useState<Compañero[]>([])
@@ -172,20 +172,27 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   const [partido, setPartido] = useState<{ fecha: string; dia_semana: string } | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [mensaje, setMensaje] = useState('')
+  const [fallo, setFallo] = useState(false)
   const [votosFinales, setVotosFinales] = useState(0)
   const [resultados, setResultados] = useState<Resultado[] | null>(null)
   const [votantes, setVotantes] = useState(0)
   const [thumbsPaso, setThumbsPaso] = useState(3)
+  const [conPulgares, setConPulgares] = useState(true)
+  const [conRating, setConRating] = useState(true)
+  const [apagada, setApagada] = useState(false)
   const [progreso, setProgreso] = useState<{ votaron: number; total: number } | null>(null)
 
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) { window.location.href = '/login'; return }
+    cargarMiembro().then(async m => {
+      if (!m) return
 
       const res = await fetch(`/api/evaluaciones?partido_id=${partido_id}`)
       const data = await res.json()
 
       if (!res.ok) {
+        // Un 403 con código no es "no participaste".
+        if (['pendiente', 'sin_club', 'elegir'].includes(data.codigo)) { window.location.replace('/clubes'); return }
+        if (data.codigo === 'modulo_apagado') { setApagada(true); setEstado('closed'); return }
         setEstado(res.status === 403 ? 'not-participant' : 'closed')
         return
       }
@@ -196,14 +203,16 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
       if (typeof data.votantes === 'number') setVotantes(data.votantes)
       if (typeof data.thumbs_paso === 'number') setThumbsPaso(data.thumbs_paso)
       if (data.progreso) setProgreso(data.progreso)
+      setConPulgares(data.pulgares !== false)
+      setConRating(data.rating !== false)
 
       if (!data.abierto) { setEstado(data.resultados ? 'already' : 'closed'); return }
       if (data.yaVoto)   { setEstado('already'); return }
 
       setCompañeros(data.compañeros)
       setEstado('open')
-    })
-  }, [supabase, partido_id])
+    }).catch(() => setFallo(true))
+  }, [partido_id])
 
   const toggleVoto = (categoriaId: string, playerId: string) => {
     setVotos(prev => {
@@ -266,6 +275,8 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   }
 
   // ── States ───────────────────────────────────────────────────────────────
+  if (fallo) return <ErrorReintentar />
+
   if (estado === 'loading') return (
     <FormCenterLayout>
       <LoadingSpinner text="CARGANDO..." />
@@ -276,9 +287,9 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
     <FormCenterLayout>
       <div style={{ textAlign: 'center', gap: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ fontSize: 48 }}>⏰</div>
-        <div className="display" style={{ fontSize: 28 }}>Votación cerrada</div>
+        <div className="display" style={{ fontSize: 28 }}>{apagada ? 'Sin votación' : 'Votación cerrada'}</div>
         <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-          Los reconocimientos de este partido no están disponibles.
+          {apagada ? 'Tu club tiene la votación apagada.' : 'Los reconocimientos de este partido no están disponibles.'}
         </div>
         <Link href="/" className="btn btn-ghost" style={{ marginTop: 8, fontSize: 12 }}>← Volver al inicio</Link>
       </div>
@@ -472,17 +483,16 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
         </div>
 
         {/* Thumbs: rate every teammate */}
-        <div style={{ marginTop: 28 }}>
+        {conPulgares && <div style={{ marginTop: 28 }}>
           <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 6 }}>
             ¿CÓMO JUGARON?
           </div>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
             Pulgar arriba o abajo a cada compañero. Anónimo y opcional.
-            {' '}Cada {thumbsPaso} 👍 le suben un escalón de rating, y cada {thumbsPaso} 👎 se lo bajan:
-            un pulgar suelto no mueve a nadie.
+            {conRating && ` Cada ${thumbsPaso} 👍 le suben un escalón de rating, y cada ${thumbsPaso} 👎 se lo bajan: un pulgar suelto no mueve a nadie.`}
           </div>
           <ThumbsRater teammates={compañeros} values={thumbs} onSet={setThumb} />
-        </div>
+        </div>}
       </div>
 
       {/* Sticky send button */}
@@ -507,8 +517,8 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
                 {enviando
                   ? 'Enviando...'
                   : total === 0
-                    ? 'Vota o califica al menos a un compañero'
-                    : `Enviar evaluación (${votosCount} 🏅 · ${thumbsCount} 👍👎)`}
+                    ? (conPulgares ? 'Vota o califica al menos a un compañero' : 'Vota al menos en una categoría')
+                    : `Enviar evaluación (${votosCount} 🏅${conPulgares ? ` · ${thumbsCount} 👍👎` : ''})`}
               </button>
             )
           })()}

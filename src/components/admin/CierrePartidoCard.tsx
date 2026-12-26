@@ -1,5 +1,7 @@
 'use client'
 
+import { moduloActivo } from '@/lib/modulos'
+import { useClub } from '@/hooks/useClub'
 import { useCallback, useEffect, useState } from 'react'
 import { RecorteFotoModal } from '@/components/admin/RecorteFotoModal'
 
@@ -43,6 +45,7 @@ const scoreInput: React.CSSProperties = { width: '4rem', padding: '8px 10px', te
 const scoreLabel: React.CSSProperties = { fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }
 
 export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
+  const conVotacion = moduloActivo(useClub().settings, 'usar_votacion')
   const [pendiente, setPendiente] = useState<Pendiente | null>(null)
   const [golesA, setGolesA] = useState('')
   const [golesB, setGolesB] = useState('')
@@ -108,7 +111,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
   }
 
   const responderNo = async () => {
-    if (!window.confirm(`¿Confirmas que el partido del ${p.dia_semana} NO se jugó? No se abren votaciones.`)) return
+    if (!window.confirm(`¿Confirmas que el partido del ${p.dia_semana} NO se jugó?${conVotacion ? ' No se abren votaciones.' : ''}`)) return
     setSaving(true)
     setError('')
     const r = await postAdmin({ accion: 'cerrar_partido', partido_id: p.id, jugado: false })
@@ -188,7 +191,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
             </button>
           </div>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.5 }}>
-            &quot;Sí&quot; abre las votaciones y avisa a los confirmados.
+            {conVotacion ? '"Sí" abre las votaciones y avisa a los confirmados.' : '"Sí" cierra el partido.'}
           </div>
         </>
       ) : (

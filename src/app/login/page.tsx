@@ -32,8 +32,14 @@ export default function LoginPage() {
       body: JSON.stringify({ accion: 'email_de', valor: raw }),
     })
     const profile = resolverRes.ok
-      ? (await resolverRes.json()) as { email: string | null; aprobado?: boolean }
+      ? (await resolverRes.json()) as { email: string | null; ambiguo?: boolean }
       : null
+
+    if (profile?.ambiguo) {
+      setError('Ese usuario existe en más de un club. Entra con tu correo.')
+      setLoading(false)
+      return
+    }
 
     if (!profile?.email) {
       setError('Usuario o contraseña incorrectos.')
@@ -52,14 +58,17 @@ export default function LoginPage() {
       return
     }
 
-    if (!profile.aprobado) {
-      await supabase.auth.signOut()
-      setError('Tu cuenta está pendiente de aprobación por el administrador. Te avisaremos cuando esté lista.')
-      setLoading(false)
+    // Pendiente, sin perfil aquí o con varios clubes: /clubes lo explica.
+    const yo = await fetch('/api/miembro', { cache: 'no-store' })
+      .then(r => r.json())
+      .catch(() => null)
+    if (yo?.estado !== 'ok') {
+      window.location.href = '/clubes'
       return
     }
 
-    // Solo registra el ingreso; si falla, igual se entra.
+    // Solo registra el ingreso; si falla, igual se entra. Va después de
+    // /api/miembro, que es quien deja puesta la cookie del club.
     await fetch('/api/auth/log-login', { method: 'POST' }).catch(() => {})
 
     window.location.href = '/'

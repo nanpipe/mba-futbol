@@ -1,7 +1,7 @@
 # Multi-club: auditoría y plan
 
 Fecha: 2026-12-23. Revisado sobre `main` en `9dd5a50`, leyendo código y migraciones. Producción no se consultó.
-Estado: **aprobado (2026-12-24)**. Hecho: bloqueos por IP, cierre según cupos, esquema de staging.
+Estado: **aprobado (2026-12-24)**. Hecho: bloqueos por IP, cierre según cupos, esquema de staging. Fases 1 a 4 programadas y probadas en local (2026-12-26), sin publicar.
 
 ## Decisiones ya tomadas
 - Varios clubes independientes. Demo con 2 o 3 clubes, sin cobrar.
@@ -113,6 +113,6 @@ Cada fase se publica sola y MBA no nota el cambio.
 3. **Entrada y selector** (§0): `/<slug>`, cookie de club activo, "Pedir unirme".
 4. **Alta de clubes y prueba de aislamiento.** Panel de operador, un club canario y un script que intente leer y escribir lo del otro por cada ruta, también falsificando la cookie.
 5. **Entran los 2 o 3 clubes de prueba.**
-6. **Mudanza de MBA** a `futbolmba.com`, una sola vez y gradual: la dirección vieja sigue viva mientras cada jugador reinstala y reactiva notificaciones.
+6. **Mudanza de MBA** a `futbolmba.com`, una sola vez y de un golpe (decidido 2026-12-26): la dirección vieja solo muestra "Nos mudamos" y todos reinstalan. Se hace antes del 7 de enero, sin partidos de por medio.
 
 Ningún club real entra antes de pasar la fase 4.

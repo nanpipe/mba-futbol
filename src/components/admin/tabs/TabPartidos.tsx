@@ -1,5 +1,8 @@
 'use client'
 
+import { MBAFC_CLUB_ID } from '@/lib/club'
+import { moduloActivo } from '@/lib/modulos'
+import { useClub } from '@/hooks/useClub'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
@@ -29,7 +32,7 @@ function LugarPicker({ ubicaciones, value, custom, onValue, onCustom }: {
   return (
     <div>
       <FormLabel label="Lugar" />
-      <select
+      {ubicaciones.length > 0 && <select
         value={custom ? '__otro__' : value}
         onChange={e => {
           if (e.target.value === '__otro__') { onCustom(true); onValue('') }
@@ -39,8 +42,8 @@ function LugarPicker({ ubicaciones, value, custom, onValue, onCustom }: {
       >
         {ubicaciones.map(u => <option key={u} value={u}>{u}</option>)}
         <option value="__otro__">Otro…</option>
-      </select>
-      {custom && (
+      </select>}
+      {(custom || ubicaciones.length === 0) && (
         <input
           type="text"
           value={value}
@@ -88,6 +91,7 @@ function notifTime(horaApertura: string): string {
 }
 
 interface Props {
+  clubId: string
   partidos: Partido[]
   players: Player[]
   accionAdmin: AdminAction
@@ -99,7 +103,7 @@ interface Props {
   onPartidoChanged: () => Promise<void>
 }
 
-export function TabPartidos({ partidos, players, accionAdmin, onFlash, onRecargarPartidos, onPartidoDeleted, onPartidoChanged }: Props) {
+export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, onRecargarPartidos, onPartidoDeleted, onPartidoChanged }: Props) {
   const supabase = createClient()
 
   // Inscripciones panel
@@ -123,8 +127,13 @@ export function TabPartidos({ partidos, players, accionAdmin, onFlash, onRecarga
   // Qué días se repiten solos. Lo que decide el 🔁 de cada tarjeta.
   const plantillas = parsePlantillas(gameCfg['partidos_recurrentes'])
   // Venues: one per line in settings, first = default
-  const ubicaciones = String(gameCfg['ubicaciones'] ?? 'Maracaná, Cali').split('\n').map(s => s.trim()).filter(Boolean)
-  const defLugar = () => ubicaciones[0] ?? 'Maracaná, Cali'
+  // Solo MBA tiene cancha conocida de antemano; los demás arrancan vacíos.
+  const canchaBase = clubId === MBAFC_CLUB_ID ? 'Maracaná, Cali' : ''
+  const ubicaciones = String(gameCfg['ubicaciones'] ?? canchaBase).split('\n').map(s => s.trim()).filter(Boolean)
+  const defLugar = () => ubicaciones[0] ?? canchaBase
+  const ajustes = useClub().settings
+  const conMinitorneo = moduloActivo(ajustes, 'usar_minitorneo')
+  const conInvitados = moduloActivo(ajustes, 'usar_invitados')
 
   const defCupos = () => String(gameNumber(gameCfg, 'cupos_default'))
   const defCuposMini = () => String(gameNumber(gameCfg, 'cupos_minitorneo'))
@@ -163,6 +172,7 @@ export function TabPartidos({ partidos, players, accionAdmin, onFlash, onRecarga
     const { data } = await supabase
       .from('inscripciones')
       .select('id, estado, posicion_espera, partido_id, created_at, profiles!player_id(username, id), partidos(fecha, dia_semana), added_by_profile:profiles!added_by(username)')
+      .eq('club_id', clubId)
       .eq('partido_id', partidoId)
       .order('estado', { ascending: true })
       .order('posicion_espera', { ascending: true, nullsFirst: false })
@@ -171,11 +181,12 @@ export function TabPartidos({ partidos, players, accionAdmin, onFlash, onRecarga
     const { data: inv } = await supabase
       .from('invitados')
       .select('id, nombre, estado, posicion_espera, player_id, profiles(username)')
+      .eq('club_id', clubId)
       .eq('partido_id', partidoId)
       .order('estado', { ascending: true })
       .order('posicion_espera', { ascending: true, nullsFirst: false })
     setInvitados((inv as unknown as Invitado[]) ?? [])
-  }, [supabase])
+  }, [supabase, clubId])
 
   useEffect(() => {
     if (selectedPartido) cargarInscripciones(selectedPartido)
@@ -502,7 +513,7 @@ export function TabPartidos({ partidos, players, accionAdmin, onFlash, onRecarga
           </div>
 
           {/* Invitados en espera */}
-          {invitados.some(inv => inv.estado === 'espera') && (
+          {conInvitados && invitados.some(inv => inv.estado === 'espera') && (
             <div style={{ marginTop: 20 }}>
               <SectionHeader
                 title="Invitados en Espera"
@@ -886,7 +897,7 @@ export function TabPartidos({ partidos, players, accionAdmin, onFlash, onRecarga
               El día de la semana se detecta automáticamente de la fecha.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div>
+              {conMinitorneo && <div>
                 <FormLabel label="Tipo" />
                 <div style={{ display: 'flex', gap: 8 }}>
                   {(['normal', 'minitorneo'] as const).map(t => (
@@ -904,7 +915,7 @@ export function TabPartidos({ partidos, players, accionAdmin, onFlash, onRecarga
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
               <div>
                 <FormLabel label="Fecha" />
                 <input type="date" value={nuevaFecha} onChange={e => setNuevaFecha(e.target.value)} />

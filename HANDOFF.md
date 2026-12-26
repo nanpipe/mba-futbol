@@ -2,7 +2,7 @@
 
 Varias sesiones de Claude trabajan este repo (local en Windows y cloud). **GitHub `main` es lo único que comparten.** Esta conversación, `.env.local`, las ramas locales y la memoria de cada sesión no viajan. Si algo importa, va aquí.
 
-Última actualización: 2026-12-26 (local — **multi-club y mudanza a `futbolmba.com`: código listo en la rama `staging`, SIN publicar**. Espera `20261226_perfil_por_club.sql`, ver §4 y §5.10. No publicar esa rama a `main` antes. No hay partidos hasta el 2027-01-07). Antes, 2026-12-09 (cloud — MBA Wrapped en `/wrapped` con mascotas animadas, cerrado: solo admins y superadmin hasta que se prenda `wrapped_publico`; sin migraciones). Antes, 2026-11-12 (local — Fondo MBA real: libro de movimientos, aportes por partido y gastos. **Las dos cosas corridas y verificadas**: la migración y la carga de los 10 meses (saldo 627.000, 7 partidos sin registrar). Antes, 2026-11-10 (cloud): la prioridad por uniforme ya no saca a nadie con equipos confirmados; 2026-11-04: rediseño y colores por club (§5.9), corrección de equipos y recálculo por partido desde el historial, modal del recorte que quedaba tapado; **sin migraciones pendientes**).
+Última actualización: 2026-12-26 (local — **multi-club y mudanza a `futbolmba.com`: código listo en la rama `staging`, SIN publicar**. `20261226` ya corrió; faltan las variables de Vercel, ver §5.10. No hay partidos hasta el 2027-01-07). Antes, 2026-12-09 (cloud — MBA Wrapped en `/wrapped` con mascotas animadas, cerrado: solo admins y superadmin hasta que se prenda `wrapped_publico`; sin migraciones). Antes, 2026-11-12 (local — Fondo MBA real: libro de movimientos, aportes por partido y gastos. **Las dos cosas corridas y verificadas**: la migración y la carga de los 10 meses (saldo 627.000, 7 partidos sin registrar). Antes, 2026-11-10 (cloud): la prioridad por uniforme ya no saca a nadie con equipos confirmados; 2026-11-04: rediseño y colores por club (§5.9), corrección de equipos y recálculo por partido desde el historial, modal del recorte que quedaba tapado; **sin migraciones pendientes**).
 
 ---
 
@@ -100,7 +100,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20260917_ausencia.sql` | corrida | `profiles.ausente_desde` / `ausente_hasta`. Se deduce del recálculo total del 2026-09-17: `applyMatchRatings` pide esas columnas y devolvió ratings con dispersión real (2.78–4.00), cosa imposible si el `select` estuviera fallando. |
 | `20261223_rpc_solo_servidor.sql` | corrida | cierra las funciones de la lista de espera, que se podían ejecutar con la llave pública |
 | `20261112_fondo_movimientos.sql` | corrida | `fondo_movimientos`. La carga de la historia (`supabase/correcciones/20261112_fondo_historia.sql`) también se corrió. Verificado contra producción: 48 movimientos, 44 aportes por 627.000, 2 pendientes, 2 sin recoger, 2 aportes sin partido (5 y 8 de mayo) y 7 partidos jugados sin renglón |
-| `20261226_perfil_por_club.sql` | **pendiente** | va ANTES de publicar multi-club; la app actual sigue andando con ella. Esperado: `0 · 8 · 0 · mba` |
+| `20261226_perfil_por_club.sql` | corrida (2026-12-26) | resultado `0 · 8 · 0 · mba` |
 | `20261227_perfil_por_club_cierre.sql` | **pendiente** | DESPUÉS de publicar; antes rompe la app vieja. Esperado: `false · false · true · true` |
 | `20261228_mudanza_dominio.sql` | **pendiente** | DESPUÉS de publicar, en dos partes: borra suscripciones push viejas (pide fecha de corte) y apunta pg_cron a `futbolmba.com` |
 
@@ -216,7 +216,7 @@ Pendiente suelto: `var(--surface)` no existe y se usa en `TabPartidos` (esas caj
 
 ### 5.10 Multi-club y mudanza — listo, sin publicar (2026-12-26)
 Plan en `docs/multi-club/PLAN.md`, reglas técnicas en `docs/multi-club/CONTRATO.md`. Orden:
-1. El usuario corre `20261226`.
+1. ✅ `20261226` corrida.
 2. Vercel: `NEXT_PUBLIC_SITE_URL` y `NEXT_PUBLIC_APP_URL` = `https://futbolmba.com`, y publicar. Site URL de Supabase Auth al mismo valor.
 3. `20261227`, luego `20261228`, e insertar al operador en `plataforma_operadores`.
 4. Comprobar entrar, inscribirse y que `mba-futbol.vercel.app` muestre "Nos mudamos". **La dirección vieja queda apagada a propósito**: solo responden `/api/cron/*` y `/api/notify`. Quitarlas cuando pg_cron ya apunte al dominio nuevo.

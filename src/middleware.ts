@@ -15,11 +15,13 @@ const ALLOWED_ORIGINS = new Set([
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
 
 const RATE_WINDOWS: Record<string, { limit: number; windowMs: number }> = {
-  '/login':              { limit: 10,  windowMs: 600_000  },
-  '/registro':           { limit: 5,   windowMs: 3_600_000 },
-  '/recuperar':          { limit: 5,   windowMs: 3_600_000 },
+  // Holgados: muchos celulares salen por la misma IP del operador. La fuerza
+  // bruta de contraseñas la frena Supabase Auth, no la visita a la pantalla.
+  '/login':              { limit: 60,  windowMs: 600_000  },
+  '/registro':           { limit: 40,  windowMs: 3_600_000 },
+  '/recuperar':          { limit: 40,  windowMs: 3_600_000 },
   '/api/inscripciones':  { limit: 20,  windowMs: 60_000 },
-  '/api/push/subscribe': { limit: 10,  windowMs: 60_000 },
+  '/api/push/subscribe': { limit: 40,  windowMs: 60_000 },
   '/api/push/test':      { limit: 5,   windowMs: 60_000 },
   '/api/admin':          { limit: 60,  windowMs: 60_000 },
   '/api/notify':         { limit: 10,  windowMs: 60_000 },
@@ -108,7 +110,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // apuntan aquí hasta cambiar el SQL y las variables; cada una pide su secreto.
   if (hostname === HOST_VIEJO && pathname !== '/api/notify' && !pathname.startsWith('/api/cron/')) {
     if (pathname.startsWith('/api/')) {
-      return NextResponse.json({ error: 'La app se mudó a futbolmba.com' }, { status: 410 })
+      return NextResponse.json({ error: 'Esta app ya no funciona. Elimínala de tu celular.' }, { status: 410 })
     }
     const limpios = new Headers(request.headers)
     for (const h of CLUB_HEADERS) limpios.delete(h)

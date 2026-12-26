@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
-import { isRateLimited, getClientIp } from '@/lib/rateLimit'
+import { isRateLimited } from '@/lib/rateLimit'
 
 // Hosts of the push services browsers actually hand out (Chrome/Android,
 // Firefox, Safari/iOS, Edge/Windows). Anything else is refused.
@@ -23,13 +23,12 @@ function esEndpointPushValido(raw: string): boolean {
 }
 
 export async function POST(req: NextRequest) {
-  const ip = getClientIp(req)
-  if (isRateLimited(`push-subscribe:${ip}`, 10, 60 * 60 * 1000)) {
-    return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
-  }
-
   const m = await miembroActual(req); if (!m.ok) return m.res
   const { yo } = m
+  // Por persona y no por IP: varios celulares comparten la del operador.
+  if (isRateLimited(`push-subscribe:${yo.id}`, 10, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
+  }
   const admin = createAdminClient()
 
   let sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }

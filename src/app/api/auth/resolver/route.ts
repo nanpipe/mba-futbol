@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
-import { isString } from '@/lib/validation'
+import { isEmail, isString } from '@/lib/validation'
 import { isRateLimited, getClientIp } from '@/lib/rateLimit'
-import { clubExplicito, getClubId } from '@/lib/club'
+import { clubExplicito, getClubId, getClubNombre } from '@/lib/club'
+import { sendRecuperacionEmail, APP_URL } from '@/lib/email'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,14 +43,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, disponible: !data })
   }
 
-  // ── Entrar y recuperar con usuario ──
-  // El correo se busca y se usa aquí: nunca sale en la respuesta. Quien escribe
-  // su correo no pasa por esta ruta, va directo a Supabase Auth.
+  // ── Entrar con usuario, recuperar con usuario o correo ──
+  // El correo se busca y se usa aquí: nunca sale en la respuesta. Quien entra
+  // con su correo no pasa por esta ruta, va directo a Supabase Auth.
   if (body.accion === 'entrar' || body.accion === 'recuperar') {
     const entrar = body.accion === 'entrar'
     if (entrar && !isString(body.password, 1, 200)) {
       return NextResponse.json({ error: 'Valor inválido' }, { status: 400 })
     }
+    if (!entrar && isRateLimited(`recuperar:${valor}`, 5, 60 * 60 * 1000)) {
+      return NextResponse.json({ error: 'Ya pediste varios enlaces. Revisa el spam o intenta en una hora.' }, { status: 429 })
+    }
+    if (!entrar && isEmail(valor)) return enviarEnlace(req, admin, valor)
 
     let consulta = admin.from('profiles').select('user_id').eq('username', valor)
     if (clubExplicito(req)) consulta = consulta.eq('club_id', getClubId(req))
@@ -71,19 +76,36 @@ export async function POST(req: NextRequest) {
         : NextResponse.json({ error: 'Usuario no encontrado.' }, { status: 404 })
     }
 
-    // Deja en las cookies la sesión (entrar) o el código del enlace (recuperar).
+    if (!entrar) return enviarEnlace(req, admin, email)
+
+    // Deja la sesión en las cookies.
     const supabase = await createClient()
-    if (entrar) {
-      const { error: errAuth } = await supabase.auth.signInWithPassword({ email, password: body.password as string })
-      if (errAuth) return NextResponse.json({ error: 'Usuario o contraseña incorrectos.' }, { status: 401 })
-    } else {
-      const { error: errAuth } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${new URL(req.url).origin}/api/auth/callback?next=/actualizar-password`,
-      })
-      if (errAuth) return NextResponse.json({ error: 'Error al enviar el correo. Intenta de nuevo.' }, { status: 502 })
-    }
+    const { error: errAuth } = await supabase.auth.signInWithPassword({ email, password: body.password as string })
+    if (errAuth) return NextResponse.json({ error: 'Usuario o contraseña incorrectos.' }, { status: 401 })
     return NextResponse.json({ ok: true })
   }
 
   return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })
+}
+
+/**
+ * El enlace lleva su propio token. El de resetPasswordForEmail solo abre en el
+ * navegador que lo pidió: pedido desde la app instalada y abierto desde el
+ * correo (Safari, Gmail) siempre fallaba.
+ */
+async function enviarEnlace(req: NextRequest, admin: ReturnType<typeof createAdminClient>, email: string) {
+  const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email })
+  // Igual que Supabase: no se dice si ese correo tiene cuenta.
+  if (error?.code === 'user_not_found' || error?.status === 404) return NextResponse.json({ ok: true })
+  const token = data?.properties?.hashed_token
+  const fallo = NextResponse.json({ error: 'Error al enviar el correo. Intenta de nuevo.' }, { status: 502 })
+  if (error || !token) { console.error('[resolver] generateLink:', error?.message); return fallo }
+
+  const envio = await sendRecuperacionEmail({
+    email,
+    enlace: `${APP_URL}/actualizar-password?token_hash=${encodeURIComponent(token)}&type=recovery`,
+    clubNombre: getClubNombre(req),
+  })
+  if (!envio.ok) { console.error('[resolver] correo de recuperación:', envio.error); return fallo }
+  return NextResponse.json({ ok: true })
 }

@@ -98,9 +98,11 @@ export default function ActualizarPasswordPage() {
 
       {!ready ? (
         <div style={{ textAlign: 'center' }}>
-          <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, letterSpacing: '0.1em' }}>
-            VERIFICANDO ENLACE...
-          </div>
+          {error ? <ErrorAlert message={error} /> : (
+            <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, letterSpacing: '0.1em' }}>
+              VERIFICANDO ENLACE...
+            </div>
+          )}
           <p className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 16, lineHeight: 1.6 }}>
             Si llegaste aquí directamente, el enlace puede haber expirado.{' '}
             <a href="/recuperar" style={{ color: 'var(--primary)', textDecoration: 'none' }}>Solicita uno nuevo.</a>

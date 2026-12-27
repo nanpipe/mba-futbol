@@ -221,7 +221,7 @@ Plan en `docs/multi-club/PLAN.md`, reglas técnicas en `docs/multi-club/CONTRATO
 3. ✅ `20261227`, pg_cron al dominio nuevo y operador en `plataforma_operadores` (2026-12-27). Falta borrar las suscripciones push viejas (`20261228`, parte 1).
 4. Comprobar entrar, inscribirse y que `mba-futbol.vercel.app` muestre "Nos mudamos a futbolmba.com" con los pasos (2026-12-27: el usuario pidió volver a decir la dirección nueva). Correo de aviso enviado a 32 personas el 2026-12-27; el botón que lo mandaba ya se quitó. **La dirección vieja queda apagada a propósito**, también para el cron: todo `/api/*` da 410.
 
-Sin comprobar: Safari/iOS, push y correos reales, Supabase real. Cerrado el 2026-12-27: `/api/auth/resolver` ya no devuelve correos (entrar y recuperar con usuario los hace el servidor; con correo, el navegador directo) y `disparar_cron` manda `?club=` para mover solo su club. Conocido: dos recálculos a la vez del mismo partido podrían restar dos veces (`revertMatchRatings`).
+Sin comprobar: Safari/iOS, push y correos reales, Supabase real. Cerrado el 2026-12-27: `/api/auth/resolver` ya no devuelve correos (entrar con usuario lo hace el servidor; con correo, el navegador directo). Recuperar la clave sale siempre por Resend con `token_hash`: el enlace PKCE de Supabase no abría fuera del navegador que lo pidió (app instalada → Safari). También, `disparar_cron` manda `?club=` para mover solo su club. Conocido: dos recálculos a la vez del mismo partido podrían restar dos veces (`revertMatchRatings`).
 
 Idea sin aprobar: `docs/v2-canchas.md`.
 

@@ -631,7 +631,7 @@ export async function sendInvitadoEntraEmail({
   }
 }
 
-/** Enlace para cambiar la contraseña, pedido por el superadmin del club. */
+/** Enlace para cambiar la contraseña: lo pide la persona, o el superadmin del club por ella. */
 export async function sendRecuperacionEmail({
   email,
   username,
@@ -639,7 +639,7 @@ export async function sendRecuperacionEmail({
   clubNombre,
 }: {
   email: string
-  username: string
+  username?: string
   enlace: string
   clubNombre: string
 }): Promise<{ ok: boolean; error?: string; id?: string }> {
@@ -651,8 +651,8 @@ export async function sendRecuperacionEmail({
       html: `
         <div style="font-family: 'Georgia', serif; max-width: 480px; margin: 0 auto; background: #0a0a0a; color: #f0f0f0; padding: 40px 32px; border-radius: 8px;">
           <div style="font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: #888; margin-bottom: 32px;">${esc(clubNombre)}</div>
-          <h1 style="font-size: 28px; font-weight: 400; margin: 0 0 16px 0; line-height: 1.2;">¡Hola <strong>${esc(username)}</strong>!</h1>
-          <p style="color: #aaa; font-size: 16px; line-height: 1.6; margin: 0 0 24px 0;">El administrador te envió este enlace para cambiar tu contraseña.</p>
+          <h1 style="font-size: 28px; font-weight: 400; margin: 0 0 16px 0; line-height: 1.2;">¡Hola${username ? ` <strong>${esc(username)}</strong>` : ''}!</h1>
+          <p style="color: #aaa; font-size: 16px; line-height: 1.6; margin: 0 0 24px 0;">${username ? 'El administrador te envió este enlace' : 'Usa este enlace'} para cambiar tu contraseña. Sirve una sola vez y vence pronto; si pediste varios, usa el último.</p>
           <a href="${esc(enlace)}"
              style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
             Cambiar contraseña →

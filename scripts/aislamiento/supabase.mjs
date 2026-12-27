@@ -268,6 +268,7 @@ export async function iniciar({ db, serviceKey }) {
         return [200, usuario(u)]
       }
       if (ruta === 'admin/generate_link') {
+        if (!(await db.query(`select 1 from auth.users where email = ${lit(json().email)}`)).rows.length) return [404, { code: 'user_not_found', msg: 'User with this email not found' }]
         return [200, { ...usuario({ id: crypto.randomUUID(), email: json().email }), hashed_token: 'tok', action_link: 'x', verification_type: 'recovery' }]
       }
       return [404, { msg: 'auth no soportado: ' + ruta }]

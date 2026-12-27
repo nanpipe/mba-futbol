@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 import { FormCenterLayout } from '@/components/FormCenterLayout'
 import { FormLabel } from '@/components/FormLabel'
@@ -11,7 +10,6 @@ import { useClub } from '@/hooks/useClub'
 type Mode = 'password' | 'usuario'
 
 export default function RecuperarPage() {
-  const supabase = createClient()
   const club = useClub()
   const nombreLines = club.nombre.split(' ')
   const [mode, setMode] = useState<Mode>('password')
@@ -35,21 +33,13 @@ export default function RecuperarPage() {
 
     const raw = usernameOrEmail.trim().toLowerCase()
 
-    // Con usuario lo manda el servidor, que es quien sabe el correo.
-    let fallo: string | null
-    if (raw.includes('@')) {
-      const redirectTo = `${window.location.origin}/api/auth/callback?next=/actualizar-password`
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(raw, { redirectTo })
-      fallo = resetError ? 'Error al enviar el correo. Intenta de nuevo.' : null
-    } else {
-      const res = await fetch('/api/auth/resolver', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accion: 'recuperar', valor: raw }),
-      }).catch(() => null)
-      fallo = res?.ok ? null
-        : (await res?.json().catch(() => null))?.error ?? 'Error al enviar el correo. Intenta de nuevo.'
-    }
+    const res = await fetch('/api/auth/resolver', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accion: 'recuperar', valor: raw }),
+    }).catch(() => null)
+    const fallo = res?.ok ? null
+      : (await res?.json().catch(() => null))?.error ?? 'Error al enviar el correo. Intenta de nuevo.'
 
     if (fallo) {
       setErrorPwd(fallo)

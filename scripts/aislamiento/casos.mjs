@@ -82,7 +82,7 @@ export const CASOS = [
   env('POST', 'auth/recuperar-usuario', I => ({ email: I.correo }), { q: 'jug', correoPropio: true }),
   env('POST', 'auth/resolver', I => ({ accion: 'username_disponible', valor: I.usuario }), { q: 'jug', nombre: 'username_disponible', ve: 'disponible' }),
   env('POST', 'auth/resolver', I => ({ accion: 'entrar', valor: I.usuario, password: 'buena' }), { q: 'jug', nombre: 'entrar', ve: '"ok":true' }),
-  env('POST', 'auth/resolver', I => ({ accion: 'recuperar', valor: I.usuario }), { q: 'jug', nombre: 'recuperar', ve: '"ok":true' }),
+  env('POST', 'auth/resolver', I => ({ accion: 'recuperar', valor: I.usuario }), { q: 'jug', nombre: 'recuperar', correoPropio: true, ve: '"ok":true' }),
   env('POST', 'auth/stamp-registro', () => ({}), { q: 'jug' }),
   get('balancer-feedback', undefined, { q: 'admin', ve: 'aaaFeedback' }),
   env('POST', 'balancer-feedback', () => ({ feedback: 'otra nota' }), { q: 'admin', cambia: true }),

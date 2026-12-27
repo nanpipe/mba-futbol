@@ -455,9 +455,16 @@ await paso('auth/resolver: entra y recupera sin entregar el correo', async () =>
     assert.equal(r.status, estado, r.texto)
     assert.ok(!r.texto.includes('@') && !r.cookies.some(c => /auth-token=base64/.test(c)), r.texto)
   }
-  const rec = await resolver({ accion: 'recuperar', valor: 'aaa_jug' })
-  assert.equal(rec.texto, '{"ok":true}')
-  assert.ok(rec.cookies.some(c => /code-verifier=./.test(c)), 'el enlace del correo no podría abrir sesión')
+  // Con usuario o con correo, el enlace lleva su token: abre en cualquier navegador.
+  const { email } = await fila(`select u.email from auth.users u join profiles p on p.user_id = u.id where p.username='aaa_jug'`)
+  for (const valor of ['aaa_jug', email]) {
+    const rec = await resolver({ accion: 'recuperar', valor })
+    assert.equal(rec.texto, '{"ok":true}')
+    assert.deepEqual(rec.correos.map(c => [c.to].flat()[0]), [email])
+    assert.ok(rec.correos[0].html.includes('/actualizar-password?token_hash=tok&amp;type=recovery'), rec.correos[0].html)
+  }
+  const nadie = await resolver({ accion: 'recuperar', valor: 'nadie@nadie.test' })
+  assert.deepEqual([nadie.texto, nadie.correos.length], ['{"ok":true}', 0])
 })
 await paso('disparar_cron: solo mueve el club que lo pide; pg_cron los mueve todos', async () => {
   const estado = async () => (await fila(`select string_agg(notif_apertura_sent::text, ',' order by club_id) s from partidos where id in ('${IA.futuro}', '${IB.futuro}')`)).s

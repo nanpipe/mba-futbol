@@ -73,7 +73,6 @@ export const CASOS = [
   adminPost('guardar_tema', () => ({ tema: { primario: '#111111', acento: '#222222', fondo: 'noche' } })),
   adminPost('enviar_email_prueba', () => ({ email: 'prueba@aaa.test' }), { cambia: false, ve: 'enviado' }),
   adminPost('enviar_notif_prueba', undefined, { cambia: false, ve: 'subsTotal' }),
-  adminPost('aviso_mudanza', undefined, { cambia: false, ve: 'Correo enviado' }),
   adminPost('disparar_cron', undefined, { cambia: false, ve: '"ok":true' }),
 
   get('alineacion-votos', I => `?partido_id=${I.futuro}`, { q: 'admin', ve: 'aaaComentario' }),

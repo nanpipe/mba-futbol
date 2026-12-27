@@ -459,18 +459,6 @@ await paso('auth/resolver: entra y recupera sin entregar el correo', async () =>
   assert.equal(rec.texto, '{"ok":true}')
   assert.ok(rec.cookies.some(c => /code-verifier=./.test(c)), 'el enlace del correo no podría abrir sesión')
 })
-await paso('aviso_mudanza: uno por persona de A, sin suspendidos ni repetidos', async () => {
-  const esperados = (await db.query(`select email from profiles where club_id='${A}' and not baneado and email is not null order by email`)).rows.map(r => r.email)
-  const enviar = quien => pedir({ m: 'POST', url: '/api/admin', body: { accion: 'aviso_mudanza' }, quien, club: SLUG.a })
-  assert.equal((await enviar('admin')).status, 403)
-  const r = await enviar('super')
-  assert.equal(r.status, 200, r.texto)
-  assert.deepEqual(r.correos.map(c => [c.to].flat()[0]).sort(), [...esperados].sort())
-  assert.ok(r.correos.every(c => c.html.includes(`/${SLUG.a}"`)), 'el enlace no lleva al club')
-  const otra = await enviar('super')
-  assert.equal(otra.correos.length, 0)
-  assert.ok(otra.texto.includes('Ya se les'), otra.texto)
-})
 await paso('disparar_cron: solo mueve el club que lo pide; pg_cron los mueve todos', async () => {
   const estado = async () => (await fila(`select string_agg(notif_apertura_sent::text, ',' order by club_id) s from partidos where id in ('${IA.futuro}', '${IB.futuro}')`)).s
   await db.exec(`update partidos set notif_apertura_sent = false, notif_apertura_at = now() - interval '1 hour' where id in ('${IA.futuro}', '${IB.futuro}')`)

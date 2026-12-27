@@ -88,8 +88,6 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
   const [testEmailResult, setTestEmailResult] = useState<{ ok: boolean; msg: string } | null>(null)
   const [notifPruebaSending, setNotifPruebaSending] = useState(false)
   const [notifPruebaResult, setNotifPruebaResult] = useState<{ ok: boolean; msg: string } | null>(null)
-  const [mudanzaSending, setMudanzaSending] = useState(false)
-  const [mudanzaResult, setMudanzaResult] = useState<{ ok: boolean; msg: string } | null>(null)
   const [cronSending, setCronSending] = useState(false)
   const [cronResult, setCronResult] = useState<{ ok: boolean; msg: string } | null>(null)
   const [recalculando, setRecalculando] = useState(false)
@@ -362,23 +360,6 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     setRecalculando(false)
   }
 
-  const avisarMudanza = async () => {
-    if (!window.confirm('Se enviará un correo a todos los que no estén suspendidos, con la dirección nueva y los pasos para instalar la app. ¿Enviar?')) return
-    setMudanzaSending(true)
-    try {
-      const res = await fetch('/api/admin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accion: 'aviso_mudanza' }),
-      })
-      const data = await res.json()
-      setMudanzaResult({ ok: res.ok, msg: data.mensaje ?? data.error ?? 'Error desconocido' })
-    } catch {
-      setMudanzaResult({ ok: false, msg: 'Sin respuesta del servidor. Mira en Log si se envió antes de repetir.' })
-    }
-    setMudanzaSending(false)
-  }
-
   const dispararCron = async () => {
     setCronSending(true)
     setCronResult(null)
@@ -427,30 +408,6 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* ── Notificaciones ── */}
           <Group show={sub === 'notificaciones'}>
-          {/* Correo de mudanza — superadmin, solo MBA: es el único que tuvo la dirección vieja */}
-          {isSuperAdmin && club.id === MBAFC_CLUB_ID && (
-            <Card padding="20px 24px">
-              <SectionHeader title="AVISAR EL CAMBIO DE DIRECCIÓN" icon="✉️" color="var(--mini)" />
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-                Manda un correo a todos los que no estén suspendidos, con la dirección
-                nueva y los pasos para instalar la app. A nadie le llega dos veces.
-              </div>
-              <button
-                onClick={avisarMudanza}
-                disabled={mudanzaSending}
-                className="btn"
-                style={{ fontSize: 12, borderColor: 'var(--mini)', color: 'var(--mini)' }}
-              >
-                {mudanzaSending ? 'Enviando...' : '✉️ Enviar el correo'}
-              </button>
-              {mudanzaResult && (
-                <div role="status" className="mono" style={{ fontSize: 12, marginTop: 12, lineHeight: 1.7, color: mudanzaResult.ok ? 'var(--pos)' : 'var(--red)' }}>
-                  {mudanzaResult.msg}
-                </div>
-              )}
-            </Card>
-          )}
-
 
           {/* Notification channels — per-event email/push matrix */}
           <Card padding="20px 24px">

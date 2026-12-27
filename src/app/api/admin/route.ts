@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { safeError, isUUID, isString, isSingleLine, isEmail, isDate, isIntInRange } from '@/lib/validation'
 import { internalFetch } from '@/lib/internalFetch'
 import { logActivity } from '@/lib/activityLog'
-import { sendTestEmail, sendAperturaEmail, sendRecuperacionEmail, APP_URL } from '@/lib/email'
+import { sendTestEmail, sendAperturaEmail, sendRecuperacionEmail, sendMudanzaEmails, APP_URL } from '@/lib/email'
 import { abrirEvaluaciones, guardarResultado, traeResultado, contarConfirmados } from '@/lib/partidoCierre'
 import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { fechaColombia } from '@/lib/promoHora'
@@ -42,7 +42,7 @@ import { randomUUID } from 'crypto'
 
 export const dynamic = 'force-dynamic'
 
-const SUPERADMIN_ONLY = new Set(['eliminar_jugador', 'enviar_recuperacion', 'recalcular_ratings', 'guardar_tema', 'disparar_cron'])
+const SUPERADMIN_ONLY = new Set(['eliminar_jugador', 'enviar_recuperacion', 'recalcular_ratings', 'guardar_tema', 'disparar_cron', 'aviso_mudanza'])
 
 // Acciones que solo existen si el club tiene el módulo prendido.
 const MODULO_DE_ACCION: Record<string, ModuloKey> = {
@@ -1789,6 +1789,43 @@ export async function POST(req: NextRequest) {
       : { ok: false, error: 'sin email' }
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'enviar_notif_prueba', detalles: { pushOk, pushFail, subs: (subs ?? []).length, emailOk: emailRes.ok }, ip })
     return NextResponse.json({ ok: true, pushOk, pushFail, subsTotal: (subs ?? []).length, emailOk: emailRes.ok, emailError: emailRes.ok ? undefined : (emailRes as { error?: string }).error })
+  }
+
+  // ── Correo de mudanza: una sola vez por persona ───────────────────────────
+  if (accion === 'aviso_mudanza') {
+    const [perfiles, previos] = await Promise.all([
+      leerTodo((d, h) => admin.from('profiles').select('id, email, username').eq('club_id', clubId).eq('baneado', false).order('id').range(d, h)),
+      admin.from('activity_log').select('detalles').eq('club_id', clubId).eq('accion', 'aviso_mudanza'),
+    ])
+    if (perfiles.length === 0) return NextResponse.json({ error: 'No se pudo leer la lista de jugadores' }, { status: 500 })
+    // Sin saber a quién ya se le envió, no se envía: mejor repetir el botón que el correo.
+    if (previos.error) return NextResponse.json({ error: safeError(previos.error) }, { status: 500 })
+    const ya = new Set((previos.data ?? []).flatMap(l => (l.detalles as { ids?: string[] } | null)?.ids ?? []))
+    const faltan = (perfiles as { id: string; email: string | null; username: string }[]).filter(p => p.email && !ya.has(p.id))
+    if (faltan.length === 0) return NextResponse.json({ ok: true, mensaje: 'Ya se les envió a todos.' })
+
+    const { slugDeClub } = await import('@/lib/push')
+    // Resend acepta 100 por llamada, y 100 al día en el plan gratis: el resto sale al volver a tocar.
+    const tanda = faltan.slice(0, 100)
+    const envio = await sendMudanzaEmails({
+      personas: tanda.map(p => ({ email: p.email as string, username: p.username })),
+      clubNombre: getClubNombre(req), clubSlug: await slugDeClub(clubId),
+      clave: `mudanza-${clubId}-${ya.size}`,
+    })
+    if (!envio.ok) return NextResponse.json({ error: `No se envió ningún correo: ${envio.error}` }, { status: 502 })
+
+    // Directo y no con logActivity: ese calla los errores, y de este registro depende no repetir.
+    const { error: logErr } = await admin.from('activity_log').insert({
+      club_id: clubId, user_id: yo.id, username: yo.username, accion: 'aviso_mudanza',
+      detalles: { enviados: tanda.length, ids: tanda.map(p => p.id) }, ip,
+    })
+    const resto = faltan.length - tanda.length
+    return NextResponse.json({
+      ok: true,
+      mensaje: `Correo enviado a ${tanda.length} personas.`
+        + (resto ? ` Faltan ${resto}: vuelve a tocar el botón mañana.` : '')
+        + (logErr ? ' No se pudo guardar el registro: no vuelvas a tocar el botón.' : ''),
+    })
   }
 
   // ── Disparar cron manualmente ──────────────────────────────────────────────

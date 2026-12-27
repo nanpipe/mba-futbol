@@ -16,7 +16,7 @@ const LOG_FILTERS = [
   { id: 'partido',      label: 'Partido',       match: ['crear_partido', 'editar_partido', 'eliminar_partido', 'registrar_resultado', 'forzar_notif_apertura', 'abrir_evaluaciones', 'guardar_equipos', 'confirmar_equipos', 'resetear_equipos'] as const },
   { id: 'jugador',      label: 'Jugador',       match: ['aprobar_jugador', 'rechazar_jugador', 'banear', 'liberar_ban', 'eliminar_jugador', 'editar_jugador', 'cambiar_password', 'enviar_recuperacion', 'actualizar_posicion', 'toggle_uniform', 'mover_espera', 'remover_partido', 'promover_espera_manual'] as const },
   { id: 'perfil',       label: 'Perfil',        match: ['actualizar_perfil', 'subir_avatar'] as const },
-  { id: 'notif',        label: 'Notif',         match: ['cron_notificaciones', 'guardar_setting', 'enviar_email_prueba', 'notif_', 'push_'] as const },
+  { id: 'notif',        label: 'Notif',         match: ['cron_notificaciones', 'guardar_setting', 'enviar_email_prueba', 'aviso_mudanza', 'notif_', 'push_'] as const },
 ] as const
 
 type FilterId = typeof LOG_FILTERS[number]['id']
@@ -116,7 +116,7 @@ export function TabLog({ active }: Props) {
               {log.detalles && Object.keys(log.detalles).length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
                   {Object.entries(log.detalles)
-                    .filter(([k]) => !['player_id', 'partido_id'].includes(k))
+                    .filter(([k]) => !['player_id', 'partido_id', 'ids'].includes(k))
                     .map(([k, v]) => (
                       <span key={k} className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         <span style={{ color: 'var(--text-dim)' }}>{k}:</span> {String(v)}

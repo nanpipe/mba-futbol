@@ -234,6 +234,7 @@ export async function iniciar({ db, serviceKey }) {
     const token = (req.headers.authorization || '').replace(/^Bearer /, '')
     const json = () => cuerpoCrudo.length ? JSON.parse(cuerpoCrudo.toString()) : {}
 
+    if (p === '/emails/batch') { const l = json(); correos.push(...l); return [200, { data: l.map(() => ({ id: crypto.randomUUID() })) }] }
     if (p === '/emails') { correos.push(json()); return [200, { id: crypto.randomUUID() }] }
 
     if (p.startsWith('/auth/v1/')) {

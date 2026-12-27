@@ -671,3 +671,54 @@ export async function sendRecuperacionEmail({
     return { ok: false, error: msg }
   }
 }
+
+/** Aviso de cambio de dirección: un correo por persona, todos en una sola llamada (máximo 100). */
+export async function sendMudanzaEmails({
+  personas,
+  clubNombre,
+  clubSlug,
+  clave,
+}: {
+  personas: { email: string; username: string }[]
+  clubNombre: string
+  clubSlug: string | null
+  clave: string
+}): Promise<{ ok: boolean; error?: string }> {
+  const enlace = enlaceClub(clubSlug)
+  const visible = enlace.replace('https://', '')
+  const pasos = [
+    'Borra la app vieja de tu celular.',
+    `Abre <strong style="color: #f0f0f0;">${esc(visible)}</strong> en Safari (iPhone) o en Chrome (Android).`,
+    'Agrégala a la pantalla de inicio y ábrela desde ahí.',
+    'Entra con el mismo usuario y contraseña.',
+    'Activa las notificaciones: las de la app vieja ya no llegan.',
+  ]
+  try {
+    const result = await resend.batch.send(personas.map(({ email, username }) => ({
+      from: FROM,
+      to: email,
+      subject: `Nos mudamos a futbolmba.com · ${clubNombre}`,
+      html: `
+        <div style="font-family: 'Georgia', serif; max-width: 480px; margin: 0 auto; background: #0a0a0a; color: #f0f0f0; padding: 40px 32px; border-radius: 8px;">
+          <div style="font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: #888; margin-bottom: 32px;">${esc(clubNombre)}</div>
+          <h1 style="font-size: 28px; font-weight: 400; margin: 0 0 16px 0; line-height: 1.2;">Hola <strong>${esc(username)}</strong>, la app cambió de dirección</h1>
+          <p style="color: #aaa; font-size: 16px; line-height: 1.6; margin: 0 0 24px 0;">La app vieja ya no funciona. Tu cuenta, tu puntaje y tu historia siguen igual. Para seguir usándola:</p>
+          <ol style="color: #aaa; font-size: 16px; line-height: 1.6; margin: 0 0 32px 0; padding-left: 24px;">
+            ${pasos.map(p => `<li style="margin-bottom: 8px;">${p}</li>`).join('')}
+          </ol>
+          <a href="${esc(enlace)}"
+             style="display: inline-block; background: #facc15; color: #0a0a0a; font-weight: 700; font-size: 14px; letter-spacing: 2px; padding: 12px 28px; border-radius: 4px; text-decoration: none; text-transform: uppercase; margin-bottom: 32px;">
+            Abrir la app nueva →
+          </a>
+          <hr style="border: none; border-top: 1px solid #222; margin: 32px 0;" />
+          <p style="color: #444; font-size: 12px; margin: 0; letter-spacing: 1px;">${esc(clubNombre.toUpperCase())}</p>
+        </div>
+      `,
+    })), { idempotencyKey: clave })
+    // Resend no lanza cuando rechaza el envío: devuelve `error`.
+    if (result.error) return { ok: false, error: result.error.message }
+    return { ok: true }
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+}

@@ -108,7 +108,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // navegador incrustado y nadie se enteraría de que tiene que reinstalar.
   if (hostname === HOST_VIEJO) {
     if (pathname.startsWith('/api/')) {
-      return NextResponse.json({ error: 'Esta app ya no funciona. Elimínala de tu celular.' }, { status: 410 })
+      return NextResponse.json({ error: 'La app se mudó a futbolmba.com' }, { status: 410 })
     }
     const limpios = new Headers(request.headers)
     for (const h of CLUB_HEADERS) limpios.delete(h)

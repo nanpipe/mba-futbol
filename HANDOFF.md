@@ -2,7 +2,7 @@
 
 Varias sesiones de Claude trabajan este repo (local en Windows y cloud). **GitHub `main` es lo único que comparten.** Esta conversación, `.env.local`, las ramas locales y la memoria de cada sesión no viajan. Si algo importa, va aquí.
 
-Última actualización: 2026-12-26 (local — **multi-club y mudanza a `futbolmba.com`: PUBLICADO en `main` (2026-12-26 17:32 Colombia)**. Faltan `20261227` y `20261228`, ver §5.10. No hay partidos hasta el 2027-01-07). Antes, 2026-12-09 (cloud — MBA Wrapped en `/wrapped` con mascotas animadas, cerrado: solo admins y superadmin hasta que se prenda `wrapped_publico`; sin migraciones). Antes, 2026-11-12 (local — Fondo MBA real: libro de movimientos, aportes por partido y gastos. **Las dos cosas corridas y verificadas**: la migración y la carga de los 10 meses (saldo 627.000, 7 partidos sin registrar). Antes, 2026-11-10 (cloud): la prioridad por uniforme ya no saca a nadie con equipos confirmados; 2026-11-04: rediseño y colores por club (§5.9), corrección de equipos y recálculo por partido desde el historial, modal del recorte que quedaba tapado; **sin migraciones pendientes**).
+Última actualización: 2026-12-26 (local — **multi-club y mudanza a `futbolmba.com`: PUBLICADO en `main` (2026-12-26 17:32 Colombia)**. `20261227` corrida; de `20261228` solo falta borrar las suscripciones push viejas, ver §5.10. No hay partidos hasta el 2027-01-07). Antes, 2026-12-09 (cloud — MBA Wrapped en `/wrapped` con mascotas animadas, cerrado: solo admins y superadmin hasta que se prenda `wrapped_publico`; sin migraciones). Antes, 2026-11-12 (local — Fondo MBA real: libro de movimientos, aportes por partido y gastos. **Las dos cosas corridas y verificadas**: la migración y la carga de los 10 meses (saldo 627.000, 7 partidos sin registrar). Antes, 2026-11-10 (cloud): la prioridad por uniforme ya no saca a nadie con equipos confirmados; 2026-11-04: rediseño y colores por club (§5.9), corrección de equipos y recálculo por partido desde el historial, modal del recorte que quedaba tapado; **sin migraciones pendientes**).
 
 ---
 
@@ -101,8 +101,8 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261223_rpc_solo_servidor.sql` | corrida | cierra las funciones de la lista de espera, que se podían ejecutar con la llave pública |
 | `20261112_fondo_movimientos.sql` | corrida | `fondo_movimientos`. La carga de la historia (`supabase/correcciones/20261112_fondo_historia.sql`) también se corrió. Verificado contra producción: 48 movimientos, 44 aportes por 627.000, 2 pendientes, 2 sin recoger, 2 aportes sin partido (5 y 8 de mayo) y 7 partidos jugados sin renglón |
 | `20261226_perfil_por_club.sql` | corrida (2026-12-26) | resultado `0 · 8 · 0 · mba` |
-| `20261227_perfil_por_club_cierre.sql` | **pendiente** | DESPUÉS de publicar; antes rompe la app vieja. Esperado: `false · false · true · true` |
-| `20261228_mudanza_dominio.sql` | **pendiente** | DESPUÉS de publicar, en dos partes: borra suscripciones push viejas (pide fecha de corte) y apunta pg_cron a `futbolmba.com` |
+| `20261227_perfil_por_club_cierre.sql` | corrida (2026-12-27) | El usuario confirmó el resultado esperado: `false · false · true · true` |
+| `20261228_mudanza_dominio.sql` | **a medias** (2026-12-27) | Parte 2 corrida: pg_cron apunta a `futbolmba.com`. Falta el borrado de la parte 1, con corte `2026-12-26 17:33-05` |
 
 ---
 
@@ -218,7 +218,7 @@ Pendiente suelto: `var(--surface)` no existe y se usa en `TabPartidos` (esas caj
 Plan en `docs/multi-club/PLAN.md`, reglas técnicas en `docs/multi-club/CONTRATO.md`. Orden:
 1. ✅ `20261226` corrida.
 2. ✅ Vercel: `NEXT_PUBLIC_SITE_URL` y `NEXT_PUBLIC_APP_URL` = `https://futbolmba.com`, y publicar. Site URL de Supabase Auth al mismo valor.
-3. `20261227`, luego `20261228`, e insertar al operador en `plataforma_operadores`.
+3. ✅ `20261227`, pg_cron al dominio nuevo y operador en `plataforma_operadores` (2026-12-27). Falta borrar las suscripciones push viejas (`20261228`, parte 1).
 4. Comprobar entrar, inscribirse y que `mba-futbol.vercel.app` muestre "Esta app ya no funciona. Elimínala" (no dice la dirección nueva, por decisión del usuario). **La dirección vieja queda apagada a propósito**: solo responden `/api/cron/*` y `/api/notify`. Quitarlas cuando pg_cron ya apunte al dominio nuevo.
 
 Sin comprobar: Safari/iOS, push y correos reales, Supabase real. Antes de que entre otro club: `/api/auth/resolver` devuelve el correo de un usuario sin sesión, y `disparar_cron` corre el cron de todos los clubes. Conocido: dos recálculos a la vez del mismo partido podrían restar dos veces (`revertMatchRatings`).

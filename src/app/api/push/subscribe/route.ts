@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
 import { isRateLimited } from '@/lib/rateLimit'
+import { notifyAdmins } from '@/lib/notifyAdmins'
 
 // Hosts of the push services browsers actually hand out (Chrome/Android,
 // Firefox, Safari/iOS, Edge/Windows). Anything else is refused.
@@ -49,6 +50,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Suscripción inválida' }, { status: 400 })
   }
 
+  // La app vuelve a registrar el mismo celular cada semana: solo avisa la primera vez.
+  const { data: yaEstaba, error: errBuscar } = await admin
+    .from('push_subscriptions').select('id').eq('player_id', yo.id).eq('endpoint', endpoint).maybeSingle()
+
   const { error } = await admin
     .from('push_subscriptions')
     .upsert(
@@ -59,6 +64,9 @@ export async function POST(req: NextRequest) {
   if (error) {
     console.error('[push/subscribe] upsert failed:', error.message)
     return NextResponse.json({ error: 'No se pudo guardar la suscripción' }, { status: 500 })
+  }
+  if (!yaEstaba && !errBuscar) {
+    await notifyAdmins(admin, yo.club_id, 'avisos_activados', '🔔 Notificaciones activadas', `@${yo.username} activó las notificaciones.`)
   }
   return NextResponse.json({ ok: true })
 }

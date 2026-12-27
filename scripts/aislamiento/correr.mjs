@@ -422,6 +422,16 @@ await paso('sin poder leer ajustes: la ruta da 500 y el cron no marca nada', asy
     assert.equal((await fila(`select notif_apertura_sent s from partidos where id='${IA.futuro}'`)).s, false)
   } finally { await db.exec(`alter table app_settings rename column roto to value`) }
 })
+await paso('push/subscribe: avisa a los admins solo la primera vez de cada celular', async () => {
+  const body = { endpoint: 'https://fcm.googleapis.com/celular', keys: { p256dh: 'p', auth: 'a' } }
+  const activar = () => pedir({ m: 'POST', url: '/api/push/subscribe', body, quien: 'jug3', club: SLUG.a })
+  const primera = await activar()
+  assert.equal(primera.status, 200, primera.texto)
+  assert.ok(primera.intentos.includes('aaa.push.test'), 'no avisó')
+  const otra = await activar()
+  assert.equal(otra.status, 200, otra.texto)
+  assert.ok(!otra.intentos.includes('push.test'), 'avisó dos veces')
+})
 await paso('eliminar a quien solo está en A sí borra su cuenta', async () => {
   const r = await pedir({ m: 'POST', url: '/api/admin', body: { accion: 'eliminar_jugador', player_id: IA.jug2 }, quien: 'super', club: SLUG.a })
   assert.equal(r.status, 200, r.texto)

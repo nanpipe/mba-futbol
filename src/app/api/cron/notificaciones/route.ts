@@ -122,6 +122,9 @@ export async function GET(req: NextRequest) {
   if (!verifyCron(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const admin = createAdminClient()
+  // pg_cron atiende a todos; el botón del panel manda solo su club.
+  const club = req.nextUrl.searchParams.get('club')
+  const soloClub: Record<string, string> = club ? { club_id: club } : {}
   const now = new Date()
   // partidos.fecha is a Colombia calendar date, so every date compared against
   // it is computed in Colombia too. Using UTC here meant that from 19:00
@@ -153,7 +156,7 @@ export async function GET(req: NextRequest) {
   // notificaciones del resto del cron tienen que salir igual.
   try {
     const { data: filasRec } = await admin
-      .from('app_settings').select('club_id, value').eq('key', RECURRENCIA_KEY)
+      .from('app_settings').select('club_id, value').eq('key', RECURRENCIA_KEY).match(soloClub)
 
     for (const fila of (filasRec ?? []) as { club_id: string; value: unknown }[]) {
       const plantillas = parsePlantillas(fila.value)
@@ -227,6 +230,7 @@ export async function GET(req: NextRequest) {
     const { data: porLiberar } = await admin
       .from('profiles')
       .select('id, username, club_id, fecha_liberacion')
+      .match(soloClub)
       .eq('baneado', true)
       .not('fecha_liberacion', 'is', null)
       .lte('fecha_liberacion', hoyCol)
@@ -258,6 +262,7 @@ export async function GET(req: NextRequest) {
     const { data: porCerrar, error: cierreErr } = await admin
       .from('partidos')
       .select('id, club_id, fecha, hora, dia_semana, cupos_total, jugado')
+      .match(soloClub)
       .in('fecha', [ayerStr, hoyCol])
       .eq('cierre_procesado', false)
     if (cierreErr) console.error('[cron] cierre query FAILED:', cierreErr.message)
@@ -340,6 +345,7 @@ export async function GET(req: NextRequest) {
   const { data: pasados } = await admin
     .from('partidos')
     .select('id, club_id, fecha, hora, hora_apertura, dias_antes_apertura, jugado, evaluaciones_abiertas, evaluaciones_ya_abiertas')
+    .match(soloClub)
     .in('fecha', [hoyCol, ayerStr])
 
   for (const p of pasados ?? []) {
@@ -431,6 +437,7 @@ export async function GET(req: NextRequest) {
       const { data: abiertos } = await admin
         .from('partidos')
         .select('id, club_id, fecha, dia_semana, notif_votar_sent')
+        .match(soloClub)
         .eq('fecha', hoyCol)
         .eq('evaluaciones_abiertas', true)
 
@@ -527,6 +534,7 @@ export async function GET(req: NextRequest) {
   const aperturaCandidates = await leerTodo<AperturaCandidates>((desde, hasta) => admin
     .from('partidos')
     .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_apertura_at, tipo, lugar')
+    .match(soloClub)
     .gte('fecha', hoyCol)
     .eq('notif_apertura_sent', false)
     .order('fecha', { ascending: true })
@@ -615,6 +623,7 @@ export async function GET(req: NextRequest) {
   const recordatorioCandidates = await leerTodo<RecordatorioCandidates>((desde, hasta) => admin
     .from('partidos')
     .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_recordatorio_at, tipo, lugar')
+    .match(soloClub)
     .gte('fecha', hoyCol)
     .eq('notif_recordatorio_sent', false)
     .order('fecha', { ascending: true })
@@ -685,7 +694,8 @@ export async function GET(req: NextRequest) {
   const { data: partidos, error: partidosErr } = await admin
     .from('partidos')
     .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_dia_antes_sent, notif_cupos_sent, cupos_total, evaluaciones_abiertas, equipos_confirmados, equipos_autogenerados, tipo, lugar')
-    // Solo lo que este bloque atiende (hoy y mañana), de todos los clubes.
+    // Solo lo que este bloque atiende (hoy y mañana).
+    .match(soloClub)
     .in('fecha', [hoyCol, mananaCol])
     .order('fecha', { ascending: true })
 
@@ -697,7 +707,7 @@ export async function GET(req: NextRequest) {
     // activity_log.club_id is NOT NULL, and this failure affects every club, so
     // record it against each one — otherwise the row is dropped and the outage
     // stays invisible in the panel, which is exactly how the last one hid.
-    const { data: clubes } = await admin.from('clubs').select('id')
+    const { data: clubes } = await admin.from('clubs').select('id').match(club ? { id: club } : {})
     for (const c of (clubes ?? []) as { id: string }[]) {
       await logActivity({ club_id: c.id, accion: 'cron_error', detalles: { paso: 'partidos_query', error: partidosErr.message } })
     }
@@ -882,6 +892,7 @@ export async function GET(req: NextRequest) {
   const { data: pendientes } = await admin
     .from('notificaciones_pendientes')
     .select('id, player_id, email, username, fecha_partido, club_id')
+    .match(soloClub)
     .eq('enviado', false)
     .order('created_at', { ascending: true })
     .limit(20)

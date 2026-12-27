@@ -6,7 +6,7 @@ import { HOST_VIEJO, slugValido } from '@/lib/slugs'
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const ALLOWED_ORIGINS = new Set([
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://mba-futbol.vercel.app',
+  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://futbolmba.com',
   'http://localhost:3000',
   'http://localhost:3001',
 ])
@@ -106,9 +106,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   }
   // La dirección vieja no redirige: la app instalada abriría la nueva en un
   // navegador incrustado y nadie se enteraría de que tiene que reinstalar.
-  // Siguen vivas las rutas que llama un servidor (pg_cron e internalFetch), que
-  // apuntan aquí hasta cambiar el SQL y las variables; cada una pide su secreto.
-  if (hostname === HOST_VIEJO && pathname !== '/api/notify' && !pathname.startsWith('/api/cron/')) {
+  if (hostname === HOST_VIEJO) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Esta app ya no funciona. Elimínala de tu celular.' }, { status: 410 })
     }

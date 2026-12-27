@@ -73,8 +73,7 @@ export const CASOS = [
   adminPost('guardar_tema', () => ({ tema: { primario: '#111111', acento: '#222222', fondo: 'noche' } })),
   adminPost('enviar_email_prueba', () => ({ email: 'prueba@aaa.test' }), { cambia: false, ve: 'enviado' }),
   adminPost('enviar_notif_prueba', undefined, { cambia: false, ve: 'subsTotal' }),
-  // `conocida`: problemas esperados (por diseño); cualquier otro sigue siendo fuga.
-  adminPost('disparar_cron', undefined, { cambia: false, ve: '"ok":true', conocida: { si: /^cambió B/, motivo: 'corre el cron de TODOS los clubes' } }),
+  adminPost('disparar_cron', undefined, { cambia: false, ve: '"ok":true' }),
 
   get('alineacion-votos', I => `?partido_id=${I.futuro}`, { q: 'admin', ve: 'aaaComentario' }),
   env('POST', 'alineacion-votos', I => ({ partido_id: I.futuro, voto: 1 }), { q: 'jug', cambia: true }),
@@ -82,7 +81,8 @@ export const CASOS = [
   env('POST', 'auth/log-login', () => ({}), { q: 'jug' }),
   env('POST', 'auth/recuperar-usuario', I => ({ email: I.correo }), { q: 'jug', correoPropio: true }),
   env('POST', 'auth/resolver', I => ({ accion: 'username_disponible', valor: I.usuario }), { q: 'jug', nombre: 'username_disponible', ve: 'disponible' }),
-  env('POST', 'auth/resolver', I => ({ accion: 'email_de', valor: I.usuario }), { q: 'jug', nombre: 'email_de', ve: '@aaa.test', conocida: { si: /^la respuesta trae/, motivo: 'entrar con usuario entrega el correo a quien sepa el usuario y el enlace del club' } }),
+  env('POST', 'auth/resolver', I => ({ accion: 'entrar', valor: I.usuario, password: 'buena' }), { q: 'jug', nombre: 'entrar', ve: '"ok":true' }),
+  env('POST', 'auth/resolver', I => ({ accion: 'recuperar', valor: I.usuario }), { q: 'jug', nombre: 'recuperar', ve: '"ok":true' }),
   env('POST', 'auth/stamp-registro', () => ({}), { q: 'jug' }),
   get('balancer-feedback', undefined, { q: 'admin', ve: 'aaaFeedback' }),
   env('POST', 'balancer-feedback', () => ({ feedback: 'otra nota' }), { q: 'admin', cambia: true }),
@@ -115,6 +115,7 @@ export const CASOS = [
   env('PATCH', 'invitados-guardados', I => ({ id: I.guardado, nombre: 'Renombrado' }), { q: 'jug', cambia: true }),
   env('DELETE', 'invitados-guardados', I => ({ id: I.guardado }), { q: 'jug', cambia: true }),
   get('miembro', undefined, { q: 'jug', ve: 'aaa_jug' }),
+  // `conocida`: problemas esperados (por diseño); cualquier otro sigue siendo fuga.
   env('POST', 'miembro', () => ({ accion: 'unirse', username: 'recien' }), { q: 'nuevo', cambia: true, conocida: { si: /^(cambió B: activity_log, profiles$|intentó enviar push)/, motivo: 'con el enlace de B cualquiera con cuenta puede PEDIR entrar (queda pendiente y avisa a sus admins)' } }),
   env('POST', 'notify', () => ({}), { q: 'super', espera: 403 }),
   env('POST', 'notify/signup', I => ({ username: I.usuario }), { q: 'jug' }),

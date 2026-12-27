@@ -1797,9 +1797,8 @@ export async function POST(req: NextRequest) {
     if (!secret) return NextResponse.json({ error: 'CRON_SECRET no configurado' }, { status: 500 })
     const base = process.env.NEXT_PUBLIC_SITE_URL || `https://${req.headers.get('host')}`
     try {
-      const r = await fetch(`${base}/api/cron/notificaciones`, { headers: { Authorization: `Bearer ${secret}` } })
+      const r = await fetch(`${base}/api/cron/notificaciones?club=${clubId}`, { headers: { Authorization: `Bearer ${secret}` } })
       await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'disparar_cron_manual', detalles: { status: r.status }, ip })
-      // Solo si funcionó: la respuesta del cron trae totales de todos los clubes.
       return NextResponse.json({ ok: r.ok })
     } catch (e) {
       return NextResponse.json({ error: 'Error llamando cron: ' + (e instanceof Error ? e.message : String(e)) }, { status: 500 })

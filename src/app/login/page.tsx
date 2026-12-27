@@ -24,36 +24,24 @@ export default function LoginPage() {
 
     const raw = identifier.trim().toLowerCase()
 
-    // Resolved server-side: reading profiles from the browser here happens
-    // before any session exists, which forced the table open to anon.
-    const resolverRes = await fetch('/api/auth/resolver', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'email_de', valor: raw }),
-    })
-    const profile = resolverRes.ok
-      ? (await resolverRes.json()) as { email: string | null; ambiguo?: boolean }
-      : null
-
-    if (profile?.ambiguo) {
-      setError('Ese usuario existe en más de un club. Entra con tu correo.')
-      setLoading(false)
-      return
+    // Con correo se entra directo. Con usuario entra el servidor, que es quien
+    // sabe el correo y no lo entrega.
+    let fallo: string | null
+    if (raw.includes('@')) {
+      const { error: authError } = await supabase.auth.signInWithPassword({ email: raw, password })
+      fallo = authError ? 'Usuario o contraseña incorrectos.' : null
+    } else {
+      const res = await fetch('/api/auth/resolver', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'entrar', valor: raw, password }),
+      }).catch(() => null)
+      fallo = res?.ok ? null
+        : (await res?.json().catch(() => null))?.error ?? 'No se pudo entrar. Revisa tu conexión e intenta de nuevo.'
     }
 
-    if (!profile?.email) {
-      setError('Usuario o contraseña incorrectos.')
-      setLoading(false)
-      return
-    }
-
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email: profile.email,
-      password,
-    })
-
-    if (authError) {
-      setError('Usuario o contraseña incorrectos.')
+    if (fallo) {
+      setError(fallo)
       setLoading(false)
       return
     }

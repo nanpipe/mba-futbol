@@ -34,32 +34,25 @@ export default function RecuperarPage() {
     setErrorPwd('')
 
     const raw = usernameOrEmail.trim().toLowerCase()
-    const isEmail = raw.includes('@')
 
-    // Resolve email
-    let resolvedEmail = raw
-    if (!isEmail) {
+    // Con usuario lo manda el servidor, que es quien sabe el correo.
+    let fallo: string | null
+    if (raw.includes('@')) {
+      const redirectTo = `${window.location.origin}/api/auth/callback?next=/actualizar-password`
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(raw, { redirectTo })
+      fallo = resetError ? 'Error al enviar el correo. Intenta de nuevo.' : null
+    } else {
       const res = await fetch('/api/auth/resolver', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accion: 'email_de', valor: raw }),
-      })
-      const data = res.ok ? await res.json() : null
-      if (!data?.email) {
-        setErrorPwd(data?.ambiguo
-          ? 'Ese usuario existe en más de un club. Escribe tu correo.'
-          : 'Usuario no encontrado.')
-        setLoadingPwd(false)
-        return
-      }
-      resolvedEmail = data.email
+        body: JSON.stringify({ accion: 'recuperar', valor: raw }),
+      }).catch(() => null)
+      fallo = res?.ok ? null
+        : (await res?.json().catch(() => null))?.error ?? 'Error al enviar el correo. Intenta de nuevo.'
     }
 
-    const redirectTo = `${window.location.origin}/api/auth/callback?next=/actualizar-password`
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(resolvedEmail, { redirectTo })
-
-    if (resetError) {
-      setErrorPwd('Error al enviar el correo. Intenta de nuevo.')
+    if (fallo) {
+      setErrorPwd(fallo)
       setLoadingPwd(false)
       return
     }

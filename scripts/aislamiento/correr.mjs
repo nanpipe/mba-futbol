@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
+import http from 'node:http'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -170,7 +171,7 @@ async function pedir({ m = 'GET', url, body, form, quien, club, cabeceras = {} }
   const res = await fetch(APP + url, { method: m, headers, redirect: 'manual', body: form ?? (body && JSON.stringify(body)), signal: AbortSignal.timeout(180000) })
   const texto = await res.text()
   return {
-    status: res.status, texto: texto + (res.headers.get('location') ?? ''),
+    status: res.status, cookies: res.headers.getSetCookie(), texto: texto + (res.headers.get('location') ?? ''),
     intentos: bloqueos().slice(desde), correos: mock.correos.slice(correosAntes),
   }
 }
@@ -320,7 +321,7 @@ for (const caso of casos) {
       const lee = visto.match(/aaa[\w.@-]*/)?.[0]
       const escribe = cambios(refA, await huella(A, { sinLog: true }))
       const repro = `pend, cookie A, ${pet.m} ${pet.url} [${r.status}]`
-      if (lee && caso.nombre !== 'email_de') anotar(fugas, `${nombre} — un pendiente lee datos del club`, `${repro} → ${lee}`)
+      if (lee) anotar(fugas, `${nombre} — un pendiente lee datos del club`, `${repro} → ${lee}`)
       if (escribe.length) anotar(fugas, `${nombre} — un pendiente escribe en el club`, `${repro} → ${escribe}`)
     }
 
@@ -431,6 +432,51 @@ await paso('push/subscribe: avisa a los admins solo la primera vez de cada celul
   const otra = await activar()
   assert.equal(otra.status, 200, otra.texto)
   assert.ok(!otra.intentos.includes('push.test'), 'avisó dos veces')
+})
+await paso('auth/resolver: entra y recupera sin entregar el correo', async () => {
+  const resolver = (body, cabeceras) => pedir({ m: 'POST', url: '/api/auth/resolver', body, cabeceras: { cookie: `club=${SLUG.a}`, ...cabeceras } })
+  // También con una sesión vieja que el middleware borra en la misma respuesta.
+  const vieja = `club=${SLUG.a}; sb-127-auth-token=base64-${b64({ access_token: 'x.e30.y', refresh_token: 'nadie', expires_at: 1, expires_in: 1, token_type: 'bearer', user: {} })}`
+  for (const cabeceras of [{}, { cookie: vieja }]) {
+    const r = await resolver({ accion: 'entrar', valor: 'aaa_jug', password: 'buena' }, cabeceras)
+    assert.deepEqual([r.status, r.texto], [200, '{"ok":true}'])
+    const frasco = new Map(r.cookies.map(c => c.split(';')[0].split(/=(.*)/s)))
+    const yo = await pedir({ url: '/api/miembro', cabeceras: { cookie: [`club=${SLUG.a}`, ...[...frasco].map(([k, v]) => `${k}=${v}`)].join('; ') } })
+    assert.ok(yo.texto.includes('aaa_jug'), `la sesión no quedó: ${yo.texto} ${r.cookies.map(c => c.slice(0, 40))}`)
+  }
+  for (const [body, estado] of [
+    [{ accion: 'entrar', valor: 'aaa_jug', password: 'mala' }, 401],
+    [{ accion: 'entrar', valor: 'nadie', password: 'buena' }, 401],
+    [{ accion: 'entrar', valor: 'aaa_jug' }, 400],
+    [{ accion: 'recuperar', valor: 'nadie' }, 404],
+    [{ accion: 'email_de', valor: 'aaa_jug' }, 400],
+  ]) {
+    const r = await resolver(body)
+    assert.equal(r.status, estado, r.texto)
+    assert.ok(!r.texto.includes('@') && !r.cookies.some(c => /auth-token=base64/.test(c)), r.texto)
+  }
+  const rec = await resolver({ accion: 'recuperar', valor: 'aaa_jug' })
+  assert.equal(rec.texto, '{"ok":true}')
+  assert.ok(rec.cookies.some(c => /code-verifier=./.test(c)), 'el enlace del correo no podría abrir sesión')
+})
+await paso('disparar_cron: solo mueve el club que lo pide; pg_cron los mueve todos', async () => {
+  const estado = async () => (await fila(`select string_agg(notif_apertura_sent::text, ',' order by club_id) s from partidos where id in ('${IA.futuro}', '${IB.futuro}')`)).s
+  await db.exec(`update partidos set notif_apertura_sent = false, notif_apertura_at = now() - interval '1 hour' where id in ('${IA.futuro}', '${IB.futuro}')`)
+  const antes = await huella(B)
+  const r = await pedir({ m: 'POST', url: '/api/admin', body: { accion: 'disparar_cron' }, quien: 'super', club: SLUG.a })
+  assert.equal(r.texto, '{"ok":true}')
+  assert.deepEqual(cambios(antes, await huella(B)), [])
+  const [a, b] = [IA, IB].map(I => fila(`select notif_apertura_sent s from partidos where id='${I.futuro}'`))
+  assert.deepEqual([(await a).s, (await b).s], [true, false])
+  const todos = await pedir({ url: '/api/cron/notificaciones', cabeceras: { authorization: 'Bearer cron-falso' } })
+  assert.equal(todos.status, 200, todos.texto)
+  assert.equal(await estado(), 'true,true')
+})
+await paso('dirección vieja: ni el cron con su secreto responde', async () => {
+  for (const ruta of ['/api/cron/notificaciones', '/api/notify', '/api/club']) {
+    const estado = await new Promise((ok, mal) => http.get(APP + ruta, { headers: { host: 'mba-futbol.vercel.app', authorization: 'Bearer cron-falso' } }, r => { r.resume(); ok(r.statusCode) }).on('error', mal))
+    assert.equal(estado, 410, ruta)
+  }
 })
 await paso('eliminar a quien solo está en A sí borra su cuenta', async () => {
   const r = await pedir({ m: 'POST', url: '/api/admin', body: { accion: 'eliminar_jugador', player_id: IA.jug2 }, quien: 'super', club: SLUG.a })

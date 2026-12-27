@@ -238,14 +238,14 @@ export async function iniciar({ db, serviceKey }) {
 
     if (p.startsWith('/auth/v1/')) {
       const ruta = p.slice(9)
-      // Sesión desde el navegador (--servir). Datos de mentira: cualquier contraseña vale.
+      // Sesión desde el navegador (--servir). Datos de mentira: cualquier contraseña vale menos 'mala'.
       if (ruta === 'token' || ruta === 'signup') {
         const { email, password, data, refresh_token } = json()
         let u
         if (ruta === 'signup') {
           if ((await db.query(`select 1 from auth.users where email = ${lit(email)}`)).rows.length) return [422, { msg: 'User already registered' }]
           u = (await db.query(`insert into auth.users (email, raw_user_meta_data) values (${lit(email)}, ${lit(JSON.stringify(data ?? {}))}) returning *`)).rows[0]
-        } else if (password) u = (await db.query(`select * from auth.users where email = ${lit(email)}`)).rows[0]
+        } else if (password) u = password === 'mala' ? null : (await db.query(`select * from auth.users where email = ${lit(email)}`)).rows[0]
         else u = await buscarUsuario(refresh_token ?? '')
         if (!u) return [400, { error: 'invalid_grant', msg: 'Invalid login credentials' }]
         const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
@@ -253,6 +253,7 @@ export async function iniciar({ db, serviceKey }) {
         return [200, { access_token, refresh_token: u.id, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, user: { ...usuario(u), identities: [{ id: u.id }] } }]
       }
       if (ruta === 'logout') return [204]
+      if (ruta === 'recover') return [200, {}]
       if (ruta === 'user') {
         const u = await buscarUsuario(leerJwt(token)?.sub ?? '')
         return u ? [200, usuario(u)] : [401, { msg: 'sin sesión' }]

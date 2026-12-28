@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { cargarMiembro, type MiembroCliente } from '@/lib/miembroCliente'
 import { ErrorReintentar } from '@/components/ErrorReintentar'
 import { posicionEmoji } from '@/lib/posiciones'
+import { Numero } from '@/components/Numero'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -62,8 +63,8 @@ function Tendencia({ puntos }: { puntos: number[] }) {
     <div style={{ marginBottom: 28 }}>
       <h2 className="subtitulo" style={{ marginBottom: 8 }}>Tus últimos {puntos.length} partidos</h2>
       <svg viewBox="0 0 350 96" width="100%" fill="none" role="img" aria-label={`Tu puntaje pasó de ${formatRating(puntos[0])} a ${formatRating(puntos[puntos.length - 1])}`}>
-        <path d={'M' + xy.map(p => p.join(' ')).join('L')} stroke="var(--primary)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx={fx} cy={fy} r="6" fill="var(--primary)" />
+        <path className="traza" pathLength={1} d={'M' + xy.map(p => p.join(' ')).join('L')} stroke="var(--primary)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        <circle className="salta" style={{ animationDelay: '1.1s', transformBox: 'fill-box', transformOrigin: 'center' }} cx={fx} cy={fy} r="6" fill="var(--primary)" />
       </svg>
     </div>
   )
@@ -401,14 +402,14 @@ export default function PerfilPage() {
         )}
 
         {/* Carné */}
-        <div style={{ background: 'var(--text)', color: 'var(--nav)', borderRadius: 26, overflow: 'hidden', marginBottom: 24 }}>
+        <div className="voltea brillo" style={{ position: 'relative', background: 'var(--text)', color: 'var(--nav)', borderRadius: 26, overflow: 'hidden', marginBottom: 24 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '18px 20px 0', fontWeight: 700 }}>
             <span>{club.nombre}</span>
             {profile?.created_at && <span style={{ whiteSpace: 'nowrap' }}>Desde {new Date(profile.created_at).getFullYear()}</span>}
           </div>
           {conRating && (
             <div style={{ padding: '22px 20px 16px' }}>
-              <div style={{ fontSize: 'min(34vw, 138px)', lineHeight: 0.95, fontWeight: 800, fontStretch: '112%', letterSpacing: '-0.06em', marginLeft: -6 }}>{formatRating(profile?.habilidad)}</div>
+              <div style={{ fontSize: 'min(34vw, 138px)', lineHeight: 0.95, fontWeight: 800, fontStretch: '112%', letterSpacing: '-0.06em', marginLeft: -6 }}><Numero valor={profile?.habilidad ?? 3} desde={1} formato={formatRating} /></div>
               <div style={{ fontWeight: 600, fontSize: 15, marginTop: 10 }}>
                 {ratingTierStyle(profile?.habilidad ?? 3, club?.tiers).label}{puntaje && `, puesto ${puntaje.puesto} de ${puntaje.de}`}
               </div>
@@ -428,7 +429,7 @@ export default function PerfilPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 28 }}>
           {([[totalMatches, 'Partidos'], [ganados, 'Ganados'], ...(conVotacion ? [[badges.length, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
             <div key={texto}>
-              <div className="titulo">{n ?? '—'}</div>
+              <div className="titulo">{n == null ? '—' : <Numero valor={n} />}</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>{texto}</div>
             </div>
           ))}

@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDeslizar } from '@/hooks/useDeslizar'
 import { Cancha, cabenLosDos, type EquipoCancha } from '@/components/Cancha'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { Segmentado } from '@/components/Segmentado'
@@ -13,6 +14,8 @@ export function EquiposPartido({ equipos, yoId, borrador }: {
   yoId: string
   borrador: boolean
 }) {
+  const raiz = useRef<HTMLDivElement>(null)
+  useDeslizar(raiz)
   const mio = equipos.find(e => e.jugadores.some(j => j.id === yoId))
   const [verId, setVerId] = useState((mio ?? equipos[0]).id)
   const conCancha = equipos.every(e => titularesDe(e.formacion) > 0)
@@ -30,8 +33,8 @@ export function EquiposPartido({ equipos, yoId, borrador }: {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div>
+    <div ref={raiz} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="sube">
         <h1 className="titulo">{lugar() ?? 'Los equipos'}</h1>
         {borrador && <div style={{ color: 'var(--text-muted)', marginTop: 6 }}>Es un borrador: puede cambiar hasta que un admin lo confirme.</div>}
       </div>
@@ -50,7 +53,7 @@ export function EquiposPartido({ equipos, yoId, borrador }: {
               <h2 className="subtitulo" style={{ marginBottom: 6 }}>{conCancha ? `Banca de ${nombreColor(e.color)}` : nombreColor(e.color)}</h2>
               {lista.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>{conCancha ? 'Sin suplentes: juegan todos.' : 'Todavía sin jugadores.'}</div>}
               {lista.map((j, i) => (
-                <div key={j.id} className="fila" style={j.id === yoId ? { color: 'var(--primary)' } : undefined}>
+                <div key={j.id} data-ficha={j.id} className="fila" style={j.id === yoId ? { color: 'var(--primary)' } : undefined}>
                   <PlayerAvatar url={j.avatar_url} username={j.username} size={32} />
                   <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.id === yoId ? 'Tú' : j.username}</span>
                   {conCancha && <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>{i + 1}.º</span>}

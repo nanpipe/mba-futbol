@@ -18,6 +18,8 @@ import { esHoraDePartido, fechaColombia } from '@/lib/promoHora'
 import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
 import { AvisoFoto } from '@/components/AvisoFoto'
 import { BannerWrapped } from '@/components/BannerWrapped'
+import { Numero } from '@/components/Numero'
+import { festejo } from '@/lib/festejo'
 import { Tiquete } from '@/components/Tiquete'
 import type { EquipoCancha } from '@/components/Cancha'
 import { EquiposPartido } from '@/components/EquiposPartido'
@@ -487,6 +489,7 @@ export default function HomePage() {
           ? '¡Estás dentro! Cupo confirmado.'
           : `En lista de espera — posición #${data.posicion_espera}`
         setMensaje({ tipo: 'ok', texto })
+        if (data.estado === 'confirmado') festejo()
         cargarDatos(yo)
       }
     } catch {
@@ -714,7 +717,7 @@ export default function HomePage() {
 
             {/* Mensaje */}
             {mensaje && (
-              <div role="status" style={{
+              <div role="status" className="salta" style={{
                 padding: '12px 16px', borderRadius: 14, marginBottom: 20, fontSize: 15,
                 background: mensaje.tipo === 'ok' ? 'var(--pos-soft)' : 'var(--neg-soft)',
                 border: `1px solid ${mensaje.tipo === 'ok' ? 'var(--pos-line)' : 'var(--neg-line)'}`,
@@ -732,14 +735,14 @@ export default function HomePage() {
                 />
               }>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                  <span style={{ fontSize: 26, fontWeight: 800, fontStretch: '115%' }}>{totalConfirmados} de {cuposTotal}</span>
+                  <span style={{ fontSize: 26, fontWeight: 800, fontStretch: '115%' }}><Numero valor={totalConfirmados} /> de {cuposTotal}</span>
                   <span style={{ fontWeight: 600, fontSize: 15 }}>
                     {cuposLibres > 1 ? `Quedan ${cuposLibres} cupos` : cuposLibres === 1 ? 'Queda 1 cupo' : enEspera.length > 0 ? `Lleno, ${enEspera.length} en espera` : 'Lleno'}
                   </span>
                 </div>
                 <div aria-hidden style={{ display: 'flex', gap: cuposTotal > 20 ? 2 : 4, margin: '10px 0 18px' }}>
                   {Array.from({ length: cuposTotal }, (_, i) => (
-                    <div key={i} style={{ flex: 1, height: 14, borderRadius: 4, background: 'currentColor', opacity: i < totalConfirmados ? 1 : 0.2 }} />
+                    <div key={i} className="llena" style={{ animationDelay: `${0.25 + i * 0.03}s`, transition: 'opacity 0.4s', flex: 1, height: 14, borderRadius: 4, background: 'currentColor', opacity: i < totalConfirmados ? 1 : 0.2 }} />
                   ))}
                 </div>
 
@@ -751,7 +754,7 @@ export default function HomePage() {
                 ) : miInscripcion ? (
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                      <span style={{ fontWeight: 800, fontSize: 20, fontStretch: '112%' }}>
+                      <span className="salta" style={{ fontWeight: 800, fontSize: 20, fontStretch: '112%' }}>
                         {miInscripcion.estado === 'confirmado' ? 'Estás adentro' : `Vas ${miPosicionEspera}.º en la espera`}
                       </span>
                       {!enJuego && <button onClick={cancelar} className="btn btn-ghost" style={{ flexShrink: 0 }}>{miInscripcion.estado === 'confirmado' ? 'Soltar cupo' : 'Salir'}</button>}
@@ -802,7 +805,7 @@ export default function HomePage() {
                 <h2 className="subtitulo" style={{ marginBottom: 8 }}>Van {totalConfirmados}</h2>
                 {/* Dos columnas: catorce nombres en una sola eran 14 filas de
                     desplazamiento. Los usuarios son cortos y caben. */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 16 }}>
+                <div className="cascada" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 16 }}>
                   {confirmados.map(ins => <FilaInscrito key={ins.id} ins={ins} yo={ins.player_id === yo.perfil.id} />)}
                 </div>
 

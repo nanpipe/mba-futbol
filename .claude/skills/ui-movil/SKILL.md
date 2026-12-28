@@ -243,3 +243,18 @@ Revisar siempre:
 3. La pantalla renderizada a 390 px, mirada
 4. `npm run check:secrets`
 5. `git status` sin páginas de prueba ni `.env.local`
+
+## Movimiento
+
+Toda pantalla nueva entra con movimiento, con las piezas que ya existen (final
+de `globals.css`): `.cascada` para listas, `.sube`, `.salta`, `.entra-der`,
+`.traza` para líneas SVG, `<Numero>` para cifras que cuentan, `festejo()` para
+un logro. Lo que cambia de lugar lleva `data-ficha="<id>"` dentro de una raíz con
+`useDeslizar`.
+
+- Solo `backwards`, nunca `forwards` (ver arriba: atrapa los modales).
+- Un desplazamiento horizontal de entrada no pasa de 18px. Más, sale del margen,
+  la página crece a lo ancho y el celular corre toda la pantalla. Se comprueba
+  midiendo `document.documentElement.scrollWidth` DURANTE la animación.
+- Las animaciones hechas con JS consultan `sinMovimiento()`; las de CSS ya se
+  apagan solas con "reducir movimiento".

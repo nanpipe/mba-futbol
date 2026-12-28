@@ -320,7 +320,7 @@ export default function HistorialPage() {
           </div>
         ) : (
           <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+            <div className="cascada" style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
               {lista.map(p => (
                 <div key={p.id} style={{ paddingBottom: 28, borderBottom: '1px solid var(--border)' }}>
                 <MatchResultCard

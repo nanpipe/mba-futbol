@@ -144,7 +144,7 @@ export default function AdminPage() {
           {deClub && (
             <button onClick={() => ir('club')} aria-label="Volver a Club" style={{ width: 44, height: 44, flexShrink: 0, border: 0, borderRadius: 22, background: 'var(--bg-card)', color: 'var(--text)', fontSize: 20, cursor: 'pointer' }}>←</button>
           )}
-          <h1 className="display" style={{ flex: 1, minWidth: 0, fontSize: 24, lineHeight: 1.1 }}>{titulo}</h1>
+          <h1 key={titulo} className="display entra-der" style={{ flex: 1, minWidth: 0, fontSize: 24, lineHeight: 1.1 }}>{titulo}</h1>
           <Link href="/" className="btn btn-ghost" style={{ padding: '0 18px' }}>Salir</Link>
         </div>
       </nav>
@@ -203,7 +203,7 @@ export default function AdminPage() {
           </div>
         )}
 
-        {tab === 'club' && DEL_CLUB.filter(s => s.id !== 'fondo' || conFondo).map(s => (
+        {tab === 'club' && <div className="cascada">{DEL_CLUB.filter(s => s.id !== 'fondo' || conFondo).map(s => (
           <button key={s.id} className="fila" onClick={() => ir(s.id)} style={{ minHeight: 68 }}>
             <span style={{ flex: 1 }}>
               <span style={{ display: 'block', fontWeight: 700 }}>{s.texto}</span>
@@ -211,7 +211,7 @@ export default function AdminPage() {
             </span>
             <span aria-hidden>→</span>
           </button>
-        ))}
+        ))}</div>}
 
         {/* Tab content — conditional render keeps state isolated per tab */}
         {tab === 'partidos' && (
@@ -280,7 +280,7 @@ function Etapas({ partido: p, conVotacion, onEquipos }: { partido: Partido; conV
     ...(conVotacion ? [{ texto: 'Votación', estado: p.evaluaciones_abiertas ? 'Abierta' : 'Al terminar', lista: false }] : []),
   ]
   return (
-    <div style={{ marginBottom: 32 }}>
+    <div className="cascada" style={{ marginBottom: 32 }}>
       <h2 className="subtitulo" style={{ marginBottom: 4 }}>
         {p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)} {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}
       </h2>

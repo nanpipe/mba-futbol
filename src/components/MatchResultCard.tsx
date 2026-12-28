@@ -267,7 +267,7 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
             return (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 12, fontWeight: 600 }}>
                 <span style={{ color: color(p.goles_a >= p.goles_b) }}>🤍 Blanco</span>
-                <span className="mono" style={{ fontSize: 40, lineHeight: 1, fontWeight: 800, fontStretch: '125%' }}>{p.goles_a} : {p.goles_b}</span>
+                <span className="mono salta" style={{ fontSize: 40, lineHeight: 1, fontWeight: 800, fontStretch: '125%' }}>{p.goles_a} : {p.goles_b}</span>
                 <span style={{ textAlign: 'right', color: color(p.goles_b >= p.goles_a) }}>Negro 🖤</span>
               </div>
             )

@@ -2,7 +2,9 @@
 
 import { moduloActivo } from '@/lib/modulos'
 import { useClub } from '@/hooks/useClub'
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { useDeslizar } from '@/hooks/useDeslizar'
+import { festejo } from '@/lib/festejo'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { Cancha } from '@/components/Cancha'
 import { Segmentado } from '@/components/Segmentado'
@@ -48,6 +50,8 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   const conRating = moduloActivo(ajustes, 'usar_rating')
   const conVotacion = moduloActivo(ajustes, 'usar_votacion')
   const [evaluacionesAbiertas, setEvaluacionesAbiertas] = useState(false)
+  const raiz = useRef<HTMLDivElement>(null)
+  const barajar = useDeslizar(raiz)
   // Todos los confirmados del partido; los que no están en A, B ni C faltan por repartir.
   const [confirmados, setConfirmados] = useState<JugadorEquipo[]>([])
 
@@ -122,10 +126,14 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
       ...(destino ? { [destino]: [...listas[destino], jugador] } : {}),
     })
   }
-  const sortearTodo = () => cambiar({
-    A: sortear(listas.A, titularesDe(formas.A), porteroFijo.A),
-    B: sortear(listas.B, titularesDe(formas.B), porteroFijo.B),
-  })
+  const sortearTodo = () => {
+    barajar()
+    cambiar({
+      A: sortear(listas.A, titularesDe(formas.A), porteroFijo.A),
+      B: sortear(listas.B, titularesDe(formas.B), porteroFijo.B),
+    })
+    raiz.current?.querySelector('[data-cancha]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
   const cambiarColores = () => {
     cambiar({ A: listas.B, B: listas.A })
     setFormas({ A: formas.B, B: formas.A }); setPorteroFijo({ A: porteroFijo.B, B: porteroFijo.A })
@@ -167,7 +175,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     if (!equiposDraft || await guardar()) {
       const res = await fetch('/api/equipos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'confirmar', partido_id: equiposPartido.id }) })
       const data = await res.json().catch(() => ({}))
-      if (res.ok) { onFlash(data.mensaje ?? 'Confirmado.'); setEquiposConfirmado(true); await onRecargarPartidos() }
+      if (res.ok) { onFlash(data.mensaje ?? 'Confirmado.'); setEquiposConfirmado(true); festejo(); await onRecargarPartidos() }
       else onFlash(`Error: ${data.error ?? 'no se pudo confirmar'}`)
     }
     setGuardando(false)
@@ -238,7 +246,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   const tresLineas = [lineas[0] ?? 0, lineas.slice(1, -1).reduce((a, b) => a + b, 0), lineas.length > 1 ? lineas[lineas.length - 1] : 0]
 
   return (
-    <div id="tab-equipos" className="fade-in">
+    <div ref={raiz} id="tab-equipos" className="fade-in">
       <select
         aria-label="Partido"
         value={equiposPartido?.id ?? ''}
@@ -269,7 +277,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
               <h2 className="subtitulo" style={{ marginBottom: 6 }}>{sinEquipo.length === 1 ? 'Falta 1 por repartir' : `Faltan ${sinEquipo.length} por repartir`}</h2>
               {sinEquipo.map(p => (
                 <div key={p.id} className="fila">
-                  <PlayerAvatar url={p.avatar_url} username={p.username} size={32} />
+                  <span data-ficha={p.id}><PlayerAvatar url={p.avatar_url} username={p.username} size={32} /></span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</div>
                     <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{posicionEmoji(p.posicion)} {conRating && formatRating(p.habilidad)}</div>
@@ -349,7 +357,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
                 {banca.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: 15 }}>{ladoF ? 'Sin suplentes.' : 'Todavía sin jugadores.'}</span>}
                 {banca.map((p, i) => (
-                  <button key={p.id} onClick={() => tocar(p.id)} aria-pressed={p.id === elegido} className={`btn ${p.id === elegido ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '0 16px' }}>
+                  <button key={p.id} data-ficha={p.id} onClick={() => tocar(p.id)} aria-pressed={p.id === elegido} className={`btn ${p.id === elegido ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '0 16px' }}>
                     {ladoF ? `${i + 1}. ` : ''}{p.username}
                   </button>
                 ))}

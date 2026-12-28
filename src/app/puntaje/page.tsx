@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { Numero } from '@/components/Numero'
 import { Segmentado } from '@/components/Segmentado'
 import { formatRating } from '@/lib/tier'
 import {
@@ -188,10 +189,10 @@ export default function PuntajePage() {
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginBottom: 24 }}>
                 <div>
                   <div style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Tu puesto</div>
-                  <div style={{ fontSize: yo.puesto > 9 ? 88 : 112, lineHeight: 0.86, marginTop: 8, fontWeight: 800, fontStretch: '125%', letterSpacing: '-0.05em', color: 'var(--primary)' }}>{yo.puesto}.º</div>
+                  <div style={{ fontSize: yo.puesto > 9 ? 88 : 112, lineHeight: 0.86, marginTop: 8, fontWeight: 800, fontStretch: '125%', letterSpacing: '-0.05em', color: 'var(--primary)' }}><Numero valor={yo.puesto} desde={datos.tabla.length} />.º</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div className="titulo mono">{formatRating(yo.puntaje)}</div>
+                  <div className="titulo mono"><Numero valor={yo.puntaje} desde={1} formato={formatRating} /></div>
                   {ultimo && (
                     <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>
                       {ultimo.delta === 0 ? 'Sin cambio' : `${ultimo.delta > 0 ? 'Subiste' : 'Bajaste'} ${formatDelta(Math.abs(ultimo.delta)).replace('+', '')}`}
@@ -201,6 +202,7 @@ export default function PuntajePage() {
                 </div>
               </div>
             )}
+            <div className="cascada">
             {datos.tabla.map(f => {
               const mio = f.id === datos.mi_id
               return (
@@ -212,9 +214,10 @@ export default function PuntajePage() {
                 </div>
               )
             })}
+            </div>
           </>
         ) : (
-        <>
+        <div className="entra-der">
         {/* ── Cómo funciona, en cuatro líneas ── */}
         <div style={{ padding: '14px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 14, marginBottom: 24, lineHeight: 1.7 }}>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -379,7 +382,7 @@ export default function PuntajePage() {
           <br />
           Si acá dice {formatDelta(calculo.delta)}, eso es lo que te va a quedar.
         </div>
-        </>
+        </div>
         )}
       </div>
     </div>

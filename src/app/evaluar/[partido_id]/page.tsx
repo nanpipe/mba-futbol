@@ -5,6 +5,7 @@ import { cargarMiembro } from '@/lib/miembroCliente'
 import { ErrorReintentar } from '@/components/ErrorReintentar'
 import Link from 'next/link'
 import { DEFAULT_BADGES, type Badge } from '@/lib/categorias'
+import { festejo } from '@/lib/festejo'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { ThumbsRater } from '@/components/ThumbsRater'
 import { FormCenterLayout } from '@/components/FormCenterLayout'
@@ -135,6 +136,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   const [partido, setPartido] = useState<{ fecha: string; dia_semana: string } | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [paso, setPaso] = useState(0)
+  const [atras, setAtras] = useState(false)
   const [mensaje, setMensaje] = useState('')
   const [fallo, setFallo] = useState(false)
   const [votosFinales, setVotosFinales] = useState(0)
@@ -232,6 +234,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
         if (typeof d2.votantes === 'number') setVotantes(d2.votantes)
       }
       setEstado('done')
+      festejo()
     } else {
       setMensaje(data.error ?? 'Error enviando votos.')
     }
@@ -331,7 +334,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   const cat = badges[paso] as Badge | undefined
   const ultimo = paso >= totalPasos - 1
   const nada = votosCount + thumbsCount === 0
-  const ir = (n: number) => { setPaso(n); window.scrollTo(0, 0) }
+  const ir = (n: number) => { setAtras(n < paso); setPaso(n); window.scrollTo(0, 0) }
 
   return (
     <div style={{ minHeight: '100vh', paddingBottom: 'calc(110px + env(safe-area-inset-bottom))' }}>
@@ -342,7 +345,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
             : <button onClick={() => ir(paso - 1)} aria-label="Pregunta anterior" style={botonAtras}>{flechaAtras}</button>}
           <div aria-hidden style={{ flex: 1, display: 'flex', gap: 5 }}>
             {Array.from({ length: totalPasos }, (_, i) => (
-              <div key={i} style={{ flex: 1, height: 6, borderRadius: 3, background: i <= paso ? 'var(--primary)' : 'var(--border)' }} />
+              <div key={i} style={{ flex: 1, height: 6, borderRadius: 3, transition: 'background 0.35s', background: i <= paso ? 'var(--primary)' : 'var(--border)' }} />
             ))}
           </div>
           <span style={{ fontWeight: 600, fontSize: 15 }}>{paso + 1} de {totalPasos}</span>
@@ -358,14 +361,15 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
           </div>
         )}
 
+        <div key={paso} className={atras ? 'entra-izq' : 'entra-der'}>
         {cat ? (
           <>
             <h1 className="titulo" style={{ marginBottom: 20 }}>{cat.emoji} {cat.nombre}</h1>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+            <div className="cascada" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
               {compañeros.map(c => {
                 const sel = votos[cat.id] === c.id
                 return (
-                  <button key={c.id} onClick={() => toggleVoto(cat.id, c.id)} aria-pressed={sel} style={{
+                  <button key={c.id} onClick={() => toggleVoto(cat.id, c.id)} aria-pressed={sel} className="opcion" style={{
                     minHeight: 72, padding: 12, border: 0, borderRadius: 22, cursor: 'pointer', textAlign: 'left',
                     display: 'flex', alignItems: 'center', gap: 10,
                     background: sel ? 'var(--primary)' : 'var(--bg-card)', color: sel ? 'var(--on-primary)' : 'var(--text)',
@@ -391,6 +395,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
             <ThumbsRater teammates={compañeros} values={thumbs} onSet={setThumb} />
           </>
         )}
+        </div>
       </div>
 
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 20, background: 'var(--nav)', padding: '12px 0 max(12px, env(safe-area-inset-bottom))' }}>

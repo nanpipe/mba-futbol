@@ -29,9 +29,9 @@ export function Cancha({ equipos, yoId, elegido, onTocar }: {
   const uno = equipos.length === 1
   const alto = uno ? 460 : 540
   return (
-    <div style={{ position: 'relative', height: alto, borderRadius: 26, overflow: 'hidden', background: 'var(--bg-card)' }}>
+    <div data-cancha style={{ position: 'relative', height: alto, borderRadius: 26, background: 'var(--bg-card)' }}>
       <svg aria-hidden viewBox="0 0 358 540" preserveAspectRatio="none" fill="none" stroke="var(--border-light)" strokeWidth="2" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
-        <path d={uno ? RAYAS_UNO : RAYAS_DOS} />
+        <path className="traza" pathLength={1} d={uno ? RAYAS_UNO : RAYAS_DOS} />
       </svg>
       {equipos.flatMap((e, nEquipo) => {
         const lineas = [1, ...(lineasDe(e.formacion) ?? [])]
@@ -43,26 +43,26 @@ export function Cancha({ equipos, yoId, elegido, onTocar }: {
           const j = e.jugadores[n]
           const y = arriba ? 10 + l * paso : alto - 76 - l * paso
           const caja: React.CSSProperties = {
-            position: 'absolute', top: y, left: `${((k + 0.5) / cuantos) * 100}%`, transform: 'translateX(-50%)',
+            position: 'absolute', top: y, left: `${((k + 0.5) / cuantos) * 100}%`, translate: '-50% 0',
             width: `min(88px, ${100 / cuantos}%)`, padding: 0, border: 0, background: 'transparent', color: 'var(--text)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, fontSize: 13, fontWeight: 600,
           }
           const nombre = <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', padding: '0 2px' }}>{j ? (j.id === yoId ? 'Tú' : j.username) : 'Falta'}</span>
           if (!j) return (
-            <div key={`${e.color}-${n}`} style={{ ...caja, color: 'var(--text-dim)' }}>
+            <div key={`${e.color}-${n}`} data-ficha={`${e.color}-${n}`} style={{ ...caja, color: 'var(--text-dim)' }}>
               <span style={{ width: 44, height: 44, borderRadius: 22, border: '2px dashed var(--border-light)' }} />{nombre}
             </div>
           )
           const resalta = j.id === elegido || j.id === yoId
           const ficha = <>
-            <span style={{ borderRadius: '50%', padding: 2, background: resalta ? 'var(--primary)' : e.color === 'blanco' ? '#fff' : '#000' }}>
+            <span style={{ borderRadius: '50%', padding: 2, transition: 'background 0.25s', background: resalta ? 'var(--primary)' : e.color === 'blanco' ? '#fff' : '#000' }}>
               <PlayerAvatar url={j.avatar_url} username={j.username} size={40} borderColor="transparent" />
             </span>
             {nombre}
           </>
           return onTocar
-            ? <button key={j.id} type="button" onClick={() => onTocar(j.id)} aria-pressed={j.id === elegido} aria-label={j.username} style={{ ...caja, cursor: 'pointer' }}>{ficha}</button>
-            : <div key={j.id} style={caja}>{ficha}</div>
+            ? <button key={j.id} data-ficha={j.id} type="button" onClick={() => onTocar(j.id)} aria-pressed={j.id === elegido} aria-label={j.username} style={{ ...caja, cursor: 'pointer' }}>{ficha}</button>
+            : <div key={j.id} data-ficha={j.id} style={caja}>{ficha}</div>
         }))
       })}
     </div>

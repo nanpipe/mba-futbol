@@ -8,11 +8,10 @@
     "start": "next start",
     "prepare": "git config core.hooksPath githooks",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "check:tema": "node --experimental-strip-types scripts/check-tema.mjs"
+    "check:tema": "node --experimental-strip-types scripts/check-tema.mjs",
+    "check:formacion": "node --experimental-strip-types scripts/check-formacion.mjs"
   },
   "dependencies": {
-    "@dnd-kit/core": "^6.3.1",
-    "@dnd-kit/utilities": "^3.2.2",
     "@imgly/background-removal": "^1.7.0",
     "@supabase/ssr": "^0.5.1",
     "@supabase/supabase-js": "^2.45.4",

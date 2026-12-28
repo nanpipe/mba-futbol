@@ -109,14 +109,5 @@ export interface HistorialPartido {
   }[]
 }
 
-export interface RotacionEquipo {
-  equipo_id: string
-  color: 'blanco' | 'negro' | 'morado'
-  porteroFijo: boolean
-  porteroFijoId: string
-  rotacionBanca: string[]
-  rotacionPortero: string[]
-}
-
 /** Callback type used by tabs to run admin API actions */
 export type AdminAction = (accion: string, extra: Record<string, string | boolean>) => Promise<boolean>

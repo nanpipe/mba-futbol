@@ -1,5 +1,6 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { notifyAdmins } from '@/lib/notifyAdmins'
+import { planearAlineacion, textoCambios, type EquipoAlineacion, type Miembro, type Confirmado } from '@/lib/planAlineacion'
 
 // ── Mantener la alineación al día cuando alguien sale del partido ────────────
 //
@@ -10,8 +11,8 @@ import { notifyAdmins } from '@/lib/notifyAdmins'
 // ninguno, y nadie se enteraba del cambio salvo los admins en el resumen.
 //
 // Esto lo corrige solo, jugador por jugador: el que entra ocupa el lugar exacto
-// del que sale — mismo equipo, mismo puesto en la rotación de banca y de
-// portero. NO reequilibra: si sale uno bueno y entra uno flojo, el partido queda
+// del que sale — mismo equipo, mismo puesto en la cancha o en la banca.
+// NO reequilibra: si sale uno bueno y entra uno flojo, el partido queda
 // desbalanceado y eso lo arregla un admin a mano. Es a propósito; un sistema
 // que reacomoda equipos por su cuenta a dos horas del partido es peor que uno
 // que solo hace el cambio obvio.
@@ -22,157 +23,6 @@ import { notifyAdmins } from '@/lib/notifyAdmins'
 // dos veces seguidas no cambia nada la segunda vez.
 
 type Admin = ReturnType<typeof createAdminClient>
-
-export interface EquipoAlineacion {
-  id: string
-  color: string | null
-  portero_fijo: boolean | null
-  /** Username, pese al nombre de la columna. */
-  portero_fijo_id: string | null
-  rotacion_banca: string[] | null
-  rotacion_portero: string[] | null
-}
-
-export interface Miembro { player_id: string; equipo_id: string; username: string }
-export interface Confirmado { player_id: string; username: string }
-
-export interface Cambio {
-  equipo_id: string
-  color: string
-  sale: string            // username
-  entra: string | null    // username, o null si no hubo reemplazo
-  eraPorteroFijo: boolean
-}
-
-export interface PlanAlineacion {
-  /** Filas de equipo_jugadores a borrar. */
-  borrar: { player_id: string; equipo_id: string }[]
-  /** Filas de equipo_jugadores a crear. */
-  agregar: { player_id: string; equipo_id: string; username: string }[]
-  /** Cómo quedan las columnas de rotación de cada equipo que cambió. */
-  equipos: Map<string, Pick<EquipoAlineacion, 'portero_fijo' | 'portero_fijo_id' | 'rotacion_banca' | 'rotacion_portero'>>
-  cambios: Cambio[]
-  /** Confirmados que no reemplazan a nadie (entraron con cupo libre). */
-  sueltos: { username: string; equipo_id: string; color: string }[]
-}
-
-const COLOR_LABEL: Record<string, string> = { blanco: 'Blanco', negro: 'Negro', morado: 'Morado' }
-export const nombreColor = (c: string | null) => (c && COLOR_LABEL[c]) || 'su equipo'
-
-/**
- * Calcula qué cambiar. Pura: no toca la base, así se puede probar sola.
- *
- * `confirmados` va en el orden en que se inscribieron: si salen dos y entran
- * dos a la vez, el primero de la lista de espera toma el primer lugar libre.
- */
-export function planearAlineacion(
-  equipos: EquipoAlineacion[],
-  miembros: Miembro[],
-  confirmados: Confirmado[]
-): PlanAlineacion {
-  const confirmadoId = new Set(confirmados.map(c => c.player_id))
-  const enEquipo = new Set(miembros.map(m => m.player_id))
-  const porId = new Map(equipos.map(e => [e.id, e]))
-
-  // Los que siguen en un equipo pero ya no están confirmados.
-  const salen = miembros.filter(m => !confirmadoId.has(m.player_id) && porId.has(m.equipo_id))
-  // Los confirmados que no están en ningún equipo.
-  const entran = confirmados.filter(c => !enEquipo.has(c.player_id))
-
-  const plan: PlanAlineacion = { borrar: [], agregar: [], equipos: new Map(), cambios: [], sueltos: [] }
-  if (salen.length === 0 && entran.length === 0) return plan
-
-  // Copias de trabajo de las rotaciones, solo de los equipos que se tocan.
-  const trabajo = (equipoId: string) => {
-    let t = plan.equipos.get(equipoId)
-    if (!t) {
-      const e = porId.get(equipoId)!
-      t = {
-        portero_fijo: e.portero_fijo,
-        portero_fijo_id: e.portero_fijo_id,
-        rotacion_banca: [...(e.rotacion_banca ?? [])],
-        rotacion_portero: [...(e.rotacion_portero ?? [])],
-      }
-      plan.equipos.set(equipoId, t)
-    }
-    return t
-  }
-
-  // Tamaño de cada equipo, para mandar a los que entran sin reemplazar a nadie
-  // al equipo que quedó con menos gente.
-  const tam = new Map<string, number>()
-  for (const e of equipos) tam.set(e.id, 0)
-  for (const m of miembros) if (porId.has(m.equipo_id)) tam.set(m.equipo_id, (tam.get(m.equipo_id) ?? 0) + 1)
-
-  const cola = [...entran]
-
-  for (const s of salen) {
-    const e = porId.get(s.equipo_id)!
-    const t = trabajo(s.equipo_id)
-    const r = cola.shift() ?? null
-    plan.borrar.push({ player_id: s.player_id, equipo_id: s.equipo_id })
-    tam.set(s.equipo_id, (tam.get(s.equipo_id) ?? 1) - 1)
-
-    const eraPorteroFijo = !!t.portero_fijo && t.portero_fijo_id === s.username
-
-    if (r) {
-      plan.agregar.push({ player_id: r.player_id, equipo_id: s.equipo_id, username: r.username })
-      tam.set(s.equipo_id, (tam.get(s.equipo_id) ?? 0) + 1)
-      // Ocupa el mismo puesto en cada rotación: si el que salía iba tercero a
-      // la banca, el que entra va tercero.
-      t.rotacion_banca = (t.rotacion_banca ?? []).map(u => (u === s.username ? r.username : u))
-      t.rotacion_portero = (t.rotacion_portero ?? []).map(u => (u === s.username ? r.username : u))
-    } else {
-      t.rotacion_banca = (t.rotacion_banca ?? []).filter(u => u !== s.username)
-      t.rotacion_portero = (t.rotacion_portero ?? []).filter(u => u !== s.username)
-    }
-
-    // Se fue el portero fijo. El que entra no tiene por qué ser portero, así
-    // que el equipo pasa a rotar el arco, y el que entra (que no estaba en la
-    // banca, porque el fijo no rota) se suma al final de la banca.
-    if (eraPorteroFijo) {
-      t.portero_fijo = false
-      t.portero_fijo_id = null
-      if (r && !(t.rotacion_banca ?? []).includes(r.username)) {
-        t.rotacion_banca = [...(t.rotacion_banca ?? []), r.username]
-      }
-    }
-
-    plan.cambios.push({
-      equipo_id: s.equipo_id,
-      color: nombreColor(e.color),
-      sale: s.username,
-      entra: r?.username ?? null,
-      eraPorteroFijo,
-    })
-  }
-
-  // Confirmados de sobra: entraron con un cupo que estaba libre, no en lugar
-  // de alguien. Van al equipo más corto, al final de la banca.
-  for (const r of cola) {
-    const destino = [...equipos].sort((a, b) => (tam.get(a.id) ?? 0) - (tam.get(b.id) ?? 0))[0]
-    if (!destino) break
-    plan.agregar.push({ player_id: r.player_id, equipo_id: destino.id, username: r.username })
-    tam.set(destino.id, (tam.get(destino.id) ?? 0) + 1)
-    const t = trabajo(destino.id)
-    if (!(t.rotacion_banca ?? []).includes(r.username)) t.rotacion_banca = [...(t.rotacion_banca ?? []), r.username]
-    plan.sueltos.push({ username: r.username, equipo_id: destino.id, color: nombreColor(destino.color) })
-  }
-
-  return plan
-}
-
-/** El texto del aviso a los jugadores. */
-export function textoCambios(plan: PlanAlineacion, tamFinal: Map<string, number>): string[] {
-  const lineas: string[] = []
-  for (const c of plan.cambios) {
-    lineas.push(c.entra
-      ? `${c.color}: sale ${c.sale}, entra ${c.entra}.`
-      : `${c.color}: sale ${c.sale}, no hay reemplazo — juegan con ${tamFinal.get(c.equipo_id) ?? '?'}.`)
-  }
-  for (const s of plan.sueltos) lineas.push(`${s.color}: entra ${s.username}.`)
-  return lineas
-}
 
 /**
  * Pone la alineación de un partido al día con la lista de confirmados, y avisa.
@@ -188,7 +38,7 @@ export async function sincronizarAlineacion(
   try {
     const { data: equiposRows } = await admin
       .from('equipos')
-      .select('id, color, portero_fijo, portero_fijo_id, rotacion_banca, rotacion_portero')
+      .select('id, color, portero_fijo, alineacion')
       .eq('partido_id', partidoId)
       .eq('club_id', clubId)
     const equipos = (equiposRows ?? []) as EquipoAlineacion[]

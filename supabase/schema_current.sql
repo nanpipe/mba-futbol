@@ -208,6 +208,8 @@ CREATE TABLE IF NOT EXISTS public.equipos (
   portero_fijo_id  text,
   rotacion_banca   text[]      DEFAULT '{}',
   rotacion_portero text[]      DEFAULT '{}',
+  formacion        text,
+  alineacion       uuid[],
   created_at       timestamptz DEFAULT now()
 );
 

@@ -951,7 +951,7 @@ export async function POST(req: NextRequest) {
     const { fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, tipo, notif_apertura_at, notif_recordatorio_at, lugar, repetir_semanal } = body
 
     if (!isDate(fecha)) return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 })
-    if (!isIntInRange(cupos_total, 2, 30)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 30' }, { status: 400 })
+    if (!isIntInRange(cupos_total, 2, 40)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 40' }, { status: 400 })
     if (!isIntInRange(dias_antes_apertura, 0, 14)) return NextResponse.json({ error: 'Días antes debe ser entre 0 y 14' }, { status: 400 })
 
     // Repetir cada semana. Ya NO crea N partidos de una: guarda una plantilla
@@ -1088,7 +1088,7 @@ export async function POST(req: NextRequest) {
     const { partido_id, fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, lugar } = body
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     if (!isDate(fecha)) return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 })
-    if (!isIntInRange(cupos_total, 2, 30)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 30' }, { status: 400 })
+    if (!isIntInRange(cupos_total, 2, 40)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 40' }, { status: 400 })
     if (!isIntInRange(dias_antes_apertura, 0, 14)) return NextResponse.json({ error: 'Días antes debe ser entre 0 y 14' }, { status: 400 })
 
     const date = new Date((fecha as string) + 'T12:00:00')

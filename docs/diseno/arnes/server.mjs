@@ -27,7 +27,7 @@ function partidos() {
   return [
     { id: ANT, club_id: CLUB, fecha: '2026-10-20', dia_semana: 'martes', hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, cupos_total: 14, tipo: 'normal', lugar: 'Cancha La 70', evaluaciones_abiertas: false, evaluaciones_ya_abiertas: true, equipos_confirmados: true, resultado: 'negro', goles_a: 3, goles_b: 5, puntos_blanco: null, puntos_negro: null, puntos_morado: null, foto_url: null, jugado: true, notif_apertura_sent: true, inscripciones: [], invitados: [] },
     { id: ULT, club_id: CLUB, fecha: '2026-10-27', dia_semana: 'martes', hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, cupos_total: 14, tipo: 'normal', lugar: 'Cancha La 70', evaluaciones_abiertas: scenario === 'votacion', evaluaciones_ya_abiertas: true, equipos_confirmados: true, resultado: 'blanco', goles_a: 6, goles_b: 4, puntos_blanco: null, puntos_negro: null, puntos_morado: null, foto_url: FOTO, jugado: true, notif_apertura_sent: true, inscripciones: [], invitados: [] },
-    { id: PROX, club_id: CLUB, fecha: '2026-11-03', dia_semana: 'martes', hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, cupos_total: 14, tipo: 'normal', lugar: 'Cancha La 70', evaluaciones_abiertas: false, evaluaciones_ya_abiertas: false, equipos_confirmados: false, resultado: null, goles_a: null, goles_b: null, puntos_blanco: null, puntos_negro: null, puntos_morado: null, foto_url: null, jugado: scenario === 'cierre' ? true : null, notif_apertura_sent: true, notif_apertura_at: null, notif_recordatorio_at: null, inscripciones: Array.from({ length: 12 }, () => ({ estado: 'confirmado' })).concat([{ estado: 'espera' }]), invitados: [{ estado: 'confirmado' }] },
+    { id: PROX, club_id: CLUB, fecha: '2026-11-03', dia_semana: 'martes', hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, cupos_total: 14, tipo: scenario === 'minitorneo' ? 'minitorneo' : 'normal', lugar: 'Cancha La 70', evaluaciones_abiertas: false, evaluaciones_ya_abiertas: false, equipos_confirmados: conEquipos(), resultado: null, goles_a: null, goles_b: null, puntos_blanco: null, puntos_negro: null, puntos_morado: null, foto_url: null, jugado: scenario === 'cierre' ? true : null, notif_apertura_sent: true, notif_apertura_at: null, notif_recordatorio_at: null, inscripciones: Array.from({ length: 12 }, () => ({ estado: 'confirmado' })).concat([{ estado: 'espera' }]), invitados: [{ estado: 'confirmado' }] },
     { id: VIE, club_id: CLUB, fecha: '2026-11-10', dia_semana: 'martes', hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, cupos_total: 14, tipo: 'normal', lugar: 'Cancha La 70', evaluaciones_abiertas: false, evaluaciones_ya_abiertas: false, equipos_confirmados: false, resultado: null, goles_a: null, goles_b: null, puntos_blanco: null, puntos_negro: null, puntos_morado: null, foto_url: null, jugado: null, notif_apertura_sent: false, inscripciones: [], invitados: [] },
   ]
 }
@@ -52,14 +52,20 @@ const invitados = () => [
   { id: uid(7002), club_id: CLUB, partido_id: PROX, player_id: P('magic80').id, nombre: 'Felipe', estado: 'espera', posicion_espera: 2, equipo_id: null, profiles: { username: 'magic80' }, partidos: pRef(PROX) },
 ]
 const EQB = uid(8001), EQN = uid(8002)
+// ESCENARIO `equipos` (7 por lado) y `equipos11` (11 por lado con banca): equipos del próximo partido.
+const conEquipos = () => scenario === 'equipos' || scenario === 'equipos11'
+const PXB = uid(8003), PXN = uid(8004)
+const deProx = () => scenario === 'equipos11' ? profiles : profiles.filter(p => nombres.slice(0, 13).includes(p.username))
+const mitad = n => deProx().filter((_, i) => i % 2 === n)
 const equipos = () => [
-  { id: EQB, club_id: CLUB, partido_id: ULT, nombre: 'A', color: 'blanco', confirmado: true, portero_fijo: false, portero_fijo_id: null, rotacion_banca: null, rotacion_portero: null },
-  { id: EQN, club_id: CLUB, partido_id: ULT, nombre: 'B', color: 'negro', confirmado: true, portero_fijo: true, portero_fijo_id: 'marin5', rotacion_banca: null, rotacion_portero: null },
+  ...(conEquipos() ? [[PXB, 'A', 'blanco', 0], [PXN, 'B', 'negro', 1]].map(([id, nombre, color, n]) => ({ id, club_id: CLUB, partido_id: PROX, nombre, color, confirmado: true, portero_fijo: n === 1, formacion: scenario === 'equipos11' ? '4-4-2' : '2-2', alineacion: mitad(n).map(p => p.id).reverse() })) : []),
+  { id: EQB, club_id: CLUB, partido_id: ULT, nombre: 'A', color: 'blanco', confirmado: true, portero_fijo: false, formacion: null, alineacion: null },
+  { id: EQN, club_id: CLUB, partido_id: ULT, nombre: 'B', color: 'negro', confirmado: true, portero_fijo: true, formacion: null, alineacion: null },
 ]
-const equipo_jugadores = () => nombres.slice(0, 14).map((u, i) => {
+const equipo_jugadores = () => [...(conEquipos() ? [PXB, PXN].flatMap((e, n) => mitad(n).map(p => ({ equipo_id: e, player_id: p.id, profiles: mini(p), equipos: { partido_id: PROX, color: n ? 'negro' : 'blanco' } }))) : []), ...nombres.slice(0, 14).map((u, i) => {
   const e = i % 2 ? EQN : EQB
   return { equipo_id: e, player_id: P(u).id, profiles: mini(P(u)), equipos: { partido_id: ULT, color: i % 2 ? 'negro' : 'blanco' } }
-})
+})]
 const badge = (u, id, emoji, nombre, votos, pid = ULT) => ({ id: uid(9000 + Math.floor(Math.random() * 999)), club_id: CLUB, partido_id: pid, badge_id: id, badge_emoji: emoji, badge_nombre: nombre, votos, player_id: P(u).id, profiles: { username: u, avatar_url: null } })
 const player_badges = () => [
   badge('juli9', 'mvp', '🏆', 'MVP del Partido', 6), badge('alexis16', 'goleador', '⚽', 'Goleador', 5),

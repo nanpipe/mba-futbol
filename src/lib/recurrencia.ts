@@ -86,7 +86,7 @@ export function parsePlantillas(value: unknown): PlantillaRecurrente[] {
     const dias_antes = Number(r.dias_antes)
     if (!id || vistos.has(id) || !desde) continue
     if (!Number.isInteger(dia) || dia < 0 || dia > 6) continue
-    if (!Number.isInteger(cupos) || cupos < 2 || cupos > 30) continue
+    if (!Number.isInteger(cupos) || cupos < 2 || cupos > 40) continue
     if (!Number.isInteger(dias_antes) || dias_antes < 0 || dias_antes > 14) continue
     const hora = typeof r.hora === 'string' && HORA_RE.test(r.hora) ? r.hora : '19:00:00'
     const hora_apertura = typeof r.hora_apertura === 'string' && HORA_RE.test(r.hora_apertura) ? r.hora_apertura : '10:00:00'

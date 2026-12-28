@@ -4,6 +4,8 @@ import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 import type { JugadorEquipo } from '@/types/admin'
 import { jugadoresDelPartido, persistirEquipos } from '@/lib/equipos'
+import { lineasDe, ordenar } from '@/lib/formacion'
+import { nombreColor } from '@/lib/planAlineacion'
 import { logActivity } from '@/lib/activityLog'
 import { getClubNombre } from '@/lib/club'
 
@@ -21,9 +23,10 @@ export async function GET(req: NextRequest) {
 
   const { data: equipos } = await admin
     .from('equipos')
-    .select('id, nombre, confirmado, color, portero_fijo, portero_fijo_id, rotacion_banca, rotacion_portero')
+    .select('id, nombre, confirmado, color, portero_fijo, formacion, alineacion')
     .eq('club_id', clubId)
     .eq('partido_id', partido_id)
+    .order('nombre')
 
   if (!equipos || equipos.length === 0) return NextResponse.json({ ok: true, equipos: null })
 
@@ -60,9 +63,10 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    equipos: equipos.map(e => ({
+    // `jugadores` ya va en orden: arquero, líneas y banca.
+    equipos: equipos.map(({ alineacion, ...e }) => ({
       ...e,
-      jugadores: byEquipo[e.id] ?? [],
+      jugadores: ordenar(byEquipo[e.id] ?? [], alineacion),
     })),
   })
 }
@@ -94,14 +98,22 @@ export async function POST(req: NextRequest) {
 
   // ── guardar: save (or overwrite) teams in DB ──────────────────────────────
   if (accion === 'guardar') {
-    const { equipoA, equipoB, equipoC } = body as {
+    const { equipoA, equipoB, equipoC, formaciones, portero_fijo } = body as {
       equipoA: { id: string }[]
       equipoB: { id: string }[]
       equipoC?: { id: string }[]
+      formaciones?: { A?: string; B?: string }
+      portero_fijo?: { A?: boolean; B?: boolean }
     }
     const esMinitorneo = !!equipoC
+    if ([formaciones?.A, formaciones?.B].some(x => x != null && !lineasDe(x))) {
+      return NextResponse.json({ error: 'Esa formación no es válida' }, { status: 400 })
+    }
 
-    const saved = await persistirEquipos(admin, partido_id as string, clubId, { equipoA, equipoB, equipoC })
+    const saved = await persistirEquipos(admin, partido_id as string, clubId, {
+      equipoA, equipoB, equipoC, formaciones,
+      porteroFijo: { A: portero_fijo?.A === true, B: portero_fijo?.B === true },
+    })
     if (!saved.ok) return NextResponse.json({ error: saved.error ?? 'Error guardando equipos' }, { status: saved.status ?? 500 })
 
     await logActivity({
@@ -110,14 +122,14 @@ export async function POST(req: NextRequest) {
       accion: 'guardar_equipos',
       detalles: { partido_id, totalA: saved.totales[0], totalB: saved.totales[1], ...(esMinitorneo ? { totalC: saved.totales[2] } : {}) },
     })
-    return NextResponse.json({ ok: true, mensaje: esMinitorneo ? 'Tres equipos guardados como borrador.' : 'Equipos guardados como borrador.' })
+    return NextResponse.json({ ok: true, mensaje: esMinitorneo ? 'Tres equipos guardados.' : 'Equipos guardados.' })
   }
 
   // ── confirmar: lock teams + send push ─────────────────────────────────────
   if (accion === 'confirmar') {
     const { data: equipos } = await admin
       .from('equipos')
-      .select('id, nombre')
+      .select('id, nombre, color')
       .eq('club_id', clubId)
       .eq('partido_id', partido_id as string)
 
@@ -152,7 +164,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const colorLabels: Record<string, string> = { A: 'Blanco', B: 'Negro', C: 'Morado' }
+    const colorDe = (equipoId?: string) => nombreColor(equipos.find(e => e.id === equipoId)?.color ?? null)
     const playerIds = (jAll ?? []).map((r: unknown) => (r as JugadorRow).player_id)
 
     // Push notifications
@@ -166,8 +178,7 @@ export async function POST(req: NextRequest) {
 
     for (const sub of (subs ?? [])) {
       const equipo = (jAll as unknown as JugadorRow[])?.find(j => j.player_id === sub.player_id)
-      const nombreEq = equipos.find(e => e.id === equipo?.equipo_id)?.nombre ?? '?'
-      const colorEq = colorLabels[nombreEq] ?? nombreEq
+      const colorEq = colorDe(equipo?.equipo_id)
       try {
         await sendPush(sub, {
           title: `⚽ Equipo ${colorEq} confirmado`,
@@ -189,7 +200,7 @@ export async function POST(req: NextRequest) {
       const email = jugador.profiles?.email
       const username = jugador.profiles?.username ?? '?'
       const nombreEq = equipos.find(e => e.id === jugador.equipo_id)?.nombre ?? '?'
-      const colorEq = colorLabels[nombreEq] ?? nombreEq
+      const colorEq = colorDe(jugador.equipo_id)
       const compañeros = (nombresPorEquipo[nombreEq] ?? []).filter(n => n !== username)
       if (email) {
         await sendEquipoConfirmado({ email, username, colorEq, compañeros, clubNombre: getClubNombre(req), clubSlug }).catch(() => {})
@@ -207,34 +218,6 @@ export async function POST(req: NextRequest) {
     await admin.from('partidos').update({ equipos_confirmados: false }).eq('id', partido_id as string).eq('club_id', clubId)
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'resetear_equipos', detalles: { partido_id } })
     return NextResponse.json({ ok: true, mensaje: 'Equipos eliminados.' })
-  }
-
-  // ── guardar_rotacion: save colors + rotation queues ───────────────────────
-  if (accion === 'guardar_rotacion') {
-    const { rotaciones } = body as {
-      rotaciones: {
-        equipo_id: string
-        color: string
-        portero_fijo: boolean
-        portero_fijo_id: string | null
-        rotacion_banca: string[]
-        rotacion_portero: string[]
-      }[]
-    }
-    if (!Array.isArray(rotaciones) || rotaciones.length === 0) {
-      return NextResponse.json({ error: 'rotaciones requeridas' }, { status: 400 })
-    }
-    await Promise.all(rotaciones.map(r =>
-      admin.from('equipos').update({
-        color: r.color,
-        portero_fijo: r.portero_fijo,
-        portero_fijo_id: r.portero_fijo_id ?? null,
-        rotacion_banca: r.rotacion_banca,
-        rotacion_portero: r.rotacion_portero,
-      }).eq('id', r.equipo_id).eq('club_id', clubId).eq('partido_id', partido_id as string)
-    ))
-    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_rotacion', detalles: { partido_id } })
-    return NextResponse.json({ ok: true, mensaje: 'Rotaciones guardadas.' })
   }
 
   return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })

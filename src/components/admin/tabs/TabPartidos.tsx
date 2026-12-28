@@ -945,7 +945,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                 <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
                   Cupos {nuevoTipo === 'minitorneo' && <span style={{ color: 'var(--mini)' }}>(3 × 7)</span>}
                 </label>
-                <input type="number" min="1" max="30" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
+                <input type="number" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
               </div>
               <LugarPicker ubicaciones={ubicaciones} value={nuevoLugar} custom={lugarCustom} onValue={setNuevoLugar} onCustom={setLugarCustom} />
               {/* Repetir semanal. El club juega los mismos días todas las
@@ -1022,7 +1022,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
               </div>
               <div>
                 <FormLabel label="Cupos" />
-                <input type="number" min="1" max="30" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
+                <input type="number" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
               </div>
               <LugarPicker ubicaciones={ubicaciones} value={nuevoLugar} custom={lugarCustom} onValue={setNuevoLugar} onCustom={setLugarCustom} />
             </div>

@@ -9,7 +9,6 @@ import { ErrorReintentar } from '@/components/ErrorReintentar'
 import Link from 'next/link'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
-import { colorLabel } from '@/lib/design'
 import { useClub } from '@/hooks/useClub'
 import { EvaluationCTA } from '@/components/EvaluationCTA'
 import { MatchResultCard, type MatchBadge, type MovimientoPuntaje } from '@/components/MatchResultCard'
@@ -20,6 +19,8 @@ import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
 import { AvisoFoto } from '@/components/AvisoFoto'
 import { BannerWrapped } from '@/components/BannerWrapped'
 import { Tiquete } from '@/components/Tiquete'
+import type { EquipoCancha } from '@/components/Cancha'
+import { EquiposPartido } from '@/components/EquiposPartido'
 import { Segmentado } from '@/components/Segmentado'
 
 interface Partido {
@@ -47,26 +48,6 @@ interface Partido {
 // `avatar_url`: el home cargaba los datos y la tarjeta no los veía. Se usa el
 // tipo de la tarjeta, que es quien manda.
 type Badge = MatchBadge
-
-interface EquipoJugador {
-  id: string
-  username: string
-  avatar_url: string | null
-  posicion: string
-  habilidad: number
-}
-
-interface Equipo {
-  id: string
-  nombre: 'A' | 'B'
-  color: 'blanco' | 'negro'
-  confirmado: boolean
-  portero_fijo: boolean
-  portero_fijo_id: string | null
-  rotacion_banca: string[] | null
-  rotacion_portero: string[] | null
-  jugadores: EquipoJugador[]
-}
 
 interface Inscripcion {
   id: string
@@ -119,7 +100,7 @@ export default function HomePage() {
   const [countdown, setCountdown] = useState('')
   const [ultimoPartido, setUltimoPartido] = useState<{ partido: Partido; inscripciones: Inscripcion[]; badges: Badge[]; movimientos: MovimientoPuntaje[] } | null>(null)
   const [vista, setVista] = useState<'convocatoria' | 'equipos'>('convocatoria')
-  const [misEquipos, setMisEquipos] = useState<{ equipos: Equipo[]; miEquipo: Equipo | null; partido_id: string } | null>(null)
+  const [misEquipos, setMisEquipos] = useState<(EquipoCancha & { id: string })[] | null>(null)
   const [partidosAbiertos, setPartidosAbiertos] = useState<Partido[]>([])
   const [partidosJugados, setPartidosJugados] = useState(0)
   const partidoSelIdRef = useRef<string | null>(null)
@@ -218,13 +199,7 @@ export default function HomePage() {
     {
       const teamsRes = await fetch(`/api/equipos?partido_id=${partido.id}`)
       const teamsData = await teamsRes.json()
-      if (teamsData.equipos) {
-        const eqs: Equipo[] = teamsData.equipos
-        const mine = eqs.find(e => e.jugadores.some(j => j.id === m.perfil.id)) ?? null
-        setMisEquipos({ equipos: eqs, miEquipo: mine, partido_id: partido.id })
-      } else {
-        setMisEquipos(null)
-      }
+      setMisEquipos(teamsData.equipos ?? null)
     }
 
     // Load player's own invitees + all invitees for public waiting list
@@ -805,160 +780,9 @@ export default function HomePage() {
               />
             )}
 
-            {/* Teams display when confirmed */}
-            {verEquipos && misEquipos && (() => {
-              const myUsername = profile?.username ?? ''
-              // Teams exist but the admin hasn't locked them in yet.
-              const esBorrador = !ventana?.partido?.equipos_confirmados
-              const colorAccent = (eq: Equipo) => eq.nombre === 'A' ? 'var(--primary)' : 'var(--amber)'
-              const colorBorder = (eq: Equipo) => eq.nombre === 'A' ? 'var(--primary-line)' : 'var(--warn-line)'
-              const colorBg = (eq: Equipo) => eq.nombre === 'A' ? '#0a1f0a' : '#1a0e00'
-
-              const getMyRole = (eq: Equipo): { label: string; sub?: string; color: string } => {
-                if (eq.portero_fijo && eq.portero_fijo_id === myUsername) {
-                  return { label: '🧤 Portero titular', sub: 'no rota', color: 'var(--portero)' }
-                }
-                const bancaIdx = (eq.rotacion_banca ?? []).indexOf(myUsername)
-                if (bancaIdx >= 0) {
-                  return {
-                    label: bancaIdx === 0 ? '🔄 Empieza en banca' : `🔄 Banca — turno #${bancaIdx + 1}`,
-                    sub: bancaIdx === 0 ? 'primer turno de entrada' : undefined,
-                    color: 'var(--amber)',
-                  }
-                }
-                const porteroIdx = (eq.rotacion_portero ?? []).indexOf(myUsername)
-                if (porteroIdx >= 0) {
-                  return {
-                    label: porteroIdx === 0 ? '🧤 Primer portero' : `🧤 Portero — turno #${porteroIdx + 1}`,
-                    sub: porteroIdx === 0 ? 'primer turno en arco' : undefined,
-                    color: 'var(--portero)',
-                  }
-                }
-                return { label: '⚽ Titular', sub: 'empieza en cancha', color: colorAccent(eq) }
-              }
-
-              return (
-                <div>
-                  {esBorrador ? (
-                    <>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 6 }}>
-                        🧩 Alineación sugerida
-                      </div>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
-                        Todavía no es definitiva — el admin la revisa y confirma.
-                      </div>
-                    </>
-                  ) : (
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--primary)', marginBottom: 20 }}>
-                      ⚽ Equipos confirmados
-                    </div>
-                  )}
-
-                  {misEquipos.equipos.map(eq => {
-                    const isMyTeam = eq.jugadores.some(j => j.id === yo.perfil.id)
-                    const myRole = isMyTeam ? getMyRole(eq) : null
-                    const accent = colorAccent(eq)
-                    const border = colorBorder(eq)
-                    const bg = colorBg(eq)
-
-                    return (
-                      <div key={eq.id} style={{ marginBottom: 24, border: `1px solid ${isMyTeam ? border : 'var(--border)'}`, borderRadius: 14, overflow: 'hidden' }}>
-                        {/* Team header */}
-                        <div style={{ background: isMyTeam ? bg : 'var(--bg-card)', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: `1px solid ${isMyTeam ? border : 'var(--border)'}` }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: accent, }}>
-                              Equipo {eq.nombre}
-                            </span>
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', background: 'var(--bg)', padding: '2px 8px', borderRadius: 10, border: '1px solid var(--border)' }}>
-                              {colorLabel(eq.color)}
-                            </span>
-                          </div>
-                          {isMyTeam && (
-                            <span className="mono" style={{ fontSize: 12, color: accent, }}>Tu equipo</span>
-                          )}
-                        </div>
-
-                        {/* My role banner */}
-                        {myRole && (
-                          <div style={{ background: bg, borderBottom: `1px solid ${border}`, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span className="mono" style={{ fontSize: 13, color: myRole.color, fontWeight: 600 }}>{myRole.label}</span>
-                            {myRole.sub && <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>— {myRole.sub}</span>}
-                          </div>
-                        )}
-
-                        {/* Goalkeeper info */}
-                        {eq.portero_fijo && eq.portero_fijo_id && (
-                          <div style={{ padding: '8px 16px', background: '#0d0d1a', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--portero)', }}>🧤 Portero fijo</span>
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--text)' }}>{eq.portero_fijo_id}</span>
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>— no rota</span>
-                          </div>
-                        )}
-
-                        {/* Players list */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 1, background: 'var(--bg)' }}>
-                          {eq.jugadores.map(j => {
-                            const isMe = j.id === yo.perfil.id
-                            const isPorteroFijo = eq.portero_fijo && eq.portero_fijo_id === j.username
-                            return (
-                              <div key={j.id} style={{
-                                display: 'flex', alignItems: 'center', gap: 12,
-                                padding: '9px 16px', background: isMe ? bg : 'transparent',
-                                minHeight: 44,
-                              }}>
-                                <PlayerAvatar url={j.avatar_url} username={j.username} size={28} borderColor={isMe ? border : 'var(--border)'} />
-                                <span style={{ fontSize: 14, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isMe ? 'var(--text)' : 'var(--text-muted)' }}>{j.username}</span>
-                                {isPorteroFijo && <span style={{ fontSize: 13 }}>🧤</span>}
-                                {isMe && <span className="mono" style={{ fontSize: 12, color: accent, }}>TÚ</span>}
-                              </div>
-                            )
-                          })}
-                        </div>
-
-                        {/* Rotations */}
-                        {((eq.rotacion_banca ?? []).length > 0 || (eq.rotacion_portero ?? []).length > 0) && (
-                          <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', background: 'var(--bg-card)', display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-                            {(eq.rotacion_banca ?? []).length > 0 && (
-                              <div>
-                                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación banca</div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                                  {(eq.rotacion_banca ?? []).map((u, i) => (
-                                    <div key={u} className="mono" style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
-                                      <span style={{ color: 'var(--text-dim)', width: 14, textAlign: 'right' }}>{i + 1}.</span>
-                                      <span style={{ color: u === myUsername ? accent : 'var(--text-muted)', fontWeight: u === myUsername ? 700 : 400 }}>{u}</span>
-                                      {i === 0 && <span style={{ fontSize: 12, color: 'var(--amber)' }}>← empieza</span>}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                            {!eq.portero_fijo && (eq.rotacion_portero ?? []).length > 0 && (
-                              <div>
-                                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación portero</div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                                  {(eq.rotacion_portero ?? []).map((u, i) => (
-                                    <div key={u} className="mono" style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
-                                      <span style={{ color: 'var(--text-dim)', width: 14, textAlign: 'right' }}>{i + 1}.</span>
-                                      <span style={{ color: u === myUsername ? 'var(--portero)' : 'var(--text-muted)', fontWeight: u === myUsername ? 700 : 400 }}>{u}</span>
-                                      {i === 0 && <span style={{ fontSize: 12, color: 'var(--portero)' }}>← primer portero</span>}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-
-                  {!misEquipos.miEquipo && (
-                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>No estás asignado a ningún equipo.</div>
-                  )}
-
-                </div>
-              )
-            })()}
+            {verEquipos && misEquipos && (
+              <EquiposPartido equipos={misEquipos} yoId={yo.perfil.id} borrador={!ventana?.partido?.equipos_confirmados} />
+            )}
 
             {/* Evaluation CTA */}
             {moduloActivo(club.settings, 'usar_votacion') && ventana?.partido?.evaluaciones_abiertas && ventana?.partido?.equipos_confirmados && miInscripcion?.estado === 'confirmado' && (

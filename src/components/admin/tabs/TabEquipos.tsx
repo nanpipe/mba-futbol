@@ -3,27 +3,21 @@
 import { moduloActivo } from '@/lib/modulos'
 import { useClub } from '@/hooks/useClub'
 import { useState, useCallback, useEffect } from 'react'
-import {
-  DndContext,
-  type DragEndEvent,
-  DragOverlay,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  MeasuringStrategy,
-} from '@dnd-kit/core'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { Cancha } from '@/components/Cancha'
+import { Segmentado } from '@/components/Segmentado'
 import { formatRating } from '@/lib/tier'
 import { posicionEmoji } from '@/lib/posiciones'
-import { DraggablePlayerCard } from '@/components/admin/DraggablePlayerCard'
-import { DroppableZone } from '@/components/admin/DroppableZone'
-import { colorLabel } from '@/lib/design'
+import { FORMACIONES, MAX_TITULARES, MIN_TITULARES, formacionPara, lineasDe, sortear, titularesDe } from '@/lib/formacion'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Card } from '@/components/Card'
-import { SectionHeader } from '@/components/SectionHeader'
 import { ButtonGroup } from '@/components/ButtonGroup'
-import type { Partido, JugadorEquipo, RotacionEquipo, AdminAction } from '@/types/admin'
+import type { Partido, JugadorEquipo, AdminAction } from '@/types/admin'
+
+type Lado = 'A' | 'B' | 'C'
+const NOMBRE: Record<Lado, string> = { A: 'Blanco', B: 'Negro', C: 'Morado' }
+const ICONO: Record<Lado, string> = { A: '🤍', B: '🖤', C: '🟣' }
+const COLOR: Record<Lado, string> = { A: 'blanco', B: 'negro', C: 'morado' }
 
 interface Props {
   partidos: Partido[]
@@ -34,10 +28,15 @@ interface Props {
 
 export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos }: Props) {
   const [equiposPartido, setEquiposPartido] = useState<Partido | null>(null)
-  const [equipoA, setEquipoA] = useState<JugadorEquipo[]>([])
-  const [equipoB, setEquipoB] = useState<JugadorEquipo[]>([])
-  const [equipoC, setEquipoC] = useState<JugadorEquipo[]>([])
+  // Cada lista va en orden: arquero, líneas de atrás hacia adelante y banca.
+  const [listas, setListas] = useState<Record<Lado, JugadorEquipo[]>>({ A: [], B: [], C: [] })
+  const [formas, setFormas] = useState({ A: '2-2', B: '2-2' })
+  const [porteroFijo, setPorteroFijo] = useState({ A: false, B: false })
+  const [lado, setLado] = useState<Lado>('A')
+  const [otra, setOtra] = useState(false)
+  const [elegido, setElegido] = useState<string | null>(null)
   const [equiposConfirmado, setEquiposConfirmado] = useState(false)
+  const [guardando, setGuardando] = useState(false)
   const [equiposLoading, setEquiposLoading] = useState(false)
   const [equiposDraft, setEquiposDraft] = useState(false)
   const [golesA, setGolesA] = useState('')
@@ -49,17 +48,8 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   const conRating = moduloActivo(ajustes, 'usar_rating')
   const conVotacion = moduloActivo(ajustes, 'usar_votacion')
   const [evaluacionesAbiertas, setEvaluacionesAbiertas] = useState(false)
-  const [activeDragId, setActiveDragId] = useState<string | null>(null)
-  const [rotacionA, setRotacionA] = useState<RotacionEquipo | null>(null)
-  const [rotacionB, setRotacionB] = useState<RotacionEquipo | null>(null)
-  const [savingRotacion, setSavingRotacion] = useState(false)
   // Todos los confirmados del partido; los que no están en A, B ni C faltan por repartir.
   const [confirmados, setConfirmados] = useState<JugadorEquipo[]>([])
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
-  )
 
   const cargarEquipos = useCallback(async (partido: Partido) => {
     setEquiposLoading(true)
@@ -81,7 +71,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
       } else { setGolesA(''); setGolesB('') }
       setPuntosBlanco(''); setPuntosNegro(''); setPuntosMoredo('')
     }
-    setEquiposDraft(false)
+    setEquiposDraft(false); setElegido(null); setOtra(false)
     const [res, resJugadores] = await Promise.all([
       fetch(`/api/equipos?partido_id=${partido.id}`),
       fetch('/api/equipos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'jugadores', partido_id: partido.id }) }),
@@ -90,19 +80,11 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     const dataJugadores = await resJugadores.json().catch(() => ({}))
     setConfirmados(dataJugadores.jugadores ?? [])
     if (!resJugadores.ok) onFlash(`Error: ${dataJugadores.error ?? 'no se pudo cargar la lista'}`)
-    if (data.equipos) {
-      const ea = data.equipos.find((e: { nombre: string }) => e.nombre === 'A')
-      const eb = data.equipos.find((e: { nombre: string }) => e.nombre === 'B')
-      const ec = data.equipos.find((e: { nombre: string }) => e.nombre === 'C')
-      setEquipoA(ea?.jugadores ?? [])
-      setEquipoB(eb?.jugadores ?? [])
-      setEquipoC(ec?.jugadores ?? [])
-      setRotacionA(ea ? { equipo_id: ea.id, color: ea.color ?? 'blanco', porteroFijo: ea.portero_fijo ?? false, porteroFijoId: ea.portero_fijo_id ?? '', rotacionBanca: ea.rotacion_banca ?? [], rotacionPortero: ea.rotacion_portero ?? [] } : null)
-      setRotacionB(eb ? { equipo_id: eb.id, color: eb.color ?? 'negro', porteroFijo: eb.portero_fijo ?? false, porteroFijoId: eb.portero_fijo_id ?? '', rotacionBanca: eb.rotacion_banca ?? [], rotacionPortero: eb.rotacion_portero ?? [] } : null)
-    } else {
-      setEquipoA([]); setEquipoB([]); setEquipoC([])
-      setRotacionA(null); setRotacionB(null)
-    }
+    const de = (n: Lado) => (data.equipos ?? []).find((e: { nombre: string }) => e.nombre === n)
+    const inicial = formacionPara((dataJugadores.jugadores ?? []).length / 2)
+    setListas({ A: de('A')?.jugadores ?? [], B: de('B')?.jugadores ?? [], C: de('C')?.jugadores ?? [] })
+    setFormas({ A: de('A')?.formacion ?? inicial, B: de('B')?.formacion ?? inicial })
+    setPorteroFijo({ A: !!de('A')?.portero_fijo, B: !!de('B')?.portero_fijo })
     setEquiposLoading(false)
   }, [onFlash])
 
@@ -112,59 +94,83 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     if (primero && !equiposPartido) cargarEquipos(primero)
   }, [primero, equiposPartido, cargarEquipos])
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    setActiveDragId(null)
-    const { active, over } = event
-    if (!over) return
-    const fromEquipo = active.data.current?.equipo as 'A' | 'B' | 'C'
-    const overId = over.id as string
-    const toEquipo: 'A' | 'B' | 'C' = overId === 'equipo-A' ? 'A' : overId === 'equipo-C' ? 'C' : 'B'
-    if (fromEquipo === toEquipo) return
-    const playerId = active.id as string
-    const getSet = (t: 'A' | 'B' | 'C') => t === 'A' ? equipoA : t === 'B' ? equipoB : equipoC
-    const setSet = (t: 'A' | 'B' | 'C') => t === 'A' ? setEquipoA : t === 'B' ? setEquipoB : setEquipoC
-    const player = getSet(fromEquipo).find(p => p.id === playerId)
-    if (!player) return
-    setSet(fromEquipo)(getSet(fromEquipo).filter(p => p.id !== playerId))
-    setSet(toEquipo)([...getSet(toEquipo), player])
+  const esMini = equiposPartido?.tipo === 'minitorneo'
+  const lados: Lado[] = esMini ? ['A', 'B', 'C'] : ['A', 'B']
+  const hayEquipos = lados.some(l => listas[l].length > 0)
+  const ladoDe = (id: string) => lados.find(l => listas[l].some(p => p.id === id))
+  const sinEquipo = confirmados.filter(p => !ladoDe(p.id))
+  const cambiar = (nuevas: Partial<Record<Lado, JugadorEquipo[]>>) => {
+    setListas(prev => ({ ...prev, ...nuevas })); setElegido(null); setEquiposDraft(true)
+  }
+
+  /** Dos toques: el primero elige, el segundo cambia de puesto (aunque sea del otro equipo). */
+  const tocar = (id: string) => {
+    if (!elegido || elegido === id) { setElegido(elegido === id ? null : id); return }
+    const a = ladoDe(elegido), b = ladoDe(id)
+    if (!a || !b) return
+    const pa = listas[a].find(p => p.id === elegido)!, pb = listas[b].find(p => p.id === id)!
+    const pon = (l: JugadorEquipo[]) => l.map(p => (p.id === pa.id ? pb : p.id === pb.id ? pa : p))
+    cambiar({ [a]: pon(listas[a]), [b]: pon(listas[b]) })
+  }
+  /** Lleva a alguien al final de otro equipo, o a "por repartir" si no hay destino. */
+  const mover = (id: string, destino: Lado | null) => {
+    const jugador = confirmados.find(p => p.id === id) ?? lados.flatMap(l => listas[l]).find(p => p.id === id)
+    const de = ladoDe(id)
+    if (!jugador) return
+    cambiar({
+      ...(de ? { [de]: listas[de].filter(p => p.id !== id) } : {}),
+      ...(destino ? { [destino]: [...listas[destino], jugador] } : {}),
+    })
+  }
+  const sortearTodo = () => cambiar({
+    A: sortear(listas.A, titularesDe(formas.A), porteroFijo.A),
+    B: sortear(listas.B, titularesDe(formas.B), porteroFijo.B),
+  })
+  const cambiarColores = () => {
+    cambiar({ A: listas.B, B: listas.A })
+    setFormas({ A: formas.B, B: formas.A }); setPorteroFijo({ A: porteroFijo.B, B: porteroFijo.A })
+  }
+  /** Los dos equipos arrancan con los mismos: si cambia el número, cambia en ambos. */
+  const ponerForma = (l: 'A' | 'B', f: string) => {
+    const n = titularesDe(f)
+    if (!n) return
+    const acomoda = (x: string) => (titularesDe(x) === n ? x : FORMACIONES[n][0])
+    setFormas({ A: l === 'A' ? f : acomoda(formas.A), B: l === 'B' ? f : acomoda(formas.B) })
     setEquiposDraft(true)
   }
 
-  const enEquipo = new Set([...equipoA, ...equipoB, ...equipoC].map(p => p.id))
-  const sinEquipo = confirmados.filter(p => !enEquipo.has(p.id))
-  const asignar = (jugador: JugadorEquipo, equipo: 'A' | 'B' | 'C') => {
-    const set = equipo === 'A' ? setEquipoA : equipo === 'B' ? setEquipoB : setEquipoC
-    set(prev => [...prev, jugador])
-    setEquiposDraft(true)
+  const guardar = async (): Promise<boolean> => {
+    if (!equiposPartido) return false
+    const ids = (l: Lado) => listas[l].map(p => ({ id: p.id }))
+    const res = await fetch('/api/equipos', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accion: 'guardar', partido_id: equiposPartido.id, equipoA: ids('A'), equipoB: ids('B'),
+        ...(esMini ? { equipoC: ids('C') } : { formaciones: formas, portero_fijo: porteroFijo }),
+      }),
+    })
+    const data = await res.json().catch(() => ({}))
+    onFlash(res.ok ? data.mensaje ?? 'Guardado.' : `Error: ${data.error ?? 'no se pudo guardar'}`)
+    if (res.ok) setEquiposDraft(false)
+    return res.ok
   }
 
   const guardarEquiposAction = async () => {
-    if (!equiposPartido) return
-    setEquiposLoading(true)
-    const esMinitorneo = equiposPartido.tipo === 'minitorneo'
-    const body = esMinitorneo
-      ? { accion: 'guardar', partido_id: equiposPartido.id, equipoA, equipoB, equipoC }
-      : { accion: 'guardar', partido_id: equiposPartido.id, equipoA, equipoB }
-    const res = await fetch('/api/equipos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    const data = await res.json()
-    if (res.ok) {
-      onFlash(data.mensaje ?? 'Guardado.')
-      setEquiposDraft(false)
-      await cargarEquipos(equiposPartido)
-    } else {
-      onFlash(`Error: ${data.error}`)
-    }
-    setEquiposLoading(false)
+    setGuardando(true)
+    await guardar()
+    setGuardando(false)
   }
 
   const confirmarEquiposAction = async () => {
     if (!equiposPartido || !confirm('¿Confirmar equipos y notificar a los jugadores?')) return
-    setEquiposLoading(true)
-    const res = await fetch('/api/equipos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'confirmar', partido_id: equiposPartido.id }) })
-    const data = await res.json()
-    if (res.ok) { onFlash(data.mensaje ?? 'Confirmado.'); setEquiposConfirmado(true); await onRecargarPartidos() }
-    else onFlash(`Error: ${data.error}`)
-    setEquiposLoading(false)
+    setGuardando(true)
+    if (!equiposDraft || await guardar()) {
+      const res = await fetch('/api/equipos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'confirmar', partido_id: equiposPartido.id }) })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok) { onFlash(data.mensaje ?? 'Confirmado.'); setEquiposConfirmado(true); await onRecargarPartidos() }
+      else onFlash(`Error: ${data.error ?? 'no se pudo confirmar'}`)
+    }
+    setGuardando(false)
   }
 
   const resetearEquiposAction = async () => {
@@ -174,7 +180,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     const data = await res.json()
     if (res.ok) {
       onFlash(data.mensaje ?? 'Reseteado.')
-      setEquipoA([]); setEquipoB([]); setEquipoC([])
+      setListas({ A: [], B: [], C: [] }); setElegido(null)
       setEquiposConfirmado(false); setEquiposDraft(false)
       await onRecargarPartidos()
     } else {
@@ -222,169 +228,32 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     if (ok) setEquiposPartido(prev => prev ? { ...prev, resultado, goles_a: gA, goles_b: gB } : prev)
   }
 
-  const shuffleArray = <T,>(arr: T[]): T[] => {
-    const a = [...arr]
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]]
-    }
-    return a
-  }
-
-  const aleatorizarRotacion = (equipo: 'A' | 'B') => {
-    const jugadores = equipo === 'A' ? equipoA : equipoB
-    const setter = equipo === 'A' ? setRotacionA : setRotacionB
-    setter(prev => {
-      if (!prev) return prev
-      const allUsernames = jugadores.map(j => j.username)
-      const goalie = prev.porteroFijo ? prev.porteroFijoId : ''
-      const fieldPlayers = goalie ? allUsernames.filter(u => u !== goalie) : allUsernames
-      const banca = shuffleArray(fieldPlayers)
-      if (prev.porteroFijo) return { ...prev, rotacionBanca: banca, rotacionPortero: [] }
-      // Goalie order = bench order shifted by a random non-zero offset, so the
-      // same player is never bench AND goalkeeper in the same slot.
-      const n = banca.length
-      const offset = n > 1 ? 1 + Math.floor(Math.random() * (n - 1)) : 0
-      const portero = banca.map((_, i) => banca[(i + offset) % n])
-      return { ...prev, rotacionBanca: banca, rotacionPortero: portero }
-    })
-  }
-
-  const swapColores = () => {
-    setRotacionA(prev => prev ? { ...prev, color: prev.color === 'blanco' ? 'negro' : 'blanco' } : prev)
-    setRotacionB(prev => prev ? { ...prev, color: prev.color === 'blanco' ? 'negro' : 'blanco' } : prev)
-  }
-
-  const guardarRotaciones = async () => {
-    if (!equiposPartido || !rotacionA || !rotacionB) return
-    setSavingRotacion(true)
-    const res = await fetch('/api/equipos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        accion: 'guardar_rotacion',
-        partido_id: equiposPartido.id,
-        rotaciones: [
-          { equipo_id: rotacionA.equipo_id, color: rotacionA.color, portero_fijo: rotacionA.porteroFijo, portero_fijo_id: rotacionA.porteroFijoId || null, rotacion_banca: rotacionA.rotacionBanca, rotacion_portero: rotacionA.rotacionPortero },
-          { equipo_id: rotacionB.equipo_id, color: rotacionB.color, portero_fijo: rotacionB.porteroFijo, portero_fijo_id: rotacionB.porteroFijoId || null, rotacion_banca: rotacionB.rotacionBanca, rotacion_portero: rotacionB.rotacionPortero },
-        ],
-      }),
-    })
-    const data = await res.json()
-    if (res.ok) onFlash(data.mensaje ?? 'Rotaciones guardadas.')
-    else onFlash(`Error: ${data.error}`)
-    setSavingRotacion(false)
-  }
-
-  const activeDragPlayer = [...equipoA, ...equipoB, ...equipoC].find(p => p.id === activeDragId) ?? null
-
-  const RotacionPanel = ({ equipo, rotacion, setRotacion, accent, jugadores }: {
-    equipo: 'A' | 'B'
-    rotacion: RotacionEquipo
-    setRotacion: React.Dispatch<React.SetStateAction<RotacionEquipo | null>>
-    accent: string
-    jugadores: string[]
-  }) => (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <div className="mono" style={{ fontSize: 12, color: accent }}>Equipo {equipo}</div>
-        <span style={{
-          fontSize: 12, padding: '2px 8px', borderRadius: 14,
-          background: rotacion.color === 'blanco' ? '#e5e5e5' : '#1a1a1a',
-          color: rotacion.color === 'blanco' ? '#111' : '#aaa',
-          border: `1px solid ${rotacion.color === 'blanco' ? '#ccc' : '#444'}`,
-          fontFamily: 'var(--font-ui)',
-        }}>
-          {colorLabel(rotacion.color)}
-        </span>
-      </div>
-
-      <div style={{ marginBottom: 14 }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={rotacion.porteroFijo}
-            onChange={e => setRotacion(p => p ? { ...p, porteroFijo: e.target.checked, porteroFijoId: '' } : p)}
-            style={{ width: 14, height: 14, accentColor: accent, cursor: 'pointer' }}
-          />
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>🧤 Portero fijo</span>
-        </label>
-        {rotacion.porteroFijo && (
-          <div>
-            <select
-              value={rotacion.porteroFijoId}
-              onChange={e => {
-                const g = e.target.value
-                setRotacion(p => p ? { ...p, porteroFijoId: g, rotacionBanca: g ? p.rotacionBanca.filter(u => u !== g) : p.rotacionBanca } : p)
-              }}
-              style={{ fontSize: 16, padding: '6px 10px', marginBottom: 8, width: '100%' }}
-            >
-              <option value="">— seleccionar portero —</option>
-              {jugadores.map(u => <option key={u} value={u}>{u}</option>)}
-            </select>
-            {rotacion.porteroFijoId && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: accent === 'var(--primary)' ? '#0a1f0f' : '#1a1200', border: `1px solid ${accent === 'var(--primary)' ? 'var(--primary-line)' : 'var(--warn-line)'}`, borderRadius: 10, padding: '8px 12px' }}>
-                <span style={{ fontSize: 18 }}>🧤</span>
-                <div>
-                  <div className="mono" style={{ fontSize: 12, color: accent, fontWeight: 600 }}>{rotacion.porteroFijoId}</div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>portero titular — no rota</div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {rotacion.rotacionBanca.length > 0 ? (
-        <div style={{ marginBottom: 12 }}>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación banca</div>
-          {rotacion.rotacionBanca.map((u, i) => (
-            <div key={u} className="mono" style={{ fontSize: 12, color: i === 0 ? accent === 'var(--primary)' ? 'var(--amber)' : 'var(--amber)' : 'var(--text-dim)', padding: '3px 0', display: 'flex', gap: 8 }}>
-              <span style={{ minWidth: 20, color: 'var(--text-dim)' }}>{i + 1}.</span>
-              <span>{u}</span>
-              {i === 0 && <span style={{ fontSize: 12, color: 'var(--amber)' }}>← empieza banca</span>}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>Presiona 🎲 para generar rotaciones</div>
-      )}
-
-      {!rotacion.porteroFijo && rotacion.rotacionPortero.length > 0 && (
-        <div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación portero</div>
-          {rotacion.rotacionPortero.map((u, i) => (
-            <div key={u} className="mono" style={{ fontSize: 12, color: i === 0 ? accent : 'var(--text-dim)', padding: '3px 0', display: 'flex', gap: 8 }}>
-              <span style={{ minWidth: 20, color: 'var(--text-dim)' }}>{i + 1}.</span>
-              <span>{u}</span>
-              {i === 0 && <span style={{ fontSize: 12, color: accent }}>← primer portero</span>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+  const pesos = lados.map(l => (listas[l].length ? listas[l].reduce((s, p) => s + (p.habilidad ?? 3), 0) / listas[l].length : 0))
+  const ladoF = lado === 'C' ? null : lado
+  const lineas = ladoF ? lineasDe(formas[ladoF]) ?? [] : []
+  const titulares = ladoF ? titularesDe(formas[ladoF]) : 0
+  const nombreElegido = lados.flatMap(l => listas[l]).find(p => p.id === elegido)?.username
+  const banca = ladoF ? listas[lado].slice(titulares) : listas[lado]
+  // En "Otra" se cuentan defensas, medios y delanteros; 4-2-3-1 se lee como 4-5-1.
+  const tresLineas = [lineas[0] ?? 0, lineas.slice(1, -1).reduce((a, b) => a + b, 0), lineas.length > 1 ? lineas[lineas.length - 1] : 0]
 
   return (
     <div id="tab-equipos" className="fade-in">
-      {/* Match selector */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 28, flexWrap: 'wrap' }}>
-        <SectionHeader title="Partido" color="var(--text-muted)" />
-        <select
-          value={equiposPartido?.id ?? ''}
-          onChange={e => { const p = partidos.find(pt => pt.id === e.target.value); if (p) cargarEquipos(p) }}
-          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 12px', color: 'var(--text)', fontFamily: 'var(--font-ui)', fontSize: 16 }}
-        >
-          <option value="">Seleccionar partido...</option>
-          {partidos.map(p => (
-            <option key={p.id} value={p.id}>
-              {p.dia_semana} {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}
-              {p.tipo === 'minitorneo' ? ' 🟣' : ''}
-              {p.equipos_confirmados ? ' ✓' : ''}
-            </option>
-          ))}
-        </select>
-      </div>
+      <select
+        aria-label="Partido"
+        value={equiposPartido?.id ?? ''}
+        onChange={e => { const p = partidos.find(pt => pt.id === e.target.value); if (p) cargarEquipos(p) }}
+        style={{ marginBottom: 20 }}
+      >
+        <option value="">Escoge un partido</option>
+        {partidos.map(p => (
+          <option key={p.id} value={p.id}>
+            {p.dia_semana} {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}
+            {p.tipo === 'minitorneo' ? ' 🟣' : ''}
+            {p.equipos_confirmados ? ' ✓' : ''}
+          </option>
+        ))}
+      </select>
 
       {!equiposPartido ? (
         <Card padding={48} style={{ textAlign: 'center' }}>
@@ -394,157 +263,125 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
         <LoadingSpinner />
       ) : (
         <>
-          {/* Status row */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-            {equiposConfirmado && <span className="badge badge-green">✓ Equipos confirmados</span>}
-            {conVotacion && evaluacionesAbiertas && <span className="badge badge-amber">📊 Evaluaciones abiertas</span>}
-            {equiposDraft && !equiposConfirmado && (
-              <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', }}>● Borrador sin guardar</span>
-            )}
-          </div>
-
-          {/* Skill balance */}
-          {conRating && (equipoA.length > 0 || equipoB.length > 0) && (() => {
-            const avgA = equipoA.length ? equipoA.reduce((s, p) => s + (p.habilidad ?? 3), 0) / equipoA.length : 0
-            const avgB = equipoB.length ? equipoB.reduce((s, p) => s + (p.habilidad ?? 3), 0) / equipoB.length : 0
-            const diff = Math.abs(avgA - avgB)
-            return (
-              <Card padding="12px 16px" style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
-                <div style={{ flex: 1, textAlign: 'center' }}>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>Equipo a</div>
-                  <div className="display" style={{ fontSize: 22, color: 'var(--primary)' }}>★{formatRating(avgA)}</div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{equipoA.length} jugadores</div>
-                </div>
-                <div style={{ textAlign: 'center' }}>
-                  <div className="mono" style={{ fontSize: 12, color: diff <= 0.3 ? 'var(--pos)' : diff <= 0.6 ? 'var(--amber)' : 'var(--red)' }}>
-                    {diff <= 0.3 ? 'Equilibrado' : diff <= 0.6 ? 'Leve dif.' : 'Desbal.'}
-                  </div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Δ {formatRating(diff)}</div>
-                </div>
-                <div style={{ flex: 1, textAlign: 'center' }}>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>Equipo b</div>
-                  <div className="display" style={{ fontSize: 22, color: 'var(--amber)' }}>★{formatRating(avgB)}</div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{equipoB.length} jugadores</div>
-                </div>
-              </Card>
-            )
-          })()}
-
           {/* Por repartir: con botones, que en el celular es más rápido que arrastrar */}
-          {!equiposConfirmado && sinEquipo.length > 0 && (
-            <Card padding="16px" style={{ marginBottom: 20 }}>
-              <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 10 }}>
-                Por repartir: {sinEquipo.length}
-              </div>
+          {sinEquipo.length > 0 && (
+            <div style={{ marginBottom: 28 }}>
+              <h2 className="subtitulo" style={{ marginBottom: 6 }}>{sinEquipo.length === 1 ? 'Falta 1 por repartir' : `Faltan ${sinEquipo.length} por repartir`}</h2>
               {sinEquipo.map(p => (
-                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)' }}>
-                  <PlayerAvatar url={p.avatar_url} username={p.username} size={28} />
+                <div key={p.id} className="fila">
+                  <PlayerAvatar url={p.avatar_url} username={p.username} size={32} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{posicionEmoji(p.posicion)} {conRating && `★${formatRating(p.habilidad)}`}</div>
+                    <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{posicionEmoji(p.posicion)} {conRating && formatRating(p.habilidad)}</div>
                   </div>
-                  {([['A', '🤍', 'Blanco'], ['B', '🖤', 'Negro'], ['C', '🟣', 'Morado']] as const)
-                    .filter(([e]) => e !== 'C' || equiposPartido.tipo === 'minitorneo')
-                    .map(([e, icono, nombre]) => (
-                      <button key={e} onClick={() => asignar(p, e)} aria-label={`${p.username} al equipo ${nombre}`} className="btn btn-ghost" style={{ minWidth: 48, padding: '0 10px', fontSize: 18 }}>{icono}</button>
-                    ))}
+                  {lados.map(l => (
+                    <button key={l} onClick={() => mover(p.id, l)} aria-label={`${p.username} al equipo ${NOMBRE[l]}`} className="btn btn-ghost" style={{ minWidth: 48, padding: '0 10px', fontSize: 18 }}>{ICONO[l]}</button>
+                  ))}
                 </div>
               ))}
-            </Card>
+            </div>
           )}
 
-          {/* DnD columns */}
-          <DndContext
-            sensors={sensors}
-            measuring={{ draggable: { measure: (node) => node.getBoundingClientRect() }, droppable: { strategy: MeasuringStrategy.Always } }}
-            onDragStart={e => setActiveDragId(e.active.id as string)}
-            onDragEnd={handleDragEnd}
-          >
-            <div style={{ display: 'grid', gridTemplateColumns: equiposPartido?.tipo === 'minitorneo' ? 'repeat(auto-fit, minmax(120px, 1fr))' : '1fr 1fr', gap: 16, marginBottom: 24 }}>
-              <div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--primary)', marginBottom: 8 }}>🤍 Blanco — {equipoA.length}</div>
-                <DroppableZone equipo="A" isConfirmado={equiposConfirmado}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {equipoA.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="A" confirmado={equiposConfirmado} />)}
-                    {equipoA.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Sin jugadores</div>}
-                  </div>
-                </DroppableZone>
-              </div>
-              <div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 8 }}>🖤 Negro — {equipoB.length}</div>
-                <DroppableZone equipo="B" isConfirmado={equiposConfirmado}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {equipoB.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="B" confirmado={equiposConfirmado} />)}
-                    {equipoB.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Sin jugadores</div>}
-                  </div>
-                </DroppableZone>
-              </div>
-              {equiposPartido?.tipo === 'minitorneo' && (
-                <div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--mini)', marginBottom: 8 }}>🟣 Morado — {equipoC.length}</div>
-                  <DroppableZone equipo="C" isConfirmado={equiposConfirmado}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {equipoC.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="C" confirmado={equiposConfirmado} />)}
-                      {equipoC.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Sin jugadores</div>}
-                    </div>
-                  </DroppableZone>
+          {hayEquipos && (
+            <>
+              <Segmentado label="Equipo" opciones={lados.map(l => [l, `${NOMBRE[l]} (${listas[l].length})`] as const)} valor={lado} onChange={setLado} />
+              {conRating && (
+                <div style={{ color: 'var(--text-muted)', fontSize: 15, margin: '10px 0 0' }}>
+                  Promedio: {lados.map((l, i) => `${NOMBRE[l]} ${formatRating(pesos[i])}`).join(', ')}
                 </div>
               )}
-            </div>
-            <DragOverlay>
-              {activeDragPlayer ? (
-                <div style={{ padding: '8px 10px', background: 'var(--bg-elevated)', border: '1px solid var(--primary)', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}>
-                  <PlayerAvatar url={activeDragPlayer.avatar_url} username={activeDragPlayer.username} size={26} />
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 500 }}>{activeDragPlayer.username}</div>
+
+              {ladoF && (
+                <div style={{ margin: '20px 0' }}>
+                  <Contador texto="Titulares por equipo" valor={titulares} min={MIN_TITULARES} max={MAX_TITULARES} onChange={n => { ponerForma(ladoF, FORMACIONES[n][0]); setOtra(false) }} />
+                  <div role="group" aria-label="Formación" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                    {[...(FORMACIONES[titulares] ?? []), 'Otra'].map(f => {
+                      const activa = f === 'Otra' ? otra || !FORMACIONES[titulares]?.includes(formas[ladoF]) : !otra && formas[ladoF] === f
+                      return (
+                        <button key={f} aria-pressed={activa} className={`btn ${activa ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '0 16px' }}
+                          onClick={() => { if (f === 'Otra') setOtra(true); else { setOtra(false); ponerForma(ladoF, f) } }}>{f}</button>
+                      )
+                    })}
+                  </div>
+                  {(otra || !FORMACIONES[titulares]?.includes(formas[ladoF])) && (
+                    <div style={{ marginTop: 12 }}>
+                      {(['Defensas', 'Medios', 'Delanteros'] as const).map((texto, i) => (
+                        <Contador key={texto} texto={texto} valor={tresLineas[i]} min={i === 1 ? 0 : 1} max={6}
+                          onChange={n => ponerForma(ladoF, tresLineas.map((v, k) => (k === i ? n : v)).filter(Boolean).join('-'))} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div style={{ color: 'var(--text-muted)', fontSize: 15, margin: '16px 0' }}>Toca a dos jugadores para cambiarlos de puesto.</div>
+              {/* Flotante: si empujara la cancha, el segundo toque caería en otro jugador. */}
+              {elegido && (
+                <div className="tiquete" style={{ padding: 16, position: 'fixed', zIndex: 25, left: 16, right: 16, maxWidth: 560, margin: '0 auto', bottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
+                  <div style={{ fontWeight: 700, marginBottom: 10 }}>{nombreElegido}: toca a otro para cambiarlos de puesto</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {lados.filter(l => l !== ladoDe(elegido)).map(l => (
+                      <button key={l} onClick={() => mover(elegido, l)} className="btn btn-primary" style={{ padding: '0 16px' }}>Pasar a {NOMBRE[l]}</button>
+                    ))}
+                    <button onClick={() => mover(elegido, null)} className="btn btn-ghost" style={{ padding: '0 16px' }}>Sacar</button>
                   </div>
                 </div>
-              ) : null}
-            </DragOverlay>
-          </DndContext>
+              )}
 
-          {/* Action buttons */}
-          {!equiposConfirmado && (
-            <ButtonGroup gap={8} style={{ flexWrap: 'wrap', marginBottom: 12 }}>
-              <button onClick={guardarEquiposAction} disabled={equiposLoading || !equiposDraft || (equipoA.length + equipoB.length + equipoC.length === 0)} className="btn btn-ghost" style={{ fontSize: 12, padding: '10px 16px', color: 'var(--primary)', borderColor: 'var(--primary-line)' }}>
-                💾 Guardar borrador
-              </button>
-              <button onClick={confirmarEquiposAction} disabled={equiposLoading || equiposDraft || sinEquipo.length > 0 || (equipoA.length + equipoB.length + equipoC.length === 0)} className="btn btn-primary" style={{ fontSize: 12, padding: '10px 16px' }}>
-                ✓ Confirmar y notificar
-              </button>
-            </ButtonGroup>
-          )}
-          <div style={{ marginBottom: 28 }}>
-            <button onClick={resetearEquiposAction} disabled={equiposLoading} className="mono" style={{ fontSize: 12, padding: '8px 14px', background: 'none', border: '1px solid var(--neg-line)', borderRadius: 10, color: 'var(--red)', cursor: 'pointer', }}>
-              ✕ Resetear equipos
-            </button>
-          </div>
+              {ladoF && (
+                <>
+                  <Cancha
+                    equipos={[{ color: COLOR[lado], formacion: formas[ladoF], portero_fijo: porteroFijo[ladoF], jugadores: listas[lado] }]}
+                    elegido={elegido}
+                    onTocar={tocar}
+                  />
+                  <label className="fila" style={{ cursor: 'pointer', marginTop: 8 }}>
+                    <span style={{ flex: 1 }}>
+                      <span style={{ display: 'block', fontWeight: 600 }}>Portero fijo</span>
+                      <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>{porteroFijo[ladoF] ? `${listas[lado][0]?.username ?? 'El arquero'} no rota ni entra al sorteo` : 'Todos pasan por el arco'}</span>
+                    </span>
+                    <input type="checkbox" checked={porteroFijo[ladoF]} onChange={e => { setPorteroFijo({ ...porteroFijo, [ladoF]: e.target.checked }); setEquiposDraft(true) }} style={{ width: 24, height: 24, accentColor: 'var(--primary)' }} />
+                  </label>
+                </>
+              )}
 
-          {/* Colores + Rotaciones */}
-          {(rotacionA || rotacionB) && (
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24, marginBottom: 24 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>⚽ Colores y rotaciones</div>
-                <ButtonGroup gap={8} style={{ flexWrap: 'wrap' }}>
-                  <button onClick={swapColores} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px' }}>↔ Cambiar colores</button>
-                  <button onClick={() => { aleatorizarRotacion('A'); aleatorizarRotacion('B') }} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px', color: 'var(--amber)', borderColor: 'var(--warn-line)' }}>
-                    🎲 Aleatorizar rotaciones
+              <h2 className="subtitulo" style={{ margin: '20px 0 10px' }}>{ladoF ? 'Banca, en orden de entrada' : NOMBRE[lado]}</h2>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
+                {banca.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: 15 }}>{ladoF ? 'Sin suplentes.' : 'Todavía sin jugadores.'}</span>}
+                {banca.map((p, i) => (
+                  <button key={p.id} onClick={() => tocar(p.id)} aria-pressed={p.id === elegido} className={`btn ${p.id === elegido ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '0 16px' }}>
+                    {ladoF ? `${i + 1}. ` : ''}{p.username}
                   </button>
-                  <button onClick={guardarRotaciones} disabled={savingRotacion} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px', color: 'var(--primary)', borderColor: 'var(--primary-line)' }}>
-                    {savingRotacion ? '...' : '💾 Guardar'}
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 32 }}>
+                {!esMini && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    <button onClick={sortearTodo} className="btn btn-ghost" style={{ flex: '1 1 200px' }}>Sortear titulares y banca</button>
+                    <button onClick={cambiarColores} className="btn btn-ghost" style={{ flex: '1 1 140px' }}>Cambiar colores</button>
+                  </div>
+                )}
+                {(equiposDraft || equiposConfirmado) && (
+                  <button onClick={guardarEquiposAction} disabled={guardando || !equiposDraft} className={`btn ${equiposConfirmado ? 'btn-primary' : 'btn-ghost'}`}>
+                    {!equiposDraft ? '✓ Confirmados y guardados' : equiposConfirmado ? 'Guardar cambios' : 'Guardar borrador'}
                   </button>
-                </ButtonGroup>
+                )}
+                {!equiposConfirmado && (
+                  <button onClick={confirmarEquiposAction} disabled={guardando || sinEquipo.length > 0} className="btn btn-primary">
+                    {sinEquipo.length > 0 ? 'Reparte a todos para confirmar' : 'Confirmar y avisar a los jugadores'}
+                  </button>
+                )}
+                {equiposConfirmado && equiposDraft && <div style={{ color: 'var(--text-muted)', fontSize: 14 }}>Ya están confirmados: guardar no manda otro aviso.</div>}
+                <button onClick={resetearEquiposAction} disabled={guardando} style={{ minHeight: 44, background: 'none', border: 0, color: 'var(--red)', cursor: 'pointer', fontWeight: 600 }}>Borrar los equipos</button>
               </div>
-              <div className="form-2col">
-                {rotacionA && <RotacionPanel equipo="A" rotacion={rotacionA} setRotacion={setRotacionA} accent="var(--primary)" jugadores={equipoA.map(j => j.username)} />}
-                {rotacionB && <RotacionPanel equipo="B" rotacion={rotacionB} setRotacion={setRotacionB} accent="var(--amber)" jugadores={equipoB.map(j => j.username)} />}
-              </div>
-            </div>
+            </>
           )}
 
           {/* Resultado */}
-          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24, marginBottom: 24 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>Resultado del partido</div>
+          <details>
+            <summary className="fila">Marcador</summary>
+            <div style={{ padding: '16px 0 24px' }}>
             {equiposPartido.tipo === 'minitorneo' ? (
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                 {([
@@ -570,7 +407,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>
-                    {rotacionA ? (rotacionA.color === 'blanco' ? '🤍' : '🖤') : 'A'}
+                    🤍
                   </span>
                   <input type="number" min={0} max={99} value={golesA} onChange={e => setGolesA(e.target.value)} placeholder="0" style={{ width: 56, textAlign: 'center' }} />
                 </div>
@@ -578,7 +415,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input type="number" min={0} max={99} value={golesB} onChange={e => setGolesB(e.target.value)} placeholder="0" style={{ width: 56, textAlign: 'center' }} />
                   <span className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>
-                    {rotacionB ? (rotacionB.color === 'blanco' ? '🤍' : '🖤') : 'B'}
+                    🖤
                   </span>
                 </div>
                 <button onClick={guardarResultadoAction} disabled={golesA === '' || golesB === ''} className="btn btn-ghost" style={{ fontSize: 12, padding: '8px 14px' }}>
@@ -591,11 +428,13 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
                 )}
               </div>
             )}
-          </div>
+            </div>
+          </details>
 
           {/* Evaluaciones */}
-          {conVotacion && <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>Evaluaciones entre pares</div>
+          {conVotacion && <details>
+            <summary className="fila">Votación{evaluacionesAbiertas ? ' (abierta)' : ''}</summary>
+            <div style={{ padding: '16px 0 24px' }}>
             <ButtonGroup gap={8} style={{ flexWrap: 'wrap', marginBottom: 8 }}>
               {!evaluacionesAbiertas ? (
                 <>
@@ -619,9 +458,24 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
                 ? 'Los jugadores pueden votar reconocimientos. Al cerrar, se asignan badges.'
                 : 'Al abrir, los jugadores confirmados pueden votar reconocimientos entre pares.'}
             </div>
-          </div>}
+            </div>
+          </details>}
         </>
       )}
+    </div>
+  )
+}
+
+function Contador({ texto, valor, min, max, onChange }: { texto: string; valor: number; min: number; max: number; onChange: (n: number) => void }) {
+  const boton = (n: number, signo: string, nombre: string) => (
+    <button type="button" aria-label={`${nombre} ${texto.toLowerCase()}`} disabled={n < min || n > max} onClick={() => onChange(n)} className="btn btn-ghost" style={{ width: 48, padding: 0, fontSize: 20 }}>{signo}</button>
+  )
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 56 }}>
+      <span style={{ flex: 1, fontWeight: 600 }}>{texto}</span>
+      {boton(valor - 1, '−', 'Menos')}
+      <span aria-live="polite" style={{ width: 28, textAlign: 'center', fontWeight: 800, fontSize: 20 }}>{valor}</span>
+      {boton(valor + 1, '+', 'Más')}
     </div>
   )
 }

@@ -31,7 +31,12 @@ export async function persistirEquipos(
   admin: Admin,
   partido_id: string,
   clubId: string,
-  teams: { equipoA: { id: string }[]; equipoB: { id: string }[]; equipoC?: { id: string }[] }
+  // Cada lista va en orden: arquero, líneas y banca.
+  teams: {
+    equipoA: { id: string }[]; equipoB: { id: string }[]; equipoC?: { id: string }[]
+    formaciones?: { A?: string; B?: string }
+    porteroFijo?: { A?: boolean; B?: boolean }
+  }
 ): Promise<{ ok: boolean; error?: string; status?: number; totales: number[] }> {
   const esMinitorneo = !!teams.equipoC
 
@@ -39,7 +44,7 @@ export async function persistirEquipos(
   // equipos de un partido de otro club, o meter en ellos a gente de otro.
   const pedidos = [teams.equipoA, teams.equipoB, teams.equipoC].flatMap(l => (l ?? []).map(p => p.id))
   const [{ data: propio }, { data: delClub }] = await Promise.all([
-    admin.from('partidos').select('id').eq('id', partido_id).eq('club_id', clubId).maybeSingle(),
+    admin.from('partidos').select('id, equipos_confirmados').eq('id', partido_id).eq('club_id', clubId).maybeSingle(),
     admin.from('profiles').select('id').eq('club_id', clubId),
   ])
   if (!propio) return { ok: false, error: 'Partido no encontrado', status: 404, totales: [] }
@@ -50,16 +55,25 @@ export async function persistirEquipos(
   if (!pedidos.every(id => miembros.has(id) || (invitadosIds ?? []).some((i: { id: string }) => i.id === id))) {
     return { ok: false, error: 'Hay jugadores que no son de este partido', status: 400, totales: [] }
   }
+  if (new Set(pedidos).size !== pedidos.length) {
+    return { ok: false, error: 'Hay un jugador repetido', status: 400, totales: [] }
+  }
   const invSet = new Set((invitadosIds ?? []).map((i: { id: string }) => i.id))
 
   // FK on delete set null clears invitados.equipo_id automatically.
   await admin.from('equipos').delete().eq('partido_id', partido_id).eq('club_id', clubId)
 
-  const { data: tA } = await admin.from('equipos').insert({ club_id: clubId, partido_id, nombre: 'A', color: 'blanco' }).select().single()
-  const { data: tB } = await admin.from('equipos').insert({ club_id: clubId, partido_id, nombre: 'B', color: 'negro' }).select().single()
-  const tC = esMinitorneo
-    ? (await admin.from('equipos').insert({ club_id: clubId, partido_id, nombre: 'C', color: 'morado' }).select().single()).data
-    : null
+  // Retocar equipos ya confirmados no los devuelve a borrador.
+  const confirmado = !!(propio as { equipos_confirmados?: boolean }).equipos_confirmados
+  const crear = async (nombre: 'A' | 'B' | 'C', color: string, lista: { id: string }[]) => (await admin.from('equipos').insert({
+    club_id: clubId, partido_id, nombre, color, confirmado,
+    alineacion: (lista ?? []).map(p => p.id),
+    formacion: nombre === 'C' ? null : teams.formaciones?.[nombre] ?? null,
+    portero_fijo: nombre === 'C' ? false : teams.porteroFijo?.[nombre] ?? false,
+  }).select().single()).data
+  const tA = await crear('A', 'blanco', teams.equipoA)
+  const tB = await crear('B', 'negro', teams.equipoB)
+  const tC = teams.equipoC ? await crear('C', 'morado', teams.equipoC) : null
 
   if (!tA || !tB || (esMinitorneo && !tC)) return { ok: false, error: 'Error creando equipos', totales: [] }
 

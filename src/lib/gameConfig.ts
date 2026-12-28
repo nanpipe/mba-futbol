@@ -3,8 +3,8 @@
 // Single source of truth for keys, defaults and labels (server + admin UI).
 
 export const GAME_CONFIG = [
-  { key: 'cupos_default',        label: 'Cupos partido normal',     desc: 'Jugadores por partido normal',           def: '14', min: 2,  max: 30 },
-  { key: 'cupos_minitorneo',     label: 'Cupos minitorneo',         desc: 'Jugadores por minitorneo (3 equipos)',   def: '21', min: 6,  max: 30 },
+  { key: 'cupos_default',        label: 'Cupos partido normal',     desc: 'Jugadores por partido normal',           def: '14', min: 2,  max: 40 },
+  { key: 'cupos_minitorneo',     label: 'Cupos minitorneo',         desc: 'Jugadores por minitorneo (3 equipos)',   def: '21', min: 6,  max: 40 },
   { key: 'max_invitados',        label: 'Invitados por jugador',    desc: 'Máximo de invitados por jugador/partido', def: '3',  min: 0,  max: 10 },
   { key: 'hora_partido_default', label: 'Hora de partido',          desc: 'Hora por defecto al crear partidos (HH:MM)',    def: '19:00' },
   { key: 'hora_apertura_default', label: 'Hora de apertura',        desc: 'Hora por defecto de apertura de inscripciones (HH:MM)', def: '10:00' },

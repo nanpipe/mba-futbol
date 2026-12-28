@@ -138,7 +138,7 @@ function TEMPORADA() {
   return t
 }
 
-const TABLES = { profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], alineacion_votos: () => [], invitados_guardados: () => [] }
+const TABLES = { profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], invitados_guardados: () => [] }
 
 function parseVal(v) {
   if (v === 'null') return null; if (v === 'true') return true; if (v === 'false') return false

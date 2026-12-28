@@ -16,7 +16,6 @@ export const MODULOS = [
   { key: 'usar_pulgares',         nombre: 'Pulgares',           descripcion: 'Pulgar arriba o abajo dentro de la votación',      defectoClubNuevo: true },
   { key: 'usar_rating',           nombre: 'Puntaje',            descripcion: 'Calcular y mostrar el puntaje de cada jugador',    defectoClubNuevo: true },
   { key: 'usar_minitorneo',       nombre: 'Minitorneo',         descripcion: 'Partidos de tres equipos',                         defectoClubNuevo: false },
-  { key: 'usar_votos_alineacion', nombre: 'Voto de alineación', descripcion: 'Votar si los equipos quedaron parejos',            defectoClubNuevo: false },
   { key: 'usar_wrapped',          nombre: 'Wrapped',            descripcion: 'Resumen del año para compartir',                   defectoClubNuevo: false },
 ] as const
 

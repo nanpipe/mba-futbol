@@ -14,7 +14,6 @@ import { EvaluationCTA } from '@/components/EvaluationCTA'
 import { MatchResultCard, type MatchBadge, type MovimientoPuntaje } from '@/components/MatchResultCard'
 import { useInstallState, InstallInterstitial, InstallNagModal, InstallBanner } from '@/components/InstallGate'
 import { MisInvitados } from '@/components/MisInvitados'
-import { AlineacionVoto } from '@/components/AlineacionVoto'
 import { esHoraDePartido, fechaColombia } from '@/lib/promoHora'
 import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
 import { AvisoFoto } from '@/components/AvisoFoto'
@@ -1031,9 +1030,6 @@ export default function HomePage() {
                     <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>No estás asignado a ningún equipo.</div>
                   )}
 
-                  {moduloActivo(club.settings, 'usar_votos_alineacion') && esBorrador && miInscripcion?.estado === 'confirmado' && ventana?.partido && (
-                    <AlineacionVoto partidoId={ventana.partido.id} />
-                  )}
                 </div>
               )
             })()}

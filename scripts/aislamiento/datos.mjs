@@ -99,7 +99,6 @@ function deClub(k) {
       { id: uid(k, 501), club_id, fecha: dia(-5), tipo: 'gasto', monto: -10, partido_id: null, encargado_id: I.jug, concepto: `${m}Gasto` },
     ]),
     inserta('invitados_guardados', [{ id: I.guardado, club_id, player_id: I.jug, nombre: `${m}Guardado`, email: `g@${m}.test` }]),
-    inserta('alineacion_votos', [{ id: uid(k, 620), club_id, partido_id: I.futuro, player_id: I.jug2, voto: -1, comentario: `${m}Comentario` }]),
     inserta('push_subscriptions', ['super', 'admin', 'jug', 'jug2', 'jug3'].map((r, n) => ({ id: uid(k, 630 + n), club_id, player_id: I[r], endpoint: `https://${m}.push.test/${r}`, ...LLAVES }))),
     inserta('notificaciones_pendientes', [{ id: uid(k, 640), club_id, player_id: I.jug, email: `${m}_jug@${m}.test`, username: `${m}_jug`, partido_id: I.futuro, fecha_partido: dia(3), tipo: 'promovido', enviado: true }]),
     inserta('activity_log', [{ id: uid(k, 650), club_id, user_id: I.jug, username: `${m}_jug`, accion: 'baja_partido', detalles: { partido_id: I.pasado, nota: `${m}Log` }, ip: k === 'a' ? '198.51.100.1' : '203.0.113.99' }]),

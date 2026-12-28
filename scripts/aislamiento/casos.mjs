@@ -75,8 +75,6 @@ export const CASOS = [
   adminPost('enviar_notif_prueba', undefined, { cambia: false, ve: 'subsTotal' }),
   adminPost('disparar_cron', undefined, { cambia: false, ve: '"ok":true' }),
 
-  get('alineacion-votos', I => `?partido_id=${I.futuro}`, { q: 'admin', ve: 'aaaComentario' }),
-  env('POST', 'alineacion-votos', I => ({ partido_id: I.futuro, voto: 1 }), { q: 'jug', cambia: true }),
   get('auth/callback', () => '?code=x&next=/', { q: 'jug', espera: 307 }),
   env('POST', 'auth/log-login', () => ({}), { q: 'jug' }),
   env('POST', 'auth/recuperar-usuario', I => ({ email: I.correo }), { q: 'jug', correoPropio: true }),

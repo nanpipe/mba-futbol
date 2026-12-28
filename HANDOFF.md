@@ -105,7 +105,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261226_perfil_por_club.sql` | corrida (2026-12-26) | resultado `0 · 8 · 0 · mba` |
 | `20261227_perfil_por_club_cierre.sql` | corrida (2026-12-27) | El usuario confirmó el resultado esperado: `false · false · true · true` |
 | `20261228_mudanza_dominio.sql` | **a medias** (2026-12-27) | Parte 2 corrida: pg_cron apunta a `futbolmba.com`. Falta el borrado de la parte 1, con corte `2026-12-26 17:33-05` |
-| `20261229_quitar_balanceador.sql` | **pendiente** en staging y producción | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
+| `20261229_quitar_balanceador.sql` | **staging: a medias** (2026-12-27, falta volver a correrla por `alineacion_votos`) · **producción: pendiente** | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, `alineacion_votos`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
 
 ---
 
@@ -121,7 +121,7 @@ No solo escondía decimales, **congelaba el rating**: 3.00 − 0.02 = 2.98 se gu
 `20260917_habilidad_precision.sql` amplía la columna a 3 decimales y reconstruye cada rating desde el ledger (3.0 + suma de deltas). No requiere cambios de código. Después de correrla, los ratings van a cambiar visiblemente.
 
 ### 5.2 Balanceador — quitado (2026-12-27, solo en `staging`)
-Decisión del usuario: los equipos se arman a mano. Fuera Gemini, el reparto automático y el borrador que armaba el cron a la hora promo. En Equipos salen los confirmados "por repartir" (`accion: 'jugadores'` en `/api/equipos`, lógica en `lib/equipos.ts`). `GEMINI_API_KEY` ya no se usa. **`20261229` va DESPUÉS del código, al revés de la regla normal.** `supabase/auditoria_tablas.sql` (solo lectura) lista las tablas y marca las que la app no conoce.
+Decisión del usuario: los equipos se arman a mano. Fuera Gemini, el reparto automático y el borrador que armaba el cron a la hora promo. En Equipos salen los confirmados "por repartir" (`accion: 'jugadores'` en `/api/equipos`, lógica en `lib/equipos.ts`). `GEMINI_API_KEY` ya no se usa. También se quitó el voto de alineación. **`20261229` va DESPUÉS del código, al revés de la regla normal.** `supabase/auditoria_tablas.sql` (solo lectura) lista las tablas y marca las que la app no conoce.
 
 ### 5.3 Anonimato de los pulgares — resuelto (2026-09-18)
 `player_thumbs` conserva `thumbs club read` (SELECT, `{authenticated}`): cualquier jugador con sesión puede leer la tabla, que trae `votante_id` y `votado_id`, o sea **quién le puso pulgar abajo a quién**. La pantalla de evaluación dice "Anónimo y opcional".
@@ -132,7 +132,7 @@ Importa más desde el 2026-09-17: hasta entonces los pulgares se guardaban y no 
 
 `20260917_thumbs_sin_politicas.sql` lo cerró por barrido: `player_thumbs` queda con RLS activo y cero políticas. Comprobar con una sesión de jugador normal que `SELECT count(*) FROM public.player_thumbs` devuelve 0.
 
-Misma situación, sin filtración de datos sensibles y por tanto sin urgencia: `equipos`, `equipo_jugadores`, `clubs`, `alineacion_votos`, `rating_events`, `invitados_guardados` y `badges_revocados` conservan SELECT para `{authenticated}` y el navegador tampoco los lee.
+Misma situación, sin filtración de datos sensibles y por tanto sin urgencia: `equipos`, `equipo_jugadores`, `clubs`, `rating_events`, `invitados_guardados` y `badges_revocados` conservan SELECT para `{authenticated}` y el navegador tampoco los lee.
 
 ### 5.5 Medir el sesgo de los pulgares — pendiente
 Quitar el premio por asistir deja la deriva casi en cero **si** los 👍 y 👎 están equilibrados (7 años hasta el techo, o sea nunca). Si el club da 70/30, la deriva sigue en 0.5 años. No sabemos la proporción real; hay que medirla, no suponerla:

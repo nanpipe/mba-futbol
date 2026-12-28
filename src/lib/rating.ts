@@ -235,7 +235,8 @@ export async function applyMatchRatings(
 
   const likes = new Map<string, number>()
   const dislikes = new Map<string, number>()
-  for (const t of (thumbsRes.data ?? []) as { votado_id: string; value: number }[]) {
+  // Con pocos votantes, un cambio en el puntaje diría quién votó: no cuentan.
+  for (const t of (alcanzoQuorum ? thumbsRes.data ?? [] : []) as { votado_id: string; value: number }[]) {
     const m = t.value === 1 ? likes : dislikes
     m.set(t.votado_id, (m.get(t.votado_id) ?? 0) + 1)
   }

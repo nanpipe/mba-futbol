@@ -20,6 +20,7 @@ import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
 import { Numero } from '@/components/Numero'
 import { festejo } from '@/lib/festejo'
 import { Tiquete } from '@/components/Tiquete'
+import { enlaceCalendario } from '@/lib/calendario'
 import type { EquipoCancha } from '@/components/Cancha'
 import { EquiposPartido } from '@/components/EquiposPartido'
 import { Segmentado } from '@/components/Segmentado'
@@ -749,6 +750,12 @@ export default function HomePage() {
                     </div>
                     {miInscripcion.estado !== 'confirmado' && (
                       <div style={{ fontWeight: 500, fontSize: 15, marginTop: 8 }}>Te avisamos si entra un cupo.</div>
+                    )}
+                    {miInscripcion.estado === 'confirmado' && !enJuego && ventana.partido.hora && (
+                      <a href={enlaceCalendario({ ...ventana.partido, hora: ventana.partido.hora }, install.isIos)} target="_blank" rel="noopener noreferrer"
+                        className="btn btn-ghost" style={{ width: '100%', marginTop: 12 }}>
+                        <Icono n="reloj" /> Agregar al calendario
+                      </a>
                     )}
                   </>
                 ) : enJuego ? null : (

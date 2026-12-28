@@ -502,6 +502,21 @@ await paso('reglas: con pocos votantes no se dice quién iba ganando', async () 
   assert.ok(d.resultados.length)
   for (const x of d.resultados) assert.deepEqual([x.ganador, x.votos, x.abstenciones, x.ganadores.length], ['—', 0, 0, 0])
 })
+await paso('reglas: los pulgares solo cuentan si votó suficiente gente', async () => {
+  const motivos = async minimo => {
+    await db.exec(`delete from app_settings where club_id='${A}' and key in ('reco_min_votantes', 'reco_thumbs_paso');
+      insert into app_settings (club_id, key, value) values ('${A}', 'reco_min_votantes', '"${minimo}"'), ('${A}', 'reco_thumbs_paso', '"1"')`)
+    const r = await adminA({ accion: 'recalcular_partido', partido_id: IA.pasado })
+    assert.equal(r.status, 200, r.texto)
+    return JSON.stringify((await fila(`select motivos from rating_events where partido_id='${IA.pasado}' and player_id='${IA.jug2}'`)).motivos)
+  }
+  assert.ok(!(await motivos(8)).includes('👍'))
+  assert.ok((await motivos(1)).includes('👍'))
+})
+await paso('calendario: rechaza saltos de línea y horas falsas', async () => {
+  for (const q of ['fecha=2027-01-07&hora=19:00&lugar=x%0D%0AATTENDEE:y', 'fecha=2027-01-07&hora=99:00', 'fecha=ayer&hora=19:00'])
+    assert.equal((await enA('GET', `/api/calendario?${q}`, undefined, 'jug')).status, 400, q)
+})
 await paso('reglas: "Deshacer" devuelve el cupo si nadie lo tomó', async () => {
   await db.exec(`delete from inscripciones where partido_id='${IA.futuro}' and estado='espera'`)
   const r = json(await adminA({ accion: 'remover_partido', player_id: IA.jug2, partido_id: IA.futuro }))

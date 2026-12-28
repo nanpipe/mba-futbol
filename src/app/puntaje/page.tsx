@@ -358,7 +358,7 @@ export default function PuntajePage() {
             <Regla valor={-STEP} texto="Cada reconocimiento malo"
               detalle={negativos.map(b => `${b.emoji} ${b.nombre}`).join(' · ')} />
             <Regla valor={+STEP} texto={`Cada ${reglas.thumbsPaso} 👍 que te den`}
-              detalle={`Sueltos no mueven nada. Con ${reglas.thumbsPaso * 2} son dos escalones. Los 👍 y los 👎 se cuentan por separado, no se restan entre sí.`} />
+              detalle={`Sueltos no mueven nada. Con ${reglas.thumbsPaso * 2} son dos escalones. Los 👍 y los 👎 se cuentan por separado, no se restan entre sí. Si votan menos de ${datos.quorum.minVotantes}, no cuentan: así nadie adivina quién votó.`} />
             <Regla valor={-STEP} texto={`Cada ${reglas.thumbsPaso} 👎 que te den`} />
             {castigoActivo && (
               <Regla valor={-STEP} texto="Jugar y no evaluar a nadie"

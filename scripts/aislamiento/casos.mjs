@@ -75,6 +75,7 @@ export const CASOS = [
   env('POST', 'auth/resolver', I => ({ accion: 'recuperar', valor: I.usuario }), { q: 'jug', nombre: 'recuperar', correoPropio: true, ve: '"ok":true' }),
   env('POST', 'auth/stamp-registro', () => ({}), { q: 'jug' }),
   get('club', undefined, { q: 'jug', ve: 'aaaCiudad' }),
+  get('calendario', () => '?fecha=2027-01-07&hora=19:00&lugar=La%2070', { q: 'jug', ve: 'DTSTART:20270108T000000Z' }),
   get('cron/notificaciones', undefined, { q: 'super', espera: 401 }),
   get('equipos', I => `?partido_id=${I.futuro}`, { q: 'jug', ve: 'aaa_jug' }),
   env('POST', 'equipos', I => ({ accion: 'jugadores', partido_id: I.futuro }), { q: 'admin', nombre: 'jugadores', ve: 'aaa_' }),

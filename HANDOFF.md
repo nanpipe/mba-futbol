@@ -107,6 +107,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261228_mudanza_dominio.sql` | **a medias** (2026-12-27) | Parte 2 corrida: pg_cron apunta a `futbolmba.com`. Falta el borrado de la parte 1, con corte `2026-12-26 17:33-05` |
 | `20261229_quitar_balanceador.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, `alineacion_votos`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
 | `20261230_formacion.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | `equipos.formacion` y `equipos.alineacion`. Va ANTES del código; el código viejo no las mira. |
+| `20270101_arranque_en_3.sql` | **staging: opcional** · **producción: pendiente** | Año nuevo: en MBA, quien está bajo 3.0 sube a 3.0 (el valor viejo queda en `activity_log`). UNA vez, antes del primer partido de 2027. `recalcularRatings` ya lo respeta, pero ese cambio está en `staging`: hasta que llegue a `main`, NO usar "recalcular puntajes" en producción. |
 
 ---
 

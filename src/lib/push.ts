@@ -2,7 +2,7 @@ import webpush from 'web-push'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 webpush.setVapidDetails(
-  process.env.VAPID_SUBJECT || 'mailto:admin@futbol.niebla.co',
+  process.env.VAPID_SUBJECT || 'mailto:admin@futbolmba.com',
   process.env.NEXT_PUBLIC_PUSHER_APP_KEY!,
   process.env.PUSHER_APP_SECRET!
 )

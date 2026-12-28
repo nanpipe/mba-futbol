@@ -46,7 +46,7 @@ LIMIT 20;
 SELECT jobid, jobname, command FROM cron.job;
 -- The command should look like:
 --   select net.http_get(
---     url := 'https://futbol.niebla.co/api/cron/notificaciones',
+--     url := 'https://futbolmba.com/api/cron/notificaciones',
 --     headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
 --   );
 -- Verify the secret here EXACTLY equals Vercel env CRON_SECRET. Mismatch → 401.
@@ -66,7 +66,7 @@ SELECT jobid, jobname, command FROM cron.job;
 --   '0 17 * * *',                       -- every day 17:00 UTC (noon Colombia)
 --   $$
 --   select net.http_get(
---     url := 'https://futbol.niebla.co/api/cron/notificaciones',
+--     url := 'https://futbolmba.com/api/cron/notificaciones',
 --     headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
 --   );
 --   $$

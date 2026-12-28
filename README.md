@@ -42,8 +42,7 @@ App de registro para partidos de fútbol. Martes y viernes, 7pm.
 1. Entra a [resend.com](https://resend.com) y crea una cuenta gratuita.
 2. Ve a **API Keys** y crea una nueva clave.
 3. Cópiala como `RESEND_API_KEY`.
-4. **Para producción**: verifica tu dominio en Resend → Domains.
-   - **Para pruebas**: usa `onboarding@resend.dev` como `RESEND_FROM_EMAIL` (solo envía a tu email registrado en Resend).
+4. El remitente es `noreply@futbolmba.com` (`src/lib/email.ts`): la llave tiene que ser de la cuenta de Resend con ese dominio verificado.
 
 ### 3. Variables de entorno locales
 

@@ -226,6 +226,7 @@ Idea sin aprobar: `docs/v2-canchas.md`.
 - **Tutorial en `/ayuda`**, por perfil. Si cambia una regla, cambiar ahí y en `docs/perfiles`.
 - **Seguridad en cada cambio:** `.claude/skills/seguridad/SKILL.md`, enlazada en `CLAUDE.md`.
 - `npm audit` queda con 5 avisos altos que vienen de `resend` 4 (convertir HTML a texto). Ese código solo corre con correos hechos en React y aquí no hay; se quitan subiendo a `resend` 6, con prueba de correo real.
+- `CRON_SECRET` de producción cambiado el 2026-12-28 en Vercel y pg_cron; el cron responde 200 (confirmado por el usuario).
 - Ideas sin aprobar: `docs/investigacion-apps.md`.
 
 ## 6. Decisiones de producto vigentes

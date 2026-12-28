@@ -32,6 +32,12 @@ Settings → Environment Variables. A cada variable de abajo que ya exista se le
 | `NEXT_PUBLIC_PUSHER_APP_KEY`, `PUSHER_APP_SECRET` | par nuevo: `npx web-push generate-vapid-keys` |
 | `CRON_SECRET`, `INTERNAL_API_SECRET` | dos valores nuevos al azar |
 
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` lleva la clave `anon`/`publishable`; la `service_role`/`sb_secret_` va **solo** en
+`SUPABASE_SERVICE_ROLE_KEY`. Todo lo que empieza por `NEXT_PUBLIC_` queda a la vista en el navegador.
+
+Las variables se toman al construir: después de cambiarlas hay que hacer Redeploy, y del despliegue cuya
+fuente diga `staging` (no `main`).
+
 Settings → Deployment Protection → apagar "Vercel Authentication": si no, el
 celular pide cuenta de Vercel y las notificaciones internas fallan.
 

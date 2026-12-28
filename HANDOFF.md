@@ -11,7 +11,7 @@ Varias sesiones de Claude trabajan este repo (local en Windows y cloud). **GitHu
 1. **Al empezar:** `git pull`, `npm install` (activa el hook que bloquea secretos), leer este archivo.
 2. **Al terminar:** push y actualizar este archivo si cambió el estado.
 3. **Un dueño por área** (ver §3). Si una tarea toca un archivo de otra área, se coordina con el usuario antes.
-4. **`main` despliega solo a Vercel, y es producción.** Staging en montaje: ver `docs/staging.md`. En GitHub solo viven `main` y `staging`: las ramas de trabajo se borran al integrarse, y **no se sube ninguna** hasta que las variables de Preview en Vercel apunten a `mba-staging`. Nunca `push --force`. Antes de push: `git pull --rebase`.
+4. **`main` despliega solo a Vercel, y es producción.** Staging: `staging.futbolmba.com`, rama `staging`, base propia (`mba-staging`); ver `docs/staging.md`. En GitHub solo viven `main` y `staging`: las ramas de trabajo se borran al integrarse, y **no se sube ninguna** hasta que las variables de Preview en Vercel apunten a `mba-staging`. Nunca `push --force`. Antes de push: `git pull --rebase`.
 5. **Migraciones SQL:**
    - Las corre **el usuario**, a mano, en el SQL editor de Supabase. Ninguna sesión tiene acceso a la base.
    - **Nunca hacer push de código que dependa de una migración que el usuario no ha confirmado haber corrido.** Primero SQL, luego código.

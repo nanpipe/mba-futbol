@@ -70,7 +70,7 @@ Asignar con el usuario. Hasta que se asigne, preguntar antes de tocar:
 | Área | Archivos principales | Dueño |
 |---|---|---|
 | Rating y reconocimientos | `lib/rating.ts`, `lib/reconocimientos.ts`, `api/evaluaciones`, `evaluar/` | cloud (commits 2026-09-17) |
-| Balanceador de equipos | `lib/teamDraft.ts`, `lib/teamBalancer.ts`, `api/equipos`, `TabEquipos` | _sin asignar_ |
+| Equipos | `lib/equipos.ts`, `lib/alineacion.ts`, `api/equipos`, `TabEquipos` | _sin asignar_ |
 | Cierre de partido / cron | `lib/partidoCierre.ts`, `api/cron/notificaciones`, `CierrePartidoCard` | local |
 | Seguridad / RLS / storage | `supabase/migrations/*policies*`, rutas `api/auth/*` | _coordinar_ |
 
@@ -105,6 +105,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261226_perfil_por_club.sql` | corrida (2026-12-26) | resultado `0 · 8 · 0 · mba` |
 | `20261227_perfil_por_club_cierre.sql` | corrida (2026-12-27) | El usuario confirmó el resultado esperado: `false · false · true · true` |
 | `20261228_mudanza_dominio.sql` | **a medias** (2026-12-27) | Parte 2 corrida: pg_cron apunta a `futbolmba.com`. Falta el borrado de la parte 1, con corte `2026-12-26 17:33-05` |
+| `20261229_quitar_balanceador.sql` | **pendiente** en staging y producción | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
 
 ---
 
@@ -119,23 +120,8 @@ No solo escondía decimales, **congelaba el rating**: 3.00 − 0.02 = 2.98 se gu
 
 `20260917_habilidad_precision.sql` amplía la columna a 3 decimales y reconstruye cada rating desde el ledger (3.0 + suma de deltas). No requiere cambios de código. Después de correrla, los ratings van a cambiar visiblemente.
 
-### 5.2 Balanceador — decisión pendiente del usuario
-**Estado 2026-10:** el club reclamó que los equipos salen desbalanceados y que el borrador automático sale peor que el botón "Balancear". Se le pasó al usuario `supabase/auditoria_balanceador.sql` (solo lectura, 6 bloques: origen de cada armado, diferencia de goles, votos de alineación, comentarios, dispersión de rating, posiciones) y **estamos esperando que lo corra y comparta los resultados**. Recomendación ya dada: la opción B de abajo (optimizador determinista que prueba todas las combinaciones, con reglas estructuradas y balance por posición, avisos visibles y re-armado cuando cambia la lista).
-
-Diagnóstico (2026-09-12, datos de producción):
-- 23 de 38 jugadores en 3.00 exacto: el rating no distingue a nadie. Parte de la causa es §5.1.
-- `player_knowledge.skill_override`: 21 medium, 10 unknown, 2 high.
-- Solo 2 porteros registrados.
-- 12 notas de feedback en texto libre con apodos ("Melo") que no coinciden con los usernames (`melo8`). Reglas como "separar Melo y Alexis" se ignoraron.
-- El prompt redondea a 1 decimal, usa temperatura 0.7 y pide "introduce variedad natural".
-- 2026-09-08: Gemini falló y entró el snake draft (con empates = orden arbitrario). 2026-09-11: Gemini, y el admin re-guardó 4 veces.
-
-Propuesta: optimizador determinista en vez de Gemini:
-- nivel base de 1–5 estrellas por jugador, puesto por el admin, combinado con el rating;
-- reglas estructuradas ("separar A y B", "juntar A y B") en lugar de texto libre;
-- balance por posición y un portero por lado;
-- rotación respecto al partido anterior;
-- una explicación visible de por qué quedó así.
+### 5.2 Balanceador — quitado (2026-12-27, solo en `staging`)
+Decisión del usuario: los equipos se arman a mano. Fuera Gemini, el reparto automático y el borrador que armaba el cron a la hora promo. En Equipos salen los confirmados "por repartir" (`accion: 'jugadores'` en `/api/equipos`, lógica en `lib/equipos.ts`). `GEMINI_API_KEY` ya no se usa. **`20261229` va DESPUÉS del código, al revés de la regla normal.** `supabase/auditoria_tablas.sql` (solo lectura) lista las tablas y marca las que la app no conoce.
 
 ### 5.3 Anonimato de los pulgares — resuelto (2026-09-18)
 `player_thumbs` conserva `thumbs club read` (SELECT, `{authenticated}`): cualquier jugador con sesión puede leer la tabla, que trae `votante_id` y `votado_id`, o sea **quién le puso pulgar abajo a quién**. La pantalla de evaluación dice "Anónimo y opcional".
@@ -273,7 +259,7 @@ Idea sin aprobar: `docs/v2-canchas.md`.
   - **`GET ?accion=fondo` devuelve 500 si la consulta falla**, en vez de un payload vacío como el resto de los GET del panel. Un fondo en $ 0 con cara de dato correcto es peor que una pantalla que dice que algo se rompió.
   - La tabla queda con **RLS y cero políticas**: una de lectura para `{authenticated}` publicaría la plata del club a cualquier jugador con sesión. Decisión del usuario: el fondo lo ven solo admins y superadmin, y **registrar gastos también lo pueden hacer los admins**, no solo el superadmin.
   - Carga de la historia: `supabase/correcciones/20261112_fondo_historia.sql`, idempotente, con dos fechas corregidas (la lista decía 20 may y 19 ago; los partidos fueron el 19 y el 18) y un guard final que **aborta si lo recaudado no da 627.000**.
-- **Hora promo del club** (default 2 PM): se promueven invitados, se arma borrador de equipos automático (sin confirmar), se avisa a admins y jugadores, y el home deja de mostrar el partido anterior.
+- **Hora promo del club** (default 2 PM): se promueven invitados y el home deja de mostrar el partido anterior.
 - **Cierre de partido:**
   - El partido se ve hasta hora + 1 h. Desde el inicio se ocultan inscribirse / cancelar / invitados.
   - A hora + 1 h: con **más de 12 confirmados** (invitados incluidos) se marca jugado y abren votaciones solas. Si no, se pregunta a los admins por push.

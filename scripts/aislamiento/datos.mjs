@@ -17,7 +17,7 @@ export function ids(club) {
     super: u(1), admin: u(2), jug: u(3), jug2: u(4), jug3: u(5), pend: u(6), ban: u(7),
     futuro: u(100), pasado: u(101), votacion: u(102),
     eq1: u(200), eq2: u(201), eqp1: u(202), eqp2: u(203),
-    insJug: u(300), insEspera: u(302), invitado: u(400), fondo: u(500), feedback: u(600), guardado: u(700),
+    insJug: u(300), insEspera: u(302), invitado: u(400), fondo: u(500), guardado: u(700),
   }
 }
 export const P_USER = uid('c', 1)          // jugador en A, admin en B
@@ -98,8 +98,6 @@ function deClub(k) {
       { id: I.fondo, club_id, fecha: dia(-10), tipo: 'aporte', monto: k === 'a' ? 1111111 : 7654321, partido_id: I.pasado, encargado_id: I.jug, concepto: `${m}Aporte` },
       { id: uid(k, 501), club_id, fecha: dia(-5), tipo: 'gasto', monto: -10, partido_id: null, encargado_id: I.jug, concepto: `${m}Gasto` },
     ]),
-    inserta('balancer_feedback', [{ id: I.feedback, club_id, feedback: `${m}Feedback`, admin_id: I.admin }]),
-    inserta('player_knowledge', [{ id: uid(k, 610), club_id, username: `${m}_jug`, notes: `${m}Nota` }]),
     inserta('invitados_guardados', [{ id: I.guardado, club_id, player_id: I.jug, nombre: `${m}Guardado`, email: `g@${m}.test` }]),
     inserta('alineacion_votos', [{ id: uid(k, 620), club_id, partido_id: I.futuro, player_id: I.jug2, voto: -1, comentario: `${m}Comentario` }]),
     inserta('push_subscriptions', ['super', 'admin', 'jug', 'jug2', 'jug3'].map((r, n) => ({ id: uid(k, 630 + n), club_id, player_id: I[r], endpoint: `https://${m}.push.test/${r}`, ...LLAVES }))),

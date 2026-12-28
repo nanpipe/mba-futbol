@@ -16,7 +16,6 @@ import { channelsFor } from '@/lib/notifications'
 import { quorumDeSettings, HORA_RECORDATORIO_VOTAR } from '@/lib/reconocimientos'
 import { applyMatchRatings } from '@/lib/rating'
 import { notificarInvitadoConfirmado } from '@/lib/invitados'
-import { generarBorradorAuto } from '@/lib/teamDraft'
 import { notifyAdmins } from '@/lib/notifyAdmins'
 import { parsePromoHour, horaColombia, fechaColombia } from '@/lib/promoHora'
 
@@ -139,7 +138,6 @@ export async function GET(req: NextRequest) {
     recordatorio: 0, recordatorio_email: 0,
     cupos: 0,
     invitados: 0,
-    borradores: 0,
     recurrentes: 0,
     cierres_votacion: 0,
     liberados: 0,
@@ -693,7 +691,7 @@ export async function GET(req: NextRequest) {
   // ── Load upcoming partidos for remaining checks (dia_antes, cupos, invitados) ─
   const { data: partidos, error: partidosErr } = await admin
     .from('partidos')
-    .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_dia_antes_sent, notif_cupos_sent, cupos_total, evaluaciones_abiertas, equipos_confirmados, equipos_autogenerados, tipo, lugar')
+    .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_dia_antes_sent, notif_cupos_sent, cupos_total, evaluaciones_abiertas, equipos_confirmados, tipo, lugar')
     // Solo lo que este bloque atiende (hoy y mañana).
     .match(soloClub)
     .in('fecha', [hoyCol, mananaCol])
@@ -703,7 +701,7 @@ export async function GET(req: NextRequest) {
   // on this one query. It failed silently for months over a column that was
   // referenced in code but never migrated, so make it impossible to miss.
   if (partidosErr) {
-    console.error('[cron] partidos query FAILED — día-antes, cupos, invitados y borrador NO corrieron:', partidosErr.message)
+    console.error('[cron] partidos query FAILED — día-antes, cupos e invitados NO corrieron:', partidosErr.message)
     // activity_log.club_id is NOT NULL, and this failure affects every club, so
     // record it against each one — otherwise the row is dropped and the outage
     // stays invisible in the panel, which is exactly how the last one hid.
@@ -830,58 +828,6 @@ export async function GET(req: NextRequest) {
             try { await notificarInvitadoConfirmado(admin, inv.id) }
             catch (e) { console.error('[cron] notificarInvitadoConfirmado:', e) }
             results.invitados++
-          }
-        }
-      }
-
-      // ── Auto-draft the teams, once, after the guests are in ──────────────
-      // Runs only if nobody has built teams yet: never overwrite an admin's work.
-      const yaAutogenerado = (partido as { equipos_autogenerados?: boolean }).equipos_autogenerados
-      if (!yaAutogenerado && !partido.equipos_confirmados) {
-        const { count: yaHayEquipos } = await admin
-          .from('equipos').select('id', { count: 'exact', head: true }).eq('partido_id', partido.id)
-
-        if ((yaHayEquipos ?? 0) === 0) {
-          // Claim it first — the cron ticks every minute and the draft takes
-          // seconds (Gemini call), so a slow run would otherwise double-generate.
-          await admin.from('partidos').update({ equipos_autogenerados: true }).eq('id', partido.id)
-          try {
-            const res = await generarBorradorAuto(admin, partido.id, clubId)
-            if (res.ok) {
-              results.borradores++
-              await logActivity({
-                club_id: clubId,
-                accion: 'auto_borrador_equipos',
-                detalles: { partido_id: partido.id, jugadores: res.jugadores, source: res.source },
-              })
-              await notifyAdmins(
-                admin, clubId, 'equipos',
-                '🧩 Borrador de equipos listo',
-                `Se armaron los equipos del ${partido.dia_semana} con ${res.jugadores} jugadores. Revísalos y confírmalos.`
-              )
-              // Players see the suggestion and can say whether it looks even.
-              const { data: confirmadosIns } = await admin
-                .from('inscripciones').select('player_id')
-                .eq('partido_id', partido.id).eq('estado', 'confirmado')
-              const ids = (confirmadosIns ?? []).map((i: { player_id: string }) => i.player_id)
-              if (ids.length) {
-                const { data: subs } = await admin
-                  .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').in('player_id', ids)
-                await sendToMany(admin, subs ?? [], {
-                  title: '🧩 Alineación sugerida',
-                  body: moduloActivo(settings, 'usar_votos_alineacion')
-                    ? `Ya está la alineación del ${partido.dia_semana}. Míralo y dinos si te parece pareja.`
-                    : `Ya está la alineación del ${partido.dia_semana}.`,
-                  url: '/',
-                })
-              }
-            } else {
-              console.error('[cron] auto_borrador falló:', res.error)
-            }
-          } catch (e) {
-            // Falló antes de armar nada (p. ej. no se pudo leer un módulo): se reintenta.
-            await admin.from('partidos').update({ equipos_autogenerados: false }).eq('id', partido.id)
-            console.error('[cron] generarBorradorAuto:', e)
           }
         }
       }

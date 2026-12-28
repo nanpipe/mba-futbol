@@ -81,7 +81,7 @@ const ENV = {
   // Con --servir el navegador habla con Supabase, y la CSP deja pasar `localhost` pero no 127.0.0.1.
   NEXT_PUBLIC_SUPABASE_URL: SERVIR ? mock.url.replace('127.0.0.1', 'localhost') : mock.url, NEXT_PUBLIC_SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
   NEXT_PUBLIC_SITE_URL: APP, NEXT_PUBLIC_APP_URL: APP, CRON_SECRET: 'cron-falso', INTERNAL_API_SECRET: 'falso',
-  RESEND_API_KEY: 're_falsa', RESEND_FROM_EMAIL: 'prueba@local.test', RESEND_BASE_URL: mock.url, GEMINI_API_KEY: 'falsa',
+  RESEND_API_KEY: 're_falsa', RESEND_FROM_EMAIL: 'prueba@local.test', RESEND_BASE_URL: mock.url,
   NEXT_PUBLIC_PUSHER_APP_KEY: vapid.publicKey, PUSHER_APP_SECRET: vapid.privateKey, VAPID_SUBJECT: 'mailto:prueba@local.test',
 }
 { // Ninguna variable que use el código puede quedar sin valor falso.

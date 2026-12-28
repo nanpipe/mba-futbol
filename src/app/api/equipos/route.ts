@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
-import { type JugadorEquipo } from '@/lib/teamBalancer'
-import { cargarContexto, calcularEquipos, persistirEquipos } from '@/lib/teamDraft'
+import type { JugadorEquipo } from '@/types/admin'
+import { jugadoresDelPartido, persistirEquipos } from '@/lib/equipos'
 import { logActivity } from '@/lib/activityLog'
 import { getClubNombre } from '@/lib/club'
 
@@ -55,8 +55,7 @@ export async function GET(req: NextRequest) {
       avatar_url: null,
       posicion: 'cualquiera',
       habilidad: 3.0,
-      isInvitado: true,
-    } as JugadorEquipo)
+    })
   }
 
   return NextResponse.json({
@@ -81,20 +80,16 @@ export async function POST(req: NextRequest) {
   const { accion, partido_id } = body
   if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
 
-  // ── balancear: suggest teams (Gemini, snake-draft fallback) ───────────────
-  // The actual algorithm lives in lib/teamDraft so the cron's auto-draft and
-  // this endpoint can never drift apart.
-  if (accion === 'balancear') {
-    const ctx = await cargarContexto(admin, partido_id as string, clubId)
-    const draft = await calcularEquipos(ctx)
-    return NextResponse.json({
-      ok: true,
-      equipoA: draft.equipoA,
-      equipoB: draft.equipoB,
-      ...(ctx.esMinitorneo ? { equipoC: draft.equipoC ?? [] } : {}),
-      razon: draft.razon,
-      source: draft.source,
-    })
+  // ── jugadores: a quién hay que repartir ───────────────────────────────────
+  if (accion === 'jugadores') {
+    try {
+      const jugadores = await jugadoresDelPartido(admin, partido_id as string, clubId)
+      if (!jugadores) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+      return NextResponse.json({ ok: true, jugadores })
+    } catch (e) {
+      console.error('[equipos] jugadores:', e)
+      return NextResponse.json({ error: 'No se pudo cargar la lista. Intenta de nuevo.' }, { status: 500 })
+    }
   }
 
   // ── guardar: save (or overwrite) teams in DB ──────────────────────────────

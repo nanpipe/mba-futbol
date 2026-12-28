@@ -54,7 +54,7 @@ import { moduloActivoClub } from '@/lib/modulosServidor'
 // Jugar ahora vale 0. El incentivo de ir no desaparece, cambia de lado: faltar
 // tres seguidas resta, así que ir sigue siendo mejor que no ir, solo que por
 // evitar el castigo y no por cobrar el premio. Y el número pasa a medir cómo
-// juegas, no cuántas veces apareciste, que es lo que el balanceador necesita.
+// juegas, no cuántas veces apareciste, que es lo que sirve para armar equipos.
 //
 // Queda una fuente de deriva que NO es de suma cero: los pulgares. Si el club da
 // muchos más 👍 que 👎, todos suben. Se amortigua subiendo reco_thumbs_paso. Los

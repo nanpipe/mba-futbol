@@ -15,6 +15,7 @@ import {
 } from '@dnd-kit/core'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { formatRating } from '@/lib/tier'
+import { posicionEmoji } from '@/lib/posiciones'
 import { DraggablePlayerCard } from '@/components/admin/DraggablePlayerCard'
 import { DroppableZone } from '@/components/admin/DroppableZone'
 import { colorLabel } from '@/lib/design'
@@ -46,33 +47,21 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   const [puntosMoredo, setPuntosMoredo] = useState('')
   const ajustes = useClub().settings
   const conRating = moduloActivo(ajustes, 'usar_rating')
-  const conIA = moduloActivo(ajustes, 'usar_balanceador_ia')
   const conVotacion = moduloActivo(ajustes, 'usar_votacion')
   const [evaluacionesAbiertas, setEvaluacionesAbiertas] = useState(false)
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [rotacionA, setRotacionA] = useState<RotacionEquipo | null>(null)
   const [rotacionB, setRotacionB] = useState<RotacionEquipo | null>(null)
   const [savingRotacion, setSavingRotacion] = useState(false)
-  const [balancerRazon, setBalancerRazon] = useState('')
-  const [balancerSource, setBalancerSource] = useState<'gemini' | 'fallback' | null>(null)
-  const [feedbackText, setFeedbackText] = useState('')
+  // Todos los confirmados del partido; los que no están en A, B ni C faltan por repartir.
+  const [confirmados, setConfirmados] = useState<JugadorEquipo[]>([])
   // Player reactions to the suggested lineup, shown while reviewing the draft.
   const [votos, setVotos] = useState<{ aFavor: number; enContra: number; total: number; comentarios: { username: string; comentario: string }[] } | null>(null)
-  const [feedbackHistory, setFeedbackHistory] = useState<{ id: string; feedback: string; created_at: string }[]>([])
-  const [savingFeedback, setSavingFeedback] = useState(false)
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
   )
-
-  const cargarFeedback = useCallback(async () => {
-    const res = await fetch('/api/balancer-feedback')
-    if (res.ok) {
-      const data = await res.json()
-      setFeedbackHistory(data.feedback ?? [])
-    }
-  }, [])
 
   const cargarEquipos = useCallback(async (partido: Partido) => {
     setEquiposLoading(true)
@@ -95,8 +84,14 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
       setPuntosBlanco(''); setPuntosNegro(''); setPuntosMoredo('')
     }
     setEquiposDraft(false)
-    const res = await fetch(`/api/equipos?partido_id=${partido.id}`)
+    const [res, resJugadores] = await Promise.all([
+      fetch(`/api/equipos?partido_id=${partido.id}`),
+      fetch('/api/equipos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'jugadores', partido_id: partido.id }) }),
+    ])
     const data = await res.json()
+    const dataJugadores = await resJugadores.json().catch(() => ({}))
+    setConfirmados(dataJugadores.jugadores ?? [])
+    if (!resJugadores.ok) onFlash(`Error: ${dataJugadores.error ?? 'no se pudo cargar la lista'}`)
     if (data.equipos) {
       const ea = data.equipos.find((e: { nombre: string }) => e.nombre === 'A')
       const eb = data.equipos.find((e: { nombre: string }) => e.nombre === 'B')
@@ -111,7 +106,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
       setRotacionA(null); setRotacionB(null)
     }
     setEquiposLoading(false)
-  }, [])
+  }, [onFlash])
 
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveDragId(null)
@@ -131,24 +126,12 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     setEquiposDraft(true)
   }
 
-  const balancearAutomatico = async () => {
-    if (!equiposPartido) return
-    setEquiposLoading(true)
-    setBalancerRazon('')
-    setBalancerSource(null)
-    const res = await fetch('/api/equipos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'balancear', partido_id: equiposPartido.id }) })
-    const data = await res.json()
-    if (res.ok) {
-      setEquipoA(data.equipoA ?? [])
-      setEquipoB(data.equipoB ?? [])
-      setEquipoC(data.equipoC ?? [])
-      setEquiposDraft(true)
-      setBalancerRazon(data.razon ?? '')
-      setBalancerSource(data.source ?? 'fallback')
-    } else {
-      onFlash(`Error: ${data.error}`)
-    }
-    setEquiposLoading(false)
+  const enEquipo = new Set([...equipoA, ...equipoB, ...equipoC].map(p => p.id))
+  const sinEquipo = confirmados.filter(p => !enEquipo.has(p.id))
+  const asignar = (jugador: JugadorEquipo, equipo: 'A' | 'B' | 'C') => {
+    const set = equipo === 'A' ? setEquipoA : equipo === 'B' ? setEquipoB : setEquipoC
+    set(prev => [...prev, jugador])
+    setEquiposDraft(true)
   }
 
   const guardarEquiposAction = async () => {
@@ -163,8 +146,6 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     if (res.ok) {
       onFlash(data.mensaje ?? 'Guardado.')
       setEquiposDraft(false)
-      setBalancerSource(null)
-      setBalancerRazon('')
       await cargarEquipos(equiposPartido)
     } else {
       onFlash(`Error: ${data.error}`)
@@ -303,20 +284,6 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     if (res.ok) onFlash(data.mensaje ?? 'Rotaciones guardadas.')
     else onFlash(`Error: ${data.error}`)
     setSavingRotacion(false)
-  }
-
-  const guardarFeedback = async () => {
-    if (!feedbackText.trim()) return
-    setSavingFeedback(true)
-    const res = await fetch('/api/balancer-feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback: feedbackText.trim() }) })
-    if (res.ok) { setFeedbackText(''); await cargarFeedback(); onFlash('Feedback guardado.') }
-    else { const data = await res.json(); onFlash(`Error: ${data.error}`) }
-    setSavingFeedback(false)
-  }
-
-  const eliminarFeedback = async (id: string) => {
-    const res = await fetch('/api/balancer-feedback', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
-    if (res.ok) await cargarFeedback()
   }
 
   const activeDragPlayer = [...equipoA, ...equipoB, ...equipoC].find(p => p.id === activeDragId) ?? null
@@ -472,18 +439,6 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
                     }}>
                       <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', flexShrink: 0 }}>✋ {c.username}</span>
                       <span style={{ fontSize: 12, color: 'var(--text-muted)', flex: 1, minWidth: 120 }}>{c.comentario}</span>
-                      {conIA && <button
-                        onClick={() => setFeedbackText(prev => prev ? `${prev}
-${c.comentario}` : c.comentario)}
-                        title="Copiar al feedback del balanceador"
-                        className="mono"
-                        style={{
-                          fontSize: 12, padding: '4px 8px', borderRadius: 10, cursor: 'pointer',
-                          background: 'none', border: '1px solid var(--border)', color: 'var(--text-dim)', flexShrink: 0,
-                        }}
-                      >
-                        ↓ Usar como feedback
-                      </button>}
                     </div>
                   ))}
                 </div>
@@ -518,6 +473,29 @@ ${c.comentario}` : c.comentario)}
             )
           })()}
 
+          {/* Por repartir: con botones, que en el celular es más rápido que arrastrar */}
+          {!equiposConfirmado && sinEquipo.length > 0 && (
+            <Card padding="16px" style={{ marginBottom: 20 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 10 }}>
+                Por repartir: {sinEquipo.length}
+              </div>
+              {sinEquipo.map(p => (
+                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+                  <PlayerAvatar url={p.avatar_url} username={p.username} size={28} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</div>
+                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{posicionEmoji(p.posicion)} {conRating && `★${formatRating(p.habilidad)}`}</div>
+                  </div>
+                  {([['A', '🤍', 'Blanco'], ['B', '🖤', 'Negro'], ['C', '🟣', 'Morado']] as const)
+                    .filter(([e]) => e !== 'C' || equiposPartido.tipo === 'minitorneo')
+                    .map(([e, icono, nombre]) => (
+                      <button key={e} onClick={() => asignar(p, e)} aria-label={`${p.username} al equipo ${nombre}`} className="btn btn-ghost" style={{ minWidth: 48, padding: '0 10px', fontSize: 18 }}>{icono}</button>
+                    ))}
+                </div>
+              ))}
+            </Card>
+          )}
+
           {/* DnD columns */}
           <DndContext
             sensors={sensors}
@@ -531,7 +509,7 @@ ${c.comentario}` : c.comentario)}
                 <DroppableZone equipo="A" isConfirmado={equiposConfirmado}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {equipoA.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="A" confirmado={equiposConfirmado} />)}
-                    {equipoA.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Arrastra jugadores aquí</div>}
+                    {equipoA.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Sin jugadores</div>}
                   </div>
                 </DroppableZone>
               </div>
@@ -540,7 +518,7 @@ ${c.comentario}` : c.comentario)}
                 <DroppableZone equipo="B" isConfirmado={equiposConfirmado}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {equipoB.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="B" confirmado={equiposConfirmado} />)}
-                    {equipoB.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Arrastra jugadores aquí</div>}
+                    {equipoB.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Sin jugadores</div>}
                   </div>
                 </DroppableZone>
               </div>
@@ -550,7 +528,7 @@ ${c.comentario}` : c.comentario)}
                   <DroppableZone equipo="C" isConfirmado={equiposConfirmado}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       {equipoC.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="C" confirmado={equiposConfirmado} />)}
-                      {equipoC.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Arrastra jugadores aquí</div>}
+                      {equipoC.length === 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center', padding: '24px 0' }}>Sin jugadores</div>}
                     </div>
                   </DroppableZone>
                 </div>
@@ -571,13 +549,10 @@ ${c.comentario}` : c.comentario)}
           {/* Action buttons */}
           {!equiposConfirmado && (
             <ButtonGroup gap={8} style={{ flexWrap: 'wrap', marginBottom: 12 }}>
-              <button onClick={balancearAutomatico} disabled={equiposLoading} className="btn btn-ghost" style={{ fontSize: 12, padding: '10px 16px' }}>
-                ⚖️ Balancear automáticamente
-              </button>
               <button onClick={guardarEquiposAction} disabled={equiposLoading || !equiposDraft || (equipoA.length + equipoB.length + equipoC.length === 0)} className="btn btn-ghost" style={{ fontSize: 12, padding: '10px 16px', color: 'var(--primary)', borderColor: 'var(--primary-line)' }}>
                 💾 Guardar borrador
               </button>
-              <button onClick={confirmarEquiposAction} disabled={equiposLoading || equiposDraft || (equipoA.length + equipoB.length + equipoC.length === 0)} className="btn btn-primary" style={{ fontSize: 12, padding: '10px 16px' }}>
+              <button onClick={confirmarEquiposAction} disabled={equiposLoading || equiposDraft || sinEquipo.length > 0 || (equipoA.length + equipoB.length + equipoC.length === 0)} className="btn btn-primary" style={{ fontSize: 12, padding: '10px 16px' }}>
                 ✓ Confirmar y notificar
               </button>
             </ButtonGroup>
@@ -607,55 +582,6 @@ ${c.comentario}` : c.comentario)}
                 {rotacionA && <RotacionPanel equipo="A" rotacion={rotacionA} setRotacion={setRotacionA} accent="var(--primary)" jugadores={equipoA.map(j => j.username)} />}
                 {rotacionB && <RotacionPanel equipo="B" rotacion={rotacionB} setRotacion={setRotacionB} accent="var(--amber)" jugadores={equipoB.map(j => j.username)} />}
               </div>
-            </div>
-          )}
-
-          {/* Gemini razon + feedback */}
-          {conIA && balancerSource !== null && (
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24, marginBottom: 24 }}>
-              <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 12 }}>
-                🤖 BALANCEADOR IA
-                {balancerSource === 'gemini' && <span style={{ marginLeft: 8, color: 'var(--primary)' }}>· Gemini</span>}
-                {balancerSource === 'fallback' && <span style={{ marginLeft: 8, color: 'var(--amber)' }}>· Snake-draft (fallback)</span>}
-              </div>
-              {balancerRazon && (
-                <div style={{ background: '#0a1a0f', border: '1px solid var(--primary-line)', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: 12, color: 'var(--text-dim)', fontStyle: 'italic', lineHeight: 1.6 }}>
-                  &ldquo;{balancerRazon}&rdquo;
-                </div>
-              )}
-              <div style={{ marginBottom: 16 }}>
-                <label className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: 'var(--text-dim)', display: 'block', marginBottom: 8 }}>
-                  FEEDBACK PARA EL PRÓXIMO BALANCEO
-                </label>
-                <textarea
-                  value={feedbackText}
-                  onChange={e => setFeedbackText(e.target.value)}
-                  placeholder={'Ej: "Juli y Mauricio no deben ir juntos"\nEj: "Magic y Mati siempre en el mismo equipo"'}
-                  rows={3}
-                  style={{ width: '100%', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', color: 'var(--text)', fontFamily: 'var(--font-ui)', fontSize: 16, resize: 'vertical', boxSizing: 'border-box' }}
-                />
-                <button onClick={guardarFeedback} disabled={savingFeedback || !feedbackText.trim()} className="btn btn-ghost" style={{ marginTop: 8, fontSize: 12, padding: '8px 16px', color: 'var(--primary)', borderColor: 'var(--primary-line)' }}>
-                  {savingFeedback ? 'Guardando...' : '💾 Guardar feedback'}
-                </button>
-              </div>
-              {feedbackHistory.length > 0 && (
-                <div>
-                  <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: 'var(--text-dim)', marginBottom: 8 }}>
-                    CONTEXTO ACUMULADO — {feedbackHistory.length} entradas
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 240, overflowY: 'auto' }}>
-                    {feedbackHistory.map(f => (
-                      <div key={f.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 12px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10 }}>
-                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap', minWidth: 60, paddingTop: 1 }}>
-                          {new Date(f.created_at).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })}
-                        </div>
-                        <div style={{ flex: 1, fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>{f.feedback}</div>
-                        <button onClick={() => eliminarFeedback(f.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--red)', fontSize: 13, lineHeight: 1, flexShrink: 0, padding: '0 4px', minWidth: 44, minHeight: 44 }} title="Eliminar" aria-label="Eliminar">✕</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 

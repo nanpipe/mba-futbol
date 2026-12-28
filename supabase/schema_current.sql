@@ -461,56 +461,7 @@ ON CONFLICT (club_id, key) DO NOTHING;
 -- SECTION 18: Seed — player_knowledge for MBA FC
 -- ══════════════════════════════════════════════════════════════════════════════
 
-INSERT INTO public.player_knowledge (club_id, username, skill_override, roles, traits, notes) VALUES
-  ('a0000000-0000-0000-0000-000000000001', 'yola0',       'medium',  ARRAY['goalkeeper','defense'],    ARRAY['defensive awareness'],              'ha jugado arquero y defensa'),
-  ('a0000000-0000-0000-0000-000000000001', 'molina2',     'medium',  ARRAY['defense'],                 ARRAY['physical'],                         'perfil defensivo'),
-  ('a0000000-0000-0000-0000-000000000001', 'danielb3',    'medium',  ARRAY['defense','midfield'],      ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'zafra4',      'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'marin5',      'medium',  ARRAY['midfield'],                ARRAY[]::text[],                           'corresponde a Daniel M'),
-  ('a0000000-0000-0000-0000-000000000001', 'albarracin6', 'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'vargas7',     'medium',  ARRAY['defense','midfield'],      ARRAY['physical'],                         ''),
-  ('a0000000-0000-0000-0000-000000000001', 'melo8',       'high',    ARRAY['midfield'],                ARRAY['ball control','creative'],           'uno de los jugadores más técnicos'),
-  ('a0000000-0000-0000-0000-000000000001', 'juli9',       'medium',  ARRAY['forward'],                 ARRAY['attacking'],                        ''),
-  ('a0000000-0000-0000-0000-000000000001', 'mauricio10',  'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'aizaga11',    'medium',  ARRAY['defense'],                 ARRAY['good first touch'],                 ''),
-  ('a0000000-0000-0000-0000-000000000001', 'csanchez12',  'medium',  ARRAY['midfield'],                ARRAY['balanced'],                         'Cristian'),
-  ('a0000000-0000-0000-0000-000000000001', 'hernan14',    'medium',  ARRAY['defense'],                 ARRAY['very physical','aggressive defense'],'defensa fuerte'),
-  ('a0000000-0000-0000-0000-000000000001', 'alexis16',    'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'jsanchez17',  'medium',  ARRAY['midfield'],                ARRAY[]::text[],                           'Jordan'),
-  ('a0000000-0000-0000-0000-000000000001', 'samith18',    'medium',  ARRAY['forward'],                 ARRAY['attacking mindset'],                'le gusta jugar arriba'),
-  ('a0000000-0000-0000-0000-000000000001', 'kevin19',     'medium',  ARRAY['defense'],                 ARRAY['strong defense'],                   'defensa hacha'),
-  ('a0000000-0000-0000-0000-000000000001', 'andresi20',   'medium',  ARRAY['midfield'],                ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'jj21',        'medium',  ARRAY['midfield'],                ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'pipes22',     'medium',  ARRAY['goalkeeper','defense'],    ARRAY['good shot'],                        'a veces juega arquero por lesión'),
-  ('a0000000-0000-0000-0000-000000000001', 'jhonsito23',  'medium',  ARRAY['midfield'],                ARRAY[]::text[],                           'Jhon Gomez'),
-  ('a0000000-0000-0000-0000-000000000001', 'berna24',     'medium',  ARRAY['forward'],                 ARRAY['strong shot'],                      'pegada fuerte'),
-  ('a0000000-0000-0000-0000-000000000001', 'andres27',    'medium',  ARRAY['midfield'],                ARRAY['good shot'],                        'Andres R'),
-  ('a0000000-0000-0000-0000-000000000001', 'jbravo30',    'medium',  ARRAY['forward'],                 ARRAY[]::text[],                           'Juan David'),
-  ('a0000000-0000-0000-0000-000000000001', 'montes31',    'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'mati33',      'medium',  ARRAY['midfield','forward'],      ARRAY['plays well with magic'],            ''),
-  ('a0000000-0000-0000-0000-000000000001', 'ferney37',    'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'guerrero44',  'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           'Hamilton'),
-  ('a0000000-0000-0000-0000-000000000001', 'mendieta69',  'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           ''),
-  ('a0000000-0000-0000-0000-000000000001', 'magic70',     'high',    ARRAY['midfield','forward'],      ARRAY['creative','ball control'],           'jugador habilidoso'),
-  ('a0000000-0000-0000-0000-000000000001', 'serazo73',    'medium',  ARRAY['goalkeeper'],              ARRAY[]::text[],                           'Santiago E, arquero'),
-  ('a0000000-0000-0000-0000-000000000001', 'sandoval77',  'unknown', ARRAY[]::text[],                  ARRAY[]::text[],                           'Yonier'),
-  ('a0000000-0000-0000-0000-000000000001', 'ortiz97',     'unknown', ARRAY[]::text[],                  ARRAY['physically strong','strong shot'],  'Fisicamente fuerte, disparo fuerte')
-ON CONFLICT (club_id, username) DO UPDATE SET
-  skill_override = EXCLUDED.skill_override,
-  roles          = EXCLUDED.roles,
-  traits         = EXCLUDED.traits,
-  notes          = EXCLUDED.notes,
-  updated_at     = now();
-
--- Seed balancer feedback for MBA FC
-INSERT INTO public.balancer_feedback (club_id, feedback) VALUES
-  ('a0000000-0000-0000-0000-000000000001', 'Magic (magic70) y Mati (mati33) son padre e hijo — siempre ponerlos en el mismo equipo'),
-  ('a0000000-0000-0000-0000-000000000001', 'melo8 es uno de los jugadores más técnicos del grupo — distribuir bien su impacto'),
-  ('a0000000-0000-0000-0000-000000000001', 'hernan14 es defensa muy físico y agresivo — no juntar con otro defensa del mismo perfil si es posible'),
-  ('a0000000-0000-0000-0000-000000000001', 'samith18 prefiere jugar de delantero, respetar esa posición'),
-  ('a0000000-0000-0000-0000-000000000001', 'serazo73 es el arquero designado — priorizar como portero de uno de los equipos'),
-  ('a0000000-0000-0000-0000-000000000001', 'pipes22 puede jugar de arquero en caso de lesión — segundo portero disponible')
-ON CONFLICT DO NOTHING;
+-- (Quitada: 20261229 borra estas tablas.)
 
 
 -- ══════════════════════════════════════════════════════════════════════════════
@@ -1321,6 +1272,66 @@ SELECT
   has_column_privilege('authenticated', 'public.profiles', 'ip_registro', 'SELECT') AS lee_ip,
   has_column_privilege('authenticated', 'public.profiles', 'username', 'SELECT')    AS lee_username,
   to_regprocedure('public.mi_club_id()') IS NULL                                   AS sin_mi_club_id;
+
+-- ══ 20261229_quitar_balanceador.sql ══════════════════════════════════════════
+
+-- Quita el balanceador y lo que nadie usa.
+--
+-- ORDEN: PRIMERO el código (sin balanceador), DESPUÉS este SQL. Al revés, el
+-- cron del código viejo pide partidos.equipos_autogenerados y deja de avisar.
+--   staging:    ya se puede.
+--   producción: solo cuando el rediseño esté en `main`.
+--
+-- NO SE PUEDE DESHACER. Si quieres guardar las notas del balanceador, antes:
+--   SELECT * FROM public.balancer_feedback;   y   SELECT * FROM public.player_knowledge;
+--   (en el resultado, Export → CSV)
+
+BEGIN;
+
+-- Si alguna tarea de pg_cron llama a una de las funciones, no se borra nada.
+DO $$
+DECLARE tareas text;
+BEGIN
+  IF to_regclass('cron.job') IS NOT NULL THEN
+    EXECUTE $q$SELECT string_agg(jobname, ', ') FROM cron.job
+      WHERE command ~ 'inscribir_jugador|cancelar_inscripcion|generar_partidos_proximos|actualizar_inscripciones_abiertas|partidos_pre_apertura'$q$
+      INTO tareas;
+    IF tareas IS NOT NULL THEN
+      RAISE EXCEPTION 'pg_cron todavía usa estas funciones: %. No se cambió nada.', tareas;
+    END IF;
+  END IF;
+END $$;
+
+-- Balanceador
+DROP TABLE IF EXISTS public.player_knowledge;
+DROP TABLE IF EXISTS public.balancer_feedback;
+ALTER TABLE public.partidos DROP COLUMN IF EXISTS equipos_autogenerados;
+DELETE FROM public.app_settings WHERE key = 'usar_balanceador_ia';
+
+-- Restos: ningún archivo del código los lee ni los escribe
+DROP TABLE IF EXISTS public.notif_digest;
+DO $$
+DECLARE f regprocedure;
+BEGIN
+  FOR f IN SELECT p.oid::regprocedure FROM pg_proc p
+    WHERE p.pronamespace = 'public'::regnamespace
+      AND p.proname IN ('inscribir_jugador', 'cancelar_inscripcion', 'generar_partidos_proximos',
+                        'actualizar_inscripciones_abiertas', 'partidos_pre_apertura')
+  LOOP EXECUTE format('DROP FUNCTION %s', f); END LOOP;
+END $$;
+ALTER TABLE public.partidos DROP COLUMN IF EXISTS notif_pre_apertura_sent;
+
+COMMIT;
+
+-- Esperado: 0 · 0 · 0
+SELECT
+  (SELECT count(*) FROM pg_tables WHERE schemaname = 'public'
+     AND tablename IN ('player_knowledge', 'balancer_feedback', 'notif_digest')) AS tablas,
+  (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'partidos'
+     AND column_name IN ('equipos_autogenerados', 'notif_pre_apertura_sent')) AS columnas,
+  (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+     AND proname IN ('inscribir_jugador', 'cancelar_inscripcion', 'generar_partidos_proximos',
+                     'actualizar_inscripciones_abiertas', 'partidos_pre_apertura')) AS funciones;
 
 
 -- ══════════════════════════════════════════════════════════════════════════════

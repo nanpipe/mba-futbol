@@ -910,7 +910,7 @@ export async function POST(req: NextRequest) {
 
   // ── Crear partido ──────────────────────────────────────────────────────────
   if (accion === 'crear_partido') {
-    const { fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, tipo, notif_apertura_at, notif_recordatorio_at, lugar, repetir_semanal } = body
+    const { fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, tipo, notif_apertura_at, notif_recordatorio_at, lugar, camiseta_propia, repetir_semanal } = body
 
     if (!isDate(fecha)) return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 })
     if (!isIntInRange(cupos_total, 2, 40)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 40' }, { status: 400 })
@@ -941,6 +941,7 @@ export async function POST(req: NextRequest) {
         dias_antes_apertura: parseInt(String(dias_antes_apertura), 10),
         inscripcion_abierta: false,
         tipo: tipoPartido,
+        camiseta_propia: camiseta_propia === true,
         ...(lugarFinal ? { lugar: lugarFinal } : {}),
         ...(notif_apertura_at ? { notif_apertura_at } : {}),
         ...(notif_recordatorio_at ? { notif_recordatorio_at } : {}),
@@ -1061,7 +1062,7 @@ export async function POST(req: NextRequest) {
 
   // ── Editar partido ─────────────────────────────────────────────────────────
   if (accion === 'editar_partido') {
-    const { partido_id, fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, lugar } = body
+    const { partido_id, fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, lugar, camiseta_propia } = body
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     if (!isDate(fecha)) return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 })
     if (!isIntInRange(cupos_total, 2, 40)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 40' }, { status: 400 })
@@ -1079,6 +1080,7 @@ export async function POST(req: NextRequest) {
       hora_apertura: isString(hora_apertura, 4, 8) ? (hora_apertura as string) : '10:00:00',
       dias_antes_apertura: parseInt(String(dias_antes_apertura), 10),
       lugar: isString(lugar, 1, 120) ? (lugar as string).trim() : null,
+      ...(typeof camiseta_propia === 'boolean' ? { camiseta_propia } : {}),
     }).eq('id', partido_id as string).eq('club_id', clubId)
 
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })

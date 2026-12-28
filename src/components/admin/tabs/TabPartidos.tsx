@@ -145,6 +145,8 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
   const ajustes = useClub().settings
   const conMinitorneo = moduloActivo(ajustes, 'usar_minitorneo')
   const conInvitados = moduloActivo(ajustes, 'usar_invitados')
+  // Si el club exige uniforme propio, siempre se lleva: no hay nada que elegir.
+  const eligeCamiseta = !moduloActivo(ajustes, 'usar_uniforme')
 
   const defCupos = () => String(gameNumber(gameCfg, 'cupos_default'))
   const defCuposMini = () => String(gameNumber(gameCfg, 'cupos_minitorneo'))
@@ -163,6 +165,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
   const [nuevoTipo, setNuevoTipo] = useState<'normal' | 'minitorneo'>('normal')
   const [nuevoLugar, setNuevoLugar] = useState('')
   const [lugarCustom, setLugarCustom] = useState(false)
+  const [camisetaPropia, setCamisetaPropia] = useState(false)
   const [repetirSemanal, setRepetirSemanal] = useState(false)
   const [notifAperturaAt, setNotifAperturaAt] = useState('')
   const [notifRecordatorioAt, setNotifRecordatorioAt] = useState('')
@@ -289,6 +292,17 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
   const fechasOcupadas = new Set(partidos.map(x => x.fecha))
   const primeraOcupada = !!nuevaFecha && fechasOcupadas.has(nuevaFecha)
 
+  const casillaCamiseta = (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, cursor: 'pointer' }}>
+      <input type="checkbox" checked={camisetaPropia} onChange={e => setCamisetaPropia(e.target.checked)}
+        style={{ width: 20, height: 20, flexShrink: 0, accentColor: 'var(--primary)' }} />
+      <span>
+        <span style={{ display: 'block', fontWeight: 600 }}>Sin petos: cada quien lleva camiseta</span>
+        <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>Les decimos el color; sin equipos confirmados, que lleven los dos.</span>
+      </span>
+    </label>
+  )
+
   const crearPartido = async () => {
     if (!nuevaFecha) return
     const ok = await accionAdmin('crear_partido', {
@@ -299,6 +313,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
       dias_antes_apertura: nuevosDiasAntes,
       tipo: nuevoTipo,
       lugar: nuevoLugar.trim(),
+      camiseta_propia: camisetaPropia,
       notif_apertura_at: notifAperturaAt ? new Date(notifAperturaAt).toISOString() : '',
       notif_recordatorio_at: notifRecordatorioAt ? new Date(notifRecordatorioAt).toISOString() : '',
       // Como el resto del formulario, va en texto: `AdminAction` manda
@@ -343,6 +358,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
     // El lugar DEL partido, aunque no tenga: el del club lo cambiaba al guardar otra cosa.
     const lug = p.lugar ?? ''
     setNuevoLugar(lug)
+    setCamisetaPropia(p.camiseta_propia ?? false)
     setLugarCustom(!!lug && !ubicaciones.includes(lug))
   }
 
@@ -356,6 +372,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
       hora_apertura: nuevaHoraApertura + ':00',
       dias_antes_apertura: nuevosDiasAntes,
       lugar: nuevoLugar.trim(),
+      camiseta_propia: camisetaPropia,
     })
     if (ok) {
       setEditPartidoModal(null)
@@ -579,6 +596,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
                 setNuevaHoraApertura(defHoraApertura())
                 setNuevosDiasAntes(defDiasAntes())
                 setNuevoLugar(defLugar())
+                setCamisetaPropia(false)
                 setLugarCustom(false)
                 setCrearModal(true)
               }}
@@ -951,6 +969,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
                 <input type="number" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
               </div>
               <LugarPicker ubicaciones={ubicaciones} value={nuevoLugar} custom={lugarCustom} onValue={setNuevoLugar} onCustom={setLugarCustom} />
+              {eligeCamiseta && casillaCamiseta}
               {/* Repetir semanal. El club juega los mismos días todas las
                   semanas y crearlos de a uno era la tarea manual que más se
                   repetía. Las fechas las calcula el servidor. */}
@@ -1028,6 +1047,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
                 <input type="number" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
               </div>
               <LugarPicker ubicaciones={ubicaciones} value={nuevoLugar} custom={lugarCustom} onValue={setNuevoLugar} onCustom={setLugarCustom} />
+              {eligeCamiseta && casillaCamiseta}
             </div>
             <ButtonGroup gap={12} marginTop={24}>
               <button onClick={editarPartido} disabled={!nuevaFecha} className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>

@@ -70,7 +70,7 @@ export default function AdminPage() {
       fetch('/api/admin?accion=push_subs'),
       supabase
         .from('partidos')
-        .select('id, fecha, dia_semana, hora, cupos_total, hora_apertura, dias_antes_apertura, inscripciones(estado), invitados(estado), evaluaciones_abiertas, evaluaciones_ya_abiertas, equipos_confirmados, resultado, goles_a, goles_b, notif_apertura_sent, notif_apertura_at, notif_recordatorio_at, notif_recordatorio_sent, lugar, tipo, puntos_blanco, puntos_negro, puntos_morado')
+        .select('id, fecha, dia_semana, hora, cupos_total, hora_apertura, dias_antes_apertura, inscripciones(estado), invitados(estado), evaluaciones_abiertas, evaluaciones_ya_abiertas, equipos_confirmados, resultado, goles_a, goles_b, notif_apertura_sent, notif_apertura_at, notif_recordatorio_at, notif_recordatorio_sent, lugar, camiseta_propia, tipo, puntos_blanco, puntos_negro, puntos_morado')
         .eq('club_id', clubIdRef.current)
         .gte('fecha', fechaColombia())
         .order('fecha', { ascending: true })

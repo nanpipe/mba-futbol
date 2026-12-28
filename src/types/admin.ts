@@ -77,6 +77,7 @@ export interface Partido {
   notif_recordatorio_at?: string | null
   tipo?: 'normal' | 'minitorneo'
   lugar?: string | null
+  camiseta_propia?: boolean
   puntos_blanco?: number | null
   puntos_negro?: number | null
   puntos_morado?: number | null

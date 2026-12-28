@@ -20,6 +20,7 @@ import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
 import { Numero } from '@/components/Numero'
 import { festejo } from '@/lib/festejo'
 import { Tiquete } from '@/components/Tiquete'
+import { queLlevar } from '@/lib/camiseta'
 import { enlaceCalendario } from '@/lib/calendario'
 import type { EquipoCancha } from '@/components/Cancha'
 import { EquiposPartido } from '@/components/EquiposPartido'
@@ -42,6 +43,7 @@ interface Partido {
   resultado?: string | null
   tipo?: string | null
   lugar?: string | null
+  camiseta_propia?: boolean
   puntos_blanco?: number | null
   puntos_negro?: number | null
   puntos_morado?: number | null
@@ -315,7 +317,7 @@ export default function HomePage() {
     // (e.g. Monday opens 1 day before, Tuesday 2 days before).
     const { data: proximos } = await supabase
       .from('partidos')
-      .select('id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, cupos_total, equipos_confirmados, evaluaciones_abiertas, tipo, lugar')
+      .select('id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, cupos_total, equipos_confirmados, evaluaciones_abiertas, tipo, lugar, camiseta_propia')
       .eq('club_id', clubId)
       .gte('fecha', hoy)
       .order('fecha', { ascending: true })
@@ -750,6 +752,12 @@ export default function HomePage() {
                     </div>
                     {miInscripcion.estado !== 'confirmado' && (
                       <div style={{ fontWeight: 500, fontSize: 15, marginTop: 8 }}>Te avisamos si entra un cupo.</div>
+                    )}
+                    {(ventana.partido.camiseta_propia || moduloActivo(club.settings, 'usar_uniforme')) && (
+                      <div style={{ fontWeight: 600, fontSize: 15, marginTop: 10, display: 'flex', gap: 8 }}>
+                        <Icono n="camiseta" />
+                        <span>{queLlevar(ventana.partido.equipos_confirmados ? misEquipos?.find(e => e.jugadores.some(j => j.id === yo.perfil.id))?.color : null, ventana.partido.tipo === 'minitorneo')}</span>
+                      </div>
                     )}
                     {miInscripcion.estado === 'confirmado' && !enJuego && ventana.partido.hora && (
                       <a href={enlaceCalendario({ ...ventana.partido, hora: ventana.partido.hora }, install.isIos)} target="_blank" rel="noopener noreferrer"

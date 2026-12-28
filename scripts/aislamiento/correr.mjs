@@ -513,6 +513,17 @@ await paso('reglas: los pulgares solo cuentan si votó suficiente gente', async 
   assert.ok(!(await motivos(8)).includes('👍'))
   assert.ok((await motivos(1)).includes('👍'))
 })
+await paso('camiseta: se guarda al crear, y editar sin mandarla no la borra', async () => {
+  const p = { hora: '19:00:00', cupos_total: 10, hora_apertura: '10:00:00', dias_antes_apertura: 2, fecha: '2030-01-02' }
+  const cual = async () => await fila(`select id, camiseta_propia c from partidos where club_id='${A}' and fecha='2030-01-02'`)
+  assert.equal((await adminA({ accion: 'crear_partido', ...p, camiseta_propia: true })).status, 200)
+  const { id, c } = await cual()
+  assert.equal(c, true)
+  await adminA({ accion: 'editar_partido', partido_id: id, ...p })
+  assert.equal((await cual()).c, true)
+  await adminA({ accion: 'editar_partido', partido_id: id, ...p, camiseta_propia: false })
+  assert.equal((await cual()).c, false)
+})
 await paso('calendario: rechaza saltos de línea y horas falsas', async () => {
   for (const q of ['fecha=2027-01-07&hora=19:00&lugar=x%0D%0AATTENDEE:y', 'fecha=2027-01-07&hora=99:00', 'fecha=ayer&hora=19:00'])
     assert.equal((await enA('GET', `/api/calendario?${q}`, undefined, 'jug')).status, 400, q)

@@ -211,6 +211,7 @@ Cron `GET /api/cron/notificaciones` (cada minuto, `Authorization: Bearer CRON_SE
 
 - Uniforme: el jugador no lo declara; lo marca un admin. Si por eso queda en espera, se le dice.
 - Al cerrar sesión, ese celular deja de recibir avisos.
+- Inscrito, puede agregar el partido a su calendario, y ve qué camiseta llevar si se juega sin petos.
 - `/ayuda`: "Cómo funciona", con las funciones que su club tiene prendidas.
 - Cambio de nombre de usuario y baja de push: API lista, sin pantalla.
 - No hay preferencias de avisos por jugador; los canales son por club.

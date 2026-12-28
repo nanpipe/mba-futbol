@@ -108,6 +108,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261229_quitar_balanceador.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, `alineacion_votos`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
 | `20261230_formacion.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | `equipos.formacion` y `equipos.alineacion`. Va ANTES del código; el código viejo no las mira. |
 | `20261231_permisos.sql` | **staging: corrida** (2026-12-28) · **producción: pendiente** | El navegador deja de poder leer motivos de suspensión y correos de invitados; tope y tipo de las fotos; el usuario se limpia al registrarse; lo nuevo nace cerrado. Da igual antes o después del código. **No volver a correr `20261227` después.** |
+| `20270102_camiseta_por_partido.sql` | **staging: pendiente** · **producción: pendiente** | `partidos.camiseta_propia`. Va ANTES del código: el inicio pide la columna. |
 | `20270101_arranque_en_3.sql` | **staging: opcional** · **producción: pendiente** | Año nuevo: en MBA, quien está bajo 3.0 sube a 3.0 (el valor viejo queda en `activity_log`). UNA vez, antes del primer partido de 2027. `recalcularRatings` ya lo respeta, pero ese cambio está en `staging`: hasta que llegue a `main`, NO usar "recalcular puntajes" en producción. |
 
 ---
@@ -227,7 +228,10 @@ Idea sin aprobar: `docs/v2-canchas.md`.
 - **Seguridad en cada cambio:** `.claude/skills/seguridad/SKILL.md`, enlazada en `CLAUDE.md`.
 - `npm audit` queda con 5 avisos altos que vienen de `resend` 4 (convertir HTML a texto). Ese código solo corre con correos hechos en React y aquí no hay; se quitan subiendo a `resend` 6, con prueba de correo real.
 - `CRON_SECRET` de producción cambiado el 2026-12-28 en Vercel y pg_cron; el cron responde 200 (confirmado por el usuario).
-- Ideas sin aprobar: `docs/investigacion-apps.md`.
+- **Calendario** (`lib/calendario.ts`): iPhone usa `/api/calendario` (.ics, sin sesión y sin leer la base a propósito); el resto, Google Calendar.
+- **Camiseta** (`lib/camiseta.ts`): si el club exige uniforme, o el partido va "sin petos", el inicio dice qué color llevar; sin equipos confirmados, los dos. La repetición semanal no copia la casilla.
+- **Pulgares:** no mueven el puntaje si votaron menos de `reco_min_votantes` (decisión del usuario, 2026-12-28). Recalcular lo aplica también hacia atrás.
+- Decidido que NO: equipos parejos automáticos. El usuario ve la app completa; el resto de `docs/investigacion-apps.md` queda sin aprobar.
 
 ## 6. Decisiones de producto vigentes
 

@@ -23,12 +23,13 @@ const COLOR: Record<Lado, 'blanco' | 'negro' | 'morado'> = { A: 'blanco', B: 'ne
 
 interface Props {
   partidos: Partido[]
+  onSinGuardar: (si: boolean) => void
   accionAdmin: AdminAction
   onFlash: (msg: string) => void
   onRecargarPartidos: () => Promise<void>
 }
 
-export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos }: Props) {
+export function TabEquipos({ partidos, onSinGuardar, accionAdmin, onFlash, onRecargarPartidos }: Props) {
   const [equiposPartido, setEquiposPartido] = useState<Partido | null>(null)
   // Cada lista va en orden: arquero, líneas de atrás hacia adelante y banca.
   const [listas, setListas] = useState<Record<Lado, JugadorEquipo[]>>({ A: [], B: [], C: [] })
@@ -41,6 +42,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   const [guardando, setGuardando] = useState(false)
   const [equiposLoading, setEquiposLoading] = useState(false)
   const [equiposDraft, setEquiposDraft] = useState(false)
+  useEffect(() => { onSinGuardar(equiposDraft) }, [equiposDraft, onSinGuardar])
   const [golesA, setGolesA] = useState('')
   const [golesB, setGolesB] = useState('')
   const [puntosBlanco, setPuntosBlanco] = useState('')
@@ -250,7 +252,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
       <select
         aria-label="Partido"
         value={equiposPartido?.id ?? ''}
-        onChange={e => { const p = partidos.find(pt => pt.id === e.target.value); if (p) cargarEquipos(p) }}
+        onChange={e => { const p = partidos.find(pt => pt.id === e.target.value); if (p && (!equiposDraft || confirm('Los cambios de este partido no están guardados. ¿Pasar a otro y perderlos?'))) cargarEquipos(p) }}
         style={{ marginBottom: 20 }}
       >
         <option value="">Escoge un partido</option>

@@ -98,7 +98,7 @@ Carné (puntaje, puesto, posiciones, foto), contadores Partidos/Ganados/Premios,
 
 **J-09. Cambiar contraseña.** `/perfil`. Mínimo 8 y confirmación (solo navegador).
 
-**J-10. Subir, recortar o reencuadrar su foto.** `/perfil`. Recorte circular, quitar fondo en el navegador, 256 px, sube a `avatars/<profiles.id>/avatar.png` y `PATCH /api/perfil` (`app/api/perfil/route.ts:74-93`).
+**J-10. Subir, recortar o reencuadrar su foto.** `/perfil`. Recorte circular, 256 px, sube a `avatars/<profiles.id>/avatar.png` y `PATCH /api/perfil` (`app/api/perfil/route.ts:74-93`).
 - Reglas: imagen, máximo 20 MB; RLS de Storage limita a su carpeta; la URL debe ser del bucket propio, sin `%` (400).
 - Registro `actualizar_perfil`.
 
@@ -203,15 +203,15 @@ Cron `GET /api/cron/notificaciones` (cada minuto, `Authorization: Bearer CRON_SE
 | Cierre de votación | 00:00 del día siguiente (antes de las 6 AM), o todos votaron, o al abrirse otro aviso de apertura | — | reparte premios y aplica puntaje |
 | Promociones pendientes | cada tic | ver J-18 | — |
 
-También existe `GET /api/cron/cupos` (push y correo de cupos al mediodía); en el repositorio no hay ninguna programación que la llame (`vercel.json` vacío). Si está programada por fuera no se pudo confirmar.
-
-**Puntaje** (`lib/rating.ts`, `lib/puntaje.ts`, módulo `usar_rating`): base 3.0, rango 1 a 5, se aplica una vez por partido con resultado y votación cerrada. Suman o restan resultado, reconocimientos y pulgares; resta no votar (si está configurado) y faltar varias veces seguidas. Jugar no suma; quien queda en espera está exento; la ausencia solo perdona la falta.
+**Puntaje** (`lib/rating.ts`, `lib/puntaje.ts`, módulo `usar_rating`): base 3.0, rango 1 a 5, se aplica una vez por partido con resultado y votación cerrada. Suman o restan resultado, reconocimientos y pulgares; resta no votar (si está configurado) y faltar varias veces seguidas (solo con `usar_faltas`). Jugar no suma; quien queda en espera está exento; la ausencia solo perdona la falta.
 
 **Reconocimientos:** quórum por `reco_min_votos`, `reco_min_votantes`, `reco_min_ganador`; empates premian a todos.
 
 ## 5. Límites y extensiones
 
-- Uniforme: hay dato y regla, pero no hay forma de que el jugador lo declare ni de que sepa que por eso quedó en espera.
+- Uniforme: el jugador no lo declara; lo marca un admin. Si por eso queda en espera, se le dice.
+- Al cerrar sesión, ese celular deja de recibir avisos.
+- `/ayuda`: "Cómo funciona", con las funciones que su club tiene prendidas.
 - Cambio de nombre de usuario y baja de push: API lista, sin pantalla.
 - No hay preferencias de avisos por jugador; los canales son por club.
 - El invitado no tiene forma de cancelar ni de ver su estado; solo recibe un correo.

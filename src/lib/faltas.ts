@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { moduloActivoClub } from '@/lib/modulosServidor'
 
 // ── Faltas consecutivas ──────────────────────────────────────────────────────
 // No inscribirse restaba rating en TODOS los partidos, y eso castigaba a quien
@@ -43,11 +44,12 @@ export function faltasGapDeSettings(settings: Record<string, unknown>): number {
   return Math.max(GAP.min, Math.min(GAP.max, n))
 }
 
-/** Lee el gap de faltas configurado del club. */
+/** Lee el gap de faltas configurado del club. 0: en este club faltar no resta. */
 export async function getFaltasGap(
   admin: ReturnType<typeof createAdminClient>,
   clubId: string
 ): Promise<number> {
+  if (!(await moduloActivoClub(admin, clubId, 'usar_faltas'))) return 0
   const { data } = await admin
     .from('app_settings')
     .select('value')

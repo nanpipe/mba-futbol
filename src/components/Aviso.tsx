@@ -8,10 +8,10 @@ import { Icono } from '@/components/Icono'
  * El resultado de una acción: fijo encima del menú, donde se esté mirando.
  * Lo que salió bien se va solo; un error se queda hasta que lo cierran.
  */
-export function Aviso({ texto, error, onCerrar }: { texto: string; error: boolean; onCerrar: () => void }) {
+export function Aviso({ texto, error, onCerrar, onDeshacer }: { texto: string; error: boolean; onCerrar: () => void; onDeshacer?: () => void }) {
   useEffect(() => {
     if (!texto || error) return
-    const t = setTimeout(onCerrar, 4000)
+    const t = setTimeout(onCerrar, onDeshacer ? 8000 : 4000)
     return () => clearTimeout(t)
     // `onCerrar` cambia en cada pintada: con él aquí, el reloj no llegaría nunca.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -28,6 +28,7 @@ export function Aviso({ texto, error, onCerrar }: { texto: string; error: boolea
     }}>
       <Icono n={error ? 'alerta' : 'listo'} size={20} />
       <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{texto}</span>
+      {onDeshacer && <button onClick={onDeshacer} style={{ minHeight: 44, padding: '0 12px', border: 0, background: 'none', color: 'inherit', font: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}>Deshacer</button>}
       <button onClick={onCerrar} aria-label="Cerrar" style={{ width: 44, height: 44, flexShrink: 0, border: 0, background: 'none', color: 'inherit', cursor: 'pointer' }}><Icono n="cerrar" /></button>
     </div>,
     document.body,

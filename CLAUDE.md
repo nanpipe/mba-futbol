@@ -18,6 +18,14 @@ Antes de tocar `globals.css`, un modal o un formulario, leer
 `.claude/skills/ui-movil/SKILL.md`: tiene las trampas de Safari que ya costaron
 varios intentos y la receta para renderizar una pantalla y mirarla.
 
+## Seguridad: parte de cada cambio, no un paso aparte
+Antes de dar por terminado cualquier cambio en `src/app/api`, `src/lib`,
+`supabase/` o las dependencias, seguir `.claude/skills/seguridad/SKILL.md`. Lo mínimo:
+1. Toda consulta del servidor filtra por `club_id`, y la persona sale de `miembroActual()`, nunca del body.
+2. Ruta o acción nueva = caso nuevo en `scripts/aislamiento/casos.mjs`.
+3. No se sube nada sin `PASA: 0 fugas, 0 fallos` en `node scripts/aislamiento/correr.mjs`.
+4. En el reporte final, decir qué se validó y qué no.
+
 ## Windows File Path Requirements (local Windows sessions only)
 Applies only when running on the user's Windows machine. Cloud/Linux sessions use normal POSIX paths.
 - All file paths MUST use drive letters (e.g., `C:\Users\TuNombre\...`)

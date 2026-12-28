@@ -8,13 +8,13 @@ const isDev = process.env.NODE_ENV === 'development'
 // unsafe-eval required in dev only
 const cspDirectives = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' blob:${isDev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   // Supabase storage for avatars + self + data URIs + blobs
   "img-src 'self' data: blob: https://*.supabase.co",
   "font-src 'self' https://fonts.gstatic.com",
-  // Supabase (realtime WS + REST + auth) + imgly BG removal CDN
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://staticimgly.com${isDev ? ' http://localhost:*' : ''}`,
+  // Supabase (realtime WS + REST + auth)
+  `connect-src 'self' https://*.supabase.co wss://*.supabase.co${isDev ? ' http://localhost:*' : ''}`,
   "worker-src 'self' blob:",
   "frame-src 'none'",
   "frame-ancestors 'none'",   // prevents clickjacking at CSP level

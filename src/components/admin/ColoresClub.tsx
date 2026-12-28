@@ -1,8 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Card } from '@/components/Card'
-import { SectionHeader } from '@/components/SectionHeader'
 import {
   FONDOS, MUESTRAS_ACENTO, MUESTRAS_PRIMARIO, TEMA_DEFAULT,
   chequeosTema, derivarTokens, esTemaDefault, superficies, type FondoTema, type Tema,
@@ -50,8 +48,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
   const ultima = partes.length > 1 ? partes.pop() : ''
 
   return (
-    <Card padding="20px 24px">
-      <SectionHeader title="Colores del club" icon="paleta" />
+    <>
       <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 18 }}>
         El principal va en botones, selección y el nombre del club. El verde de &ldquo;subió&rdquo;,
         el rojo de &ldquo;bajó&rdquo; y los colores de equipo no cambian.
@@ -150,7 +147,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
         Los jugadores lo ven al abrir la app (puede tardar hasta un minuto). La barra del
         celular y el ícono de la app instalada cambian solo al reinstalarla.
       </p>
-    </Card>
+    </>
   )
 }
 

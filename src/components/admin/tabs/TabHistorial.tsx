@@ -53,7 +53,7 @@ async function adminAction(accion: string, extra: Record<string, unknown>): Prom
  * por qué hubo (o no hubo) reconocimientos.
  */
 function ProgresoVotacion({ progreso, cerrada }: {
-  progreso?: { votaron: number; total: number }
+  progreso?: { votaron: number; total: number; faltan?: string[] }
   cerrada?: boolean
 }) {
   if (!progreso || progreso.total === 0) return null
@@ -61,7 +61,7 @@ function ProgresoVotacion({ progreso, cerrada }: {
   const pct = Math.round((votaron / total) * 100)
   const color = votaron === total ? 'var(--pos)' : votaron >= total / 2 ? 'var(--amber)' : 'var(--text-dim)'
 
-  return (
+  return (<>
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <div style={{ flex: 1, maxWidth: 160, height: 5, background: 'var(--bg-elevated)', borderRadius: 10, overflow: 'hidden' }}>
         <div style={{ width: `${pct}%`, height: '100%', background: color, transition: 'width 0.3s' }} />
@@ -70,7 +70,10 @@ function ProgresoVotacion({ progreso, cerrada }: {
         {votaron} de {total} {cerrada ? 'votaron' : 'han votado'}
       </span>
     </div>
-  )
+    {!cerrada && !!progreso.faltan?.length && (
+      <div style={{ fontSize: 14, lineHeight: 1.5 }}>Faltan: {progreso.faltan.join(', ')}</div>
+    )}
+  </>)
 }
 
 const EQUIPO_LABEL: Record<string, { titulo: React.ReactNode; color: string }> = {
@@ -179,7 +182,7 @@ export function TabHistorial({ active, clubId }: Props) {
   const [quitandoBadge, setQuitandoBadge] = useState<string | null>(null)
   // partido_id → cuántos entregaron su evaluación. Viene del servidor: el
   // cliente ya no puede leer votos_reconocimiento ni player_thumbs.
-  const [progreso, setProgreso] = useState<Record<string, { votaron: number; total: number }>>({})
+  const [progreso, setProgreso] = useState<Record<string, { votaron: number; total: number; faltan?: string[] }>>({})
   const [removingId, setRemovingId] = useState<string | null>(null)
   // player_id → color del equipo en que jugó, del partido abierto. Se muestra
   // en vez del estado suelto: saber con quién jugó cada quien es más útil que
@@ -204,7 +207,8 @@ export function TabHistorial({ active, clubId }: Props) {
   // Foto elegida esperando encuadre. Solo se sube lo que sale del recortador.
   const [porRecortar, setPorRecortar] = useState<{ partidoId: string; file: File } | null>(null)
 
-  const showFlash = setFlash
+  const [deshacer, setDeshacer] = useState<{ partido_id: string; player_id: string; badge_id: string } | null>(null)
+  const showFlash = (m: string) => { setFlash(m); setDeshacer(null) }
 
   const cargar = useCallback(async () => {
     setLoading(true)
@@ -401,6 +405,7 @@ export function TabHistorial({ active, clubId }: Props) {
     if (r.ok) {
       await cargar()
       showFlash(r.mensaje ?? 'Reconocimiento quitado')
+      setDeshacer({ partido_id, player_id, badge_id })
     } else {
       showFlash(`Error: ${r.error}`)
     }
@@ -520,7 +525,12 @@ export function TabHistorial({ active, clubId }: Props) {
 
   return (
     <div id="tab-historial" className="fade-in">
-      <Aviso texto={flash} error={flash.startsWith('Error')} onCerrar={() => setFlash('')} />
+      <Aviso texto={flash} error={flash.startsWith('Error')} onCerrar={() => showFlash('')}
+        onDeshacer={deshacer ? async () => {
+          const r = await adminAction('restaurar_badge', deshacer)
+          if (r.ok) await cargar()
+          showFlash(r.ok ? r.mensaje ?? 'Listo' : `Error: ${r.error}`)
+        } : undefined} />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>

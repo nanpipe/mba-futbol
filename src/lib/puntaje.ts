@@ -35,7 +35,7 @@ export type Resultado = 'ganó' | 'perdió' | 'empató'
 export interface ReglasPuntaje {
   /** Cuántos 👍 (o 👎) del mismo partido valen un escalón. */
   thumbsPaso: number
-  /** Faltas seguidas necesarias para que empiece a restar. */
+  /** Faltas seguidas necesarias para que empiece a restar. 0: faltar nunca resta. */
   faltasGap: number
   /**
    * ¿Se castiga a quien jugó y no evaluó, EN ESTE partido? Ya viene resuelto:
@@ -145,7 +145,8 @@ export function calcularPuntaje(
     suma('ausente', 0)
   } else {
     const racha = s.rachaFaltas ?? 0
-    if (racha >= reglas.faltasGap) suma(`inactivo (${racha} faltas seguidas)`, -1)
+    if (reglas.faltasGap === 0) suma('no jugó', 0)
+    else if (racha >= reglas.faltasGap) suma(`inactivo (${racha} faltas seguidas)`, -1)
     // Se guarda el evento con delta 0: queda el rastro de que faltó y de
     // cuánto le falta para que empiece a costar.
     else suma(`no jugó (${racha}/${reglas.faltasGap})`, 0)
@@ -169,6 +170,7 @@ export function calcularPuntaje(
 
 export function explicarMotivo(motivo: string): string {
   if (motivo === 'jugó') return 'Jugó'
+  if (motivo === 'no jugó') return 'No jugó'
   if (motivo === 'ganó') return 'Ganó'
   if (motivo === 'perdió') return 'Perdió'
   if (motivo === 'empató') return 'Empató'

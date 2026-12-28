@@ -187,12 +187,19 @@ export async function POST(req: NextRequest) {
     const toBump = (confirmed as unknown as InscripcionConUniform[])?.find(i => !i.profiles?.uniform)
 
     if (toBump) {
-      const { error: rpcErr } = await admin.rpc('incrementar_posiciones_espera', { p_partido_id: partido_id })
-      if (rpcErr) console.error('[inscripciones] incrementar_posiciones_espera failed:', rpcErr.message)
-      const { error: bumpErr } = await admin.from('inscripciones').update({ estado: 'espera', posicion_espera: 1 }).eq('id', toBump.id)
-      if (bumpErr) console.error('[inscripciones] bump update failed:', bumpErr.message)
+      // Primero entra, después saca: si la inscripción falla, nadie pierde el cupo.
       const { error } = await admin.from('inscripciones').insert({ club_id: clubId, partido_id, player_id: yo.id, estado: 'confirmado' })
       if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+      const { error: rpcErr } = await admin.rpc('incrementar_posiciones_espera', { p_partido_id: partido_id })
+      if (rpcErr) console.error('[inscripciones] incrementar_posiciones_espera failed:', rpcErr.message)
+      const { data: salio } = await admin.from('inscripciones').update({ estado: 'espera', posicion_espera: 1 })
+        .eq('id', toBump.id).eq('estado', 'confirmado').select('id')
+      if (!salio?.length) {
+        // Otro con uniforme le ganó ese puesto a la vez: no caben los dos.
+        await admin.from('inscripciones').update({ estado: 'espera', posicion_espera: 1 }).eq('partido_id', partido_id).eq('player_id', yo.id)
+        await pushAdmins('⏳ Nueva inscripción (espera)', `${profile.username} en lista de espera — ${dia}`)
+        return NextResponse.json({ estado: 'espera', posicion_espera: 1 })
+      }
       await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado_prioridad' } })
       await sincronizarAlineacion(admin, partido_id, clubId)
       await logActivity({ club_id: clubId, user_id: toBump.player_id, accion: 'bumped_espera', detalles: { partido_id, fecha: partido.fecha, bumped_by: profile.username } })

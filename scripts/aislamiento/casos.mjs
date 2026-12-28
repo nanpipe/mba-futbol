@@ -3,7 +3,6 @@
 //   cambia → A debe quedar distinto · ve → la respuesta debe traer ese texto
 //   espera → estado esperado (defecto 2xx)
 const fecha = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
-const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(8)])
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(16)])
 
 const form = (campos, bytes, tipo) => {
@@ -24,12 +23,10 @@ const jugador = accion => adminPost(accion, I => ({ player_id: I.jug2 }))
 
 export const CASOS = [
   adminGet('logs', undefined, { ve: 'aaa_jug' }),
-  adminGet('pendientes', undefined, { ve: 'aaa_pend' }),
   adminGet('jugadores', undefined, { ve: 'aaa_jug' }),
   adminGet('push_subs', undefined, { ve: 'player_ids' }),
   adminGet('cierre_pendiente'),
   adminGet('perfil_jugador', I => `&player_id=${I.jug}`, { ve: 'aaa_jug' }),
-  adminGet('avatares', undefined, { q: 'super', ve: 'jugadores' }),
   adminGet('progreso_votaciones', undefined, { ve: 'progreso' }),
   adminGet('fondo', undefined, { ve: 'aaaAporte' }),
   adminGet('settings', undefined, { ve: 'aaaUbicacion' }),
@@ -53,11 +50,10 @@ export const CASOS = [
   adminPost('enviar_recuperacion', I => ({ player_id: I.jug }), { cambia: false, ve: 'Enlace enviado' }),
   jugador('toggle_uniform'),
   adminPost('marcar_ausencia', I => ({ player_id: I.jug, hasta: fecha(5) })),
-  adminPost('actualizar_posicion', I => ({ player_id: I.jug, posiciones: ['defensa'] })),
   adminPost('cerrar_partido', I => ({ partido_id: I.futuro, jugado: false })),
   adminPost('cerrar_partido', I => ({ partido_id: I.futuro, jugado: true, goles_a: 2, goles_b: 1 }), { nombre: 'POST cerrar_partido (jugado)' }),
   adminPost('registrar_resultado', I => ({ partido_id: I.pasado, goles_a: 2, goles_b: 1 })),
-  adminPost('forzar_notif_apertura', I => ({ partido_id: I.futuro }), { cambia: false, ve: 'apertura' }),
+  adminPost('forzar_notif_apertura', I => ({ partido_id: I.futuro }), { cambia: false, espera: 409, ve: 'aviso ya salió' }),
   adminPost('abrir_evaluaciones', I => ({ partido_id: I.pasado })),
   adminPost('recalcular_ratings', () => ({ reiniciar: true })),
   adminPost('quitar_badge', I => ({ partido_id: I.pasado, player_id: I.jug2, badge_id: 'mvp' })),
@@ -66,14 +62,10 @@ export const CASOS = [
   adminPost('fondo_gasto', I => ({ fecha: fecha(0), monto: 100, concepto: 'agua', encargado_id: I.jug })),
   adminPost('fondo_ajuste', () => ({ fecha: fecha(0), monto: -100, concepto: 'cuadre' })),
   adminPost('fondo_borrar', I => ({ id: I.fondo })),
-  adminPost('guardar_foto_partido', I => ({ partido_id: I.futuro, foto_url: 'https://x.test/nueva.webp' })),
   adminPost('guardar_setting', () => ({ key: 'usar_uniforme', value: false })),
   adminPost('guardar_badges', () => ({ badges: [{ id: 'mvp', emoji: '*', nombre: 'Nuevo', signo: 'positivo' }] })),
   adminPost('guardar_tiers', () => ({ tiers: [{ label: 'Todos', min: 1 }] })),
   adminPost('guardar_tema', () => ({ tema: { primario: '#111111', acento: '#222222', fondo: 'noche' } })),
-  adminPost('enviar_email_prueba', () => ({ email: 'prueba@aaa.test' }), { cambia: false, ve: 'enviado' }),
-  adminPost('enviar_notif_prueba', undefined, { cambia: false, ve: 'subsTotal' }),
-  adminPost('disparar_cron', undefined, { cambia: false, ve: '"ok":true' }),
 
   get('auth/callback', () => '?code=x&next=/', { q: 'jug', espera: 307 }),
   env('POST', 'auth/log-login', () => ({}), { q: 'jug' }),
@@ -83,7 +75,6 @@ export const CASOS = [
   env('POST', 'auth/resolver', I => ({ accion: 'recuperar', valor: I.usuario }), { q: 'jug', nombre: 'recuperar', correoPropio: true, ve: '"ok":true' }),
   env('POST', 'auth/stamp-registro', () => ({}), { q: 'jug' }),
   get('club', undefined, { q: 'jug', ve: 'aaaCiudad' }),
-  get('cron/cupos', undefined, { q: 'super', espera: 401 }),
   get('cron/notificaciones', undefined, { q: 'super', espera: 401 }),
   get('equipos', I => `?partido_id=${I.futuro}`, { q: 'jug', ve: 'aaa_jug' }),
   env('POST', 'equipos', I => ({ accion: 'jugadores', partido_id: I.futuro }), { q: 'admin', nombre: 'jugadores', ve: 'aaa_' }),
@@ -121,6 +112,5 @@ export const CASOS = [
   env('POST', 'push/test', I => ({ group: 'confirmados', partido_id: I.futuro }), { q: 'admin', nombre: 'confirmados', espera: 400, intenta: 'aaa.push.test' }),
   env('POST', 'push/test', I => ({ group: 'espera', partido_id: I.futuro }), { q: 'admin', nombre: 'espera', espera: 400, intenta: 'aaa.push.test' }),
   env('POST', 'push/test', I => ({ group: 'todos_partido', partido_id: I.futuro }), { q: 'admin', nombre: 'todos_partido', espera: 400, intenta: 'aaa.push.test' }),
-  { ruta: 'admin/avatar', m: 'POST', url: () => '/api/admin/avatar', form: I => form({ player_id: I.jug }, WEBP, 'image/webp'), q: 'super', cambia: true },
   { ruta: 'admin/foto', m: 'POST', url: () => '/api/admin/foto', form: I => form({ partido_id: I.futuro }, PNG, 'image/png'), q: 'admin', cambia: true },
 ]

@@ -14,7 +14,7 @@ Barrido del código en la rama `staging`. Todo sale de leer el código; no se ej
 | Cómo se obtiene | Solo por SQL (no hay ruta en la app) | Lo nombra el operador, si el club no tiene ninguno | Solo por SQL |
 
 - El superadmin hereda todo lo del admin (`lib/miembro.ts:56`: `rol: 'admin'` acepta superadmin).
-- **Puede además:** prender y apagar módulos, cambiar nombre y ciudad, colores, configuración de juego, recalcular todos los puntajes, recomprimir avatares, eliminar jugadores, mandar el enlace de cambio de contraseña y disparar el cron.
+- **Puede además:** prender y apagar módulos, cambiar nombre y ciudad, colores, configuración de juego, recalcular todos los puntajes, eliminar jugadores, mandar el enlace de cambio de contraseña y disparar el cron.
 - **No puede:** nombrar ni quitar admins, transferir su rol, ni suspender o eliminar a otro admin o superadmin (`api/admin/route.ts:53-55`). Ninguna ruta de `/api/admin` escribe `profiles.role`; la única que escribe `role` para subirlo es `api/plataforma`. Tampoco fija contraseñas, ni crea o borra clubes.
 - **El operador no es un superadmin.** Ser operador no da acceso a `/admin` de ningún club. Una misma persona puede ser las dos cosas. `/clubes` es otra pantalla: "Tus clubes", para que cualquier usuario cambie de club o pida unirse.
 
@@ -28,9 +28,7 @@ Todo está en `/admin`. La bandera es `isSuperAdmin` (`app/admin/page.tsx:95`).
 | Ídem | Nombre y Ciudad editables (el admin los ve deshabilitados) | `TabAjustes.tsx:464` |
 | Ídem | "Colores del club" | `TabAjustes.tsx:539`, `components/admin/ColoresClub.tsx` |
 | Configuración → Puntaje | "Recalcular ratings" (con módulo Puntaje prendido) | `TabAjustes.tsx:650` |
-| Ídem | "Recomprimir avatares" | `TabAjustes.tsx:688` |
 | Ídem | "Configuración de juego" | `TabAjustes.tsx:789` |
-| Configuración → Revisar | "Disparar cron manualmente" | `TabAjustes.tsx:878` |
 | Jugadores → Editar | "Enviar enlace para cambiar contraseña" | `components/admin/tabs/TabJugadores.tsx:402` |
 | Jugadores → Editar → Zona de riesgo | "Eliminar jugador permanentemente" | `TabJugadores.tsx:442` |
 
@@ -77,13 +75,6 @@ Salvo que se diga otra cosa, las rutas son `POST /api/admin` (`api/admin/route.t
 - **Registro:** `recalcular_ratings` por cada lote. Sin avisos.
 - **Efecto:** cambian los puntajes de todo el club. Baneados y no aprobados quedan en 3.0.
 
-### S-06 Recomprimir avatares
-- **Qué hace:** convierte las fotos de perfil grandes a versiones livianas, desde el navegador del superadmin.
-- **Dónde:** "Recomprimir avatares". Lista: `GET /api/admin?accion=avatares` (`route.ts:280-289`). Subida: `POST /api/admin/avatar` (`api/admin/avatar/route.ts:47-98`).
-- **Reglas:** máximo 512 KB, solo WebP/PNG con firma verificada, jugador del club. **Servidor: sí** en ambas (`route.ts:281`, `avatar/route.ts:48`).
-- **Escribe:** storage `avatars/<profile_id>/avatar.png` (sobrescribe, sin vuelta atrás) y `profiles.avatar_url`.
-- **Registro:** `recomprimir_avatar`.
-
 ### S-07 Eliminar un jugador permanentemente
 - **Qué hace:** borra el perfil del club y, si no le queda otro perfil ni es operador, también la cuenta.
 - **Dónde:** Zona de riesgo. `accion: eliminar_jugador`, `route.ts:534-568`; `borrarPerfil` `:68-81`.
@@ -96,13 +87,6 @@ Salvo que se diga otra cosa, las rutas son `POST /api/admin` (`api/admin/route.t
 - **Dónde:** modal Editar. `accion: enviar_recuperacion`, `route.ts:1130-1159`.
 - **Reglas:** jugador del club, no privilegiado, máximo 3 por hora por jugador. Usa el correo de Auth; el enlace no se devuelve ni se registra. **Servidor: sí.**
 - **Escribe:** nada propio. **Correo:** sí. **Registro:** `enviar_recuperacion`.
-
-### S-09 Disparar el cron manualmente
-- **Qué hace:** corre las notificaciones y tareas pendientes del cron solo para su club.
-- **Dónde:** Revisar. `accion: disparar_cron`, `route.ts:1795-1806`; llama `/api/cron/notificaciones?club=<id>`.
-- **Reglas:** requiere `CRON_SECRET`. **Servidor: sí.**
-- **Escribe / envía:** lo mismo que el cron (avisos push y correos reales, partidos recurrentes, cierres, promociones).
-- **Registro:** `disparar_cron_manual`.
 
 ### S-10 Heredadas del admin
 Todo lo demás del panel (partidos, equipos, jugadores, fondo, historial, avisos, ajustes no exclusivos) lo comparte con el admin; ver el documento de Admin.
@@ -152,9 +136,12 @@ Todas las claves se guardan en `app_settings` (salvo nombre y ciudad). "Sin guar
 | `usar_uniforme` | **Preguntar** si tienen camiseta blanca y negra | `api/inscripciones/route.ts:106-114`; `app/admin/page.tsx:54` → `TabJugadores.tsx:214,378`; `PerfilJugadorModal.tsx:188` | Prendido | Apagado | **Ver abajo** |
 | `usar_fondo` | Caja del club | `api/admin/route.ts:48-49,348`; `app/admin/page.tsx:56,206,251`; `TabAjustes.tsx:515` | Prendido | Apagado | No encontré lector que la ignore |
 | `usar_votacion` | Evaluar y votar reconocimientos | `api/evaluaciones/route.ts:132,295,445,488`; `lib/partidoCierre.ts:41`; cron `:293,449`; `api/admin/route.ts:50`; `app/page.tsx:789,845`; `perfil`, `CierrePartidoCard`, `TabEquipos`, `TabHistorial`, `MatchResultCard` | Prendido | Prendido | Lo ya ganado se oculta, no se borra |
-| `usar_pulgares` | Pulgar arriba o abajo | `api/evaluaciones/route.ts:279,370`; `TabAjustes.tsx:759` | Prendido | Prendido | `lib/rating.ts` no consulta la clave: un recálculo sigue contando los pulgares viejos |
+| `usar_pulgares` | Pulgar arriba o abajo | `api/evaluaciones/route.ts:279,370`; `TabAjustes.tsx` | Prendido | Apagado | `lib/rating.ts` no consulta la clave: un recálculo sigue contando los pulgares viejos |
 | `usar_rating` | Calcular y mostrar el puntaje | `lib/rating.ts:108,350`; `api/puntaje/route.ts:29`; `api/historial/route.ts:93`; `api/admin/route.ts:51`; `api/evaluaciones/route.ts:280`; `MenuInferior.tsx:25`; `perfil`, panel, `MatchResultCard`, `notifyBadge.ts:74` | Prendido | Prendido | Apagado, `revertMatchRatings` tampoco revierte |
 | `usar_minitorneo` | Partidos de tres equipos | `api/admin/route.ts:964`; cron `:171,186`; `TabPartidos.tsx:135,900` | Prendido | Apagado | La recurrencia convierte la plantilla en partido normal pero conserva sus cupos de minitorneo |
+| `usar_uniforme` → "Exigir uniforme propio" | Regla propia | `api/inscripciones` | Prendido | Apagado | Lo normal es que la cancha preste petos |
+| `usar_faltas` | Regla propia: faltar seguido baja el puntaje | `lib/faltas.ts` | Prendido | Apagado | — |
+| `usar_aviso_foto` | Regla propia: el inicio insiste con la foto | `app/page.tsx` | Prendido | Apagado | — |
 
 #### "Uniforme": qué hace en realidad
 

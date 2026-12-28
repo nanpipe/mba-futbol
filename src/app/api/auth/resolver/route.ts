@@ -54,6 +54,10 @@ export async function POST(req: NextRequest) {
     if (!entrar && isRateLimited(`recuperar:${valor}`, 5, 60 * 60 * 1000)) {
       return NextResponse.json({ error: 'Ya pediste varios enlaces. Revisa el spam o intenta en una hora.' }, { status: 429 })
     }
+    // Por usuario, aunque cambien de IP. Quien quede frenado puede entrar con su correo.
+    if (entrar && isRateLimited(`entrar:${valor}`, 30, 15 * 60 * 1000)) {
+      return NextResponse.json({ error: 'Demasiados intentos con ese usuario. Entra con tu correo o intenta más tarde.' }, { status: 429 })
+    }
     if (!entrar && isEmail(valor)) return enviarEnlace(req, admin, valor)
 
     let consulta = admin.from('profiles').select('user_id').eq('username', valor)
@@ -73,7 +77,7 @@ export async function POST(req: NextRequest) {
     if (!email) {
       return entrar
         ? NextResponse.json({ error: 'Usuario o contraseña incorrectos.' }, { status: 401 })
-        : NextResponse.json({ error: 'Usuario no encontrado.' }, { status: 404 })
+        : NextResponse.json({ ok: true }) // no se dice si existe
     }
 
     if (!entrar) return enviarEnlace(req, admin, email)
@@ -94,6 +98,8 @@ export async function POST(req: NextRequest) {
  * correo (Safari, Gmail) siempre fallaba.
  */
 async function enviarEnlace(req: NextRequest, admin: ReturnType<typeof createAdminClient>, email: string) {
+  // Por destinatario: pedirlo con el usuario y con el correo llega al mismo buzón.
+  if (isRateLimited(`correo-acceso:${email.toLowerCase()}`, 5, 60 * 60 * 1000)) return NextResponse.json({ ok: true })
   const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email })
   // Igual que Supabase: no se dice si ese correo tiene cuenta.
   if (error?.code === 'user_not_found' || error?.status === 404) return NextResponse.json({ ok: true })

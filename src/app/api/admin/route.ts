@@ -2,10 +2,10 @@ import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
 import { MODULO_KEYS, type ModuloKey } from '@/lib/modulos'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { safeError, isUUID, isString, isSingleLine, isEmail, isDate, isIntInRange } from '@/lib/validation'
+import { safeError, isUUID, isString, isSingleLine, isDate, isIntInRange } from '@/lib/validation'
 import { internalFetch } from '@/lib/internalFetch'
 import { logActivity } from '@/lib/activityLog'
-import { sendTestEmail, sendAperturaEmail, sendRecuperacionEmail, APP_URL } from '@/lib/email'
+import { sendAperturaEmail, sendRecuperacionEmail, APP_URL } from '@/lib/email'
 import { abrirEvaluaciones, guardarResultado, leerResultado, traeResultado, contarConfirmados } from '@/lib/partidoCierre'
 import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { fechaColombia } from '@/lib/promoHora'
@@ -14,7 +14,6 @@ import { miembroActual } from '@/lib/miembro'
 import { AUSENCIA_MAX_DIAS, ausenteEn } from '@/lib/ausencia'
 import { resumenAsistencia } from '@/lib/asistencia'
 import { getClubNombre } from '@/lib/club'
-import { isPosicion } from '@/lib/posiciones'
 import { GAME_CONFIG, GAME_CONFIG_KEYS } from '@/lib/gameConfig'
 import { NOTIF_CHANNEL_KEYS, canalesClub } from '@/lib/notifications'
 import { revertMatchRatings, applyMatchRatings } from '@/lib/rating'
@@ -44,7 +43,7 @@ import { randomUUID } from 'crypto'
 
 export const dynamic = 'force-dynamic'
 
-const SUPERADMIN_ONLY = new Set(['eliminar_jugador', 'enviar_recuperacion', 'recalcular_ratings', 'guardar_tema', 'disparar_cron'])
+const SUPERADMIN_ONLY = new Set(['eliminar_jugador', 'enviar_recuperacion', 'recalcular_ratings', 'guardar_tema'])
 
 // Acciones que solo existen si el club tiene el módulo prendido.
 const MODULO_DE_ACCION: Record<string, ModuloKey> = {
@@ -140,17 +139,6 @@ export async function GET(req: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(500)
     return NextResponse.json({ ok: true, logs: data ?? [] })
-  }
-
-  if (accion === 'pendientes') {
-    const { data } = await admin
-      .from('profiles')
-      .select('id, username, email, created_at, ip_registro')
-      .eq('club_id', clubId)
-      .eq('aprobado', false)
-      .neq('role', 'admin')
-      .order('created_at', { ascending: false })
-    return NextResponse.json({ ok: true, pendientes: data ?? [] })
   }
 
   // La lista del panel. Va por el servidor porque el navegador ya no puede leer
@@ -287,24 +275,12 @@ export async function GET(req: NextRequest) {
   // Va por el servidor porque el cliente ya no puede leer votos_reconocimiento
   // ni player_thumbs: esas tablas quedaron sin políticas para que los votos sean
   // anónimos de verdad (20260917_votos_sin_politicas / _thumbs_).
-  // Los jugadores con foto de perfil, para la recompresión de avatares.
-  // Solo superadmin: la lista en sí es inocua, pero la operación que viene
-  // después reescribe el archivo de otra persona.
-  if (accion === 'avatares') {
-    if (yo.role !== 'superadmin') return NextResponse.json({ error: 'Solo superadmin' }, { status: 403 })
-    const { data } = await admin
-      .from('profiles')
-      .select('id, username, avatar_url')
-      .eq('club_id', clubId)
-      .not('avatar_url', 'is', null)
-      .order('username')
-    return NextResponse.json({ ok: true, jugadores: data ?? [] })
-  }
 
   if (accion === 'progreso_votaciones') {
+    type Confirmado = { partido_id: string; player_id: string; profiles: { username: string } | null }
     const desde = fechaColombia(new Date(Date.now() - 120 * 86400000))
     const { data: partidos } = await admin
-      .from('partidos').select('id').eq('club_id', clubId).gte('fecha', desde)
+      .from('partidos').select('id, evaluaciones_abiertas').eq('club_id', clubId).gte('fecha', desde)
     const ids = ((partidos ?? []) as { id: string }[]).map(p => p.id)
     if (ids.length === 0) return NextResponse.json({ ok: true, progreso: {} })
 
@@ -321,9 +297,9 @@ export async function GET(req: NextRequest) {
         (desde_, hasta_) => admin.from('player_thumbs')
           .select('partido_id, votante_id').in('partido_id', ids).order('id').range(desde_, hasta_)
       ),
-      leerTodo<{ partido_id: string }>(
+      leerTodo<Confirmado>(
         (desde_, hasta_) => admin.from('inscripciones')
-          .select('partido_id').eq('estado', 'confirmado').in('partido_id', ids).order('id').range(desde_, hasta_)
+          .select('partido_id, player_id, profiles!player_id(username)').eq('estado', 'confirmado').in('partido_id', ids).order('id').range(desde_, hasta_)
       ),
     ])
     const votosRes = { data: votos }, thumbsRes = { data: thumbs }, insRes = { data: ins }
@@ -335,14 +311,23 @@ export async function GET(req: NextRequest) {
       if (!s) { s = new Set(); votantes.set(r.partido_id, s) }
       s.add(r.votante_id)
     }
-    const confirmados = new Map<string, number>()
-    for (const i of (insRes.data ?? []) as { partido_id: string }[]) {
-      confirmados.set(i.partido_id, (confirmados.get(i.partido_id) ?? 0) + 1)
+    const confirmados = new Map<string, Confirmado[]>()
+    for (const i of insRes.data) {
+      const l = confirmados.get(i.partido_id)
+      if (l) l.push(i); else confirmados.set(i.partido_id, [i])
     }
 
-    const progreso: Record<string, { votaron: number; total: number }> = {}
+    // Quién falta, nunca qué votó nadie. Con uno o dos votantes, decir quién falta
+    // diría de quién es cada voto; con la votación cerrada ya no sirve de nada.
+    const abiertos = new Set(((partidos ?? []) as { id: string; evaluaciones_abiertas: boolean | null }[]).filter(p => p.evaluaciones_abiertas).map(p => p.id))
+    const progreso: Record<string, { votaron: number; total: number; faltan?: string[] }> = {}
     for (const id of ids) {
-      progreso[id] = { votaron: votantes.get(id)?.size ?? 0, total: confirmados.get(id) ?? 0 }
+      const votaron = votantes.get(id)?.size ?? 0
+      const jugaron = confirmados.get(id) ?? []
+      progreso[id] = {
+        votaron, total: jugaron.length,
+        ...(abiertos.has(id) && (votaron === 0 || votaron >= 3) ? { faltan: jugaron.filter(j => !votantes.get(id)?.has(j.player_id)).map(j => j.profiles?.username ?? '').filter(Boolean).sort() } : {}),
+      }
     }
     return NextResponse.json({ ok: true, progreso })
   }
@@ -646,16 +631,18 @@ export async function POST(req: NextRequest) {
     const invCancelados = await cancelarInvitadosDe(admin, partido_id as string, player_id as string)
     const cuposLiberados = (ins.estado === 'confirmado' ? 1 : 0) + invCancelados.confirmadosLiberados
 
-    if (cuposLiberados > 0) {
-      await liberarCupos(admin, partido_id as string, clubId, cuposLiberados)
-    }
+    const subieron = cuposLiberados > 0 ? await liberarCupos(admin, partido_id as string, clubId, cuposLiberados) : []
 
     const username = (ins as unknown as { profiles: { username: string } }).profiles?.username
     const fecha = (ins as unknown as { partidos: { fecha: string } }).partidos?.fecha
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'remover_partido', detalles: { player_id, partido_id, username, fecha, invitados_cancelados: invCancelados.nombres }, ip })
     return NextResponse.json({
       ok: true,
-      ...(invCancelados.nombres.length ? { mensaje: `También se cancelaron sus invitados: ${invCancelados.nombres.join(', ')}.` } : {}),
+      // Si alguien ya tomó el cupo, o cayeron sus invitados, volver a meterlo no deja todo como estaba.
+      deshacer: ins.estado === 'confirmado' && !subieron.length && !invCancelados.nombres.length,
+      mensaje: [`${username} salió del partido.`,
+        subieron.length ? `Subió ${subieron.join(', ')}.` : '',
+        invCancelados.nombres.length ? `También salieron sus invitados: ${invCancelados.nombres.join(', ')}.` : ''].filter(Boolean).join(' '),
     })
   }
 
@@ -1067,7 +1054,7 @@ export async function POST(req: NextRequest) {
       } : {}),
     }).eq('id', partido_id as string).eq('club_id', clubId)
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'actualizar_notif_partido', detalles: { partido_id, notif_apertura_at, notif_recordatorio_at } })
     return NextResponse.json({ ok: true })
   }
@@ -1209,25 +1196,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, mensaje: `${t.username} ausente hasta el ${hastaTxt}.` })
   }
 
-  // ── Actualizar posición del jugador (admin) ────────────────────────────────
-  if (accion === 'actualizar_posicion') {
-    const { player_id, posicion, posiciones } = body
-    if (!isUUID(player_id)) return NextResponse.json({ error: 'player_id inválido' }, { status: 400 })
-    let posArr: string[]
-    if (Array.isArray(posiciones)) {
-      posArr = [...new Set(posiciones)].filter(isPosicion)
-      if (posArr.length < 1 || posArr.length > 2) return NextResponse.json({ error: 'Elige 1 o 2 posiciones.' }, { status: 400 })
-    } else if (isPosicion(posicion)) {
-      posArr = [posicion]
-    } else {
-      return NextResponse.json({ error: 'Posición inválida' }, { status: 400 })
-    }
-    const { error } = await admin.from('profiles').update({ posicion: posArr[0], posiciones: posArr }).eq('club_id', clubId).eq('id', player_id as string)
-    if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
-    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'actualizar_posicion', detalles: { player_id, posiciones: posArr }, ip })
-    return NextResponse.json({ ok: true, mensaje: `Posición actualizada a ${posArr.join(' / ')}.` })
-  }
-
   // ── ¿Se jugó el partido? — answer, score and evaluaciones in one step ─────
   // Posted by the card that appears an hour after kickoff (and by Historial).
   // "Sí" opens evaluaciones right away — they used to wait for a next-day cron —
@@ -1301,6 +1269,10 @@ export async function POST(req: NextRequest) {
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     const { data: partido } = await admin.from('partidos').select('dia_semana, fecha, hora, lugar').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
     if (!partido) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+    // Primero la marca, después el envío: repetirlo gastaría el correo de todos los clubes.
+    const { data: tomado } = await admin.from('partidos').update({ notif_apertura_sent: true })
+      .eq('id', partido_id as string).eq('club_id', clubId).not('notif_apertura_sent', 'is', true).select('id')
+    if (!tomado?.length) return NextResponse.json({ error: 'Ese aviso ya salió.' }, { status: 409 })
     const { data: clubProfiles } = await admin.from('profiles').select('id, email, username').eq('club_id', clubId).eq('aprobado', true).eq('baneado', false).neq('role', 'admin')
     const clubPlayerIds = (clubProfiles ?? []).map((p: { id: string }) => p.id)
     const { data: subs } = clubPlayerIds.length > 0
@@ -1336,7 +1308,6 @@ export async function POST(req: NextRequest) {
         await sendAperturaEmail({ email: p.email, username: p.username ?? '', diaSemana, fechaPartido, hora: matchHora, lugar: lugarPartido, clubNombre, clubSlug })
       } catch (err) { console.error('[admin] forzar_notif email failed:', err) }
     }
-    await admin.from('partidos').update({ notif_apertura_sent: true }).eq('id', partido_id as string).eq('club_id', clubId)
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'forzar_notif_apertura', detalles: { partido_id, enviados }, ip })
     return NextResponse.json({ ok: true, mensaje: `Notificación apertura enviada a ${enviados} dispositivos.` })
   }
@@ -1513,7 +1484,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, mensaje: 'Reconocimiento restaurado.' })
   }
 
-  // ── Guardar foto del partido ───────────────────────────────────────────────
   // ── Fondo: el renglón de un partido ──────────────────────────────────────
   // Aporte (se recogió), sin_recoger (ese partido no aportó) o pendiente
   // (alguien la tiene y no la ha entregado). Uno solo por partido: lo garantiza
@@ -1630,19 +1600,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, mensaje: 'Movimiento borrado.' })
   }
 
-  if (accion === 'guardar_foto_partido') {
-    const { partido_id, foto_url } = body
-    if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
-    if (!isString(foto_url, 1, 2048)) return NextResponse.json({ error: 'URL inválida' }, { status: 400 })
-    try { new URL(foto_url as string) } catch { return NextResponse.json({ error: 'URL inválida' }, { status: 400 }) }
-
-    const { error } = await admin.from('partidos').update({ foto_url }).eq('id', partido_id as string).eq('club_id', clubId)
-    if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
-
-    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_foto_partido', detalles: { partido_id }, ip })
-    return NextResponse.json({ ok: true, mensaje: 'Foto guardada.' })
-  }
-
   // ── Guardar setting ────────────────────────────────────────────────────────
   if (accion === 'guardar_setting') {
     const { key, value } = body
@@ -1709,11 +1666,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, mensaje: `${key} → ${value}` })
   }
 
-  // ── Guardar insignias (badges) del club ────────────────────────────────────
+  // ── Guardar reconocimientos (badges) del club ────────────────────────────────────
   if (accion === 'guardar_badges') {
     const badges = sanitizeBadges(body.badges)
     if (!badges) {
-      return NextResponse.json({ error: 'Insignias inválidas. Cada una necesita id y nombre únicos (máx 30).' }, { status: 400 })
+      return NextResponse.json({ error: 'Reconocimientos inválidos. Cada uno necesita un nombre distinto (máx 30).' }, { status: 400 })
     }
     const { error } = await admin.from('app_settings').upsert({
       club_id: clubId,
@@ -1724,7 +1681,7 @@ export async function POST(req: NextRequest) {
     }, { onConflict: 'club_id,key' })
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_badges', detalles: { count: badges.length }, ip })
-    return NextResponse.json({ ok: true, mensaje: `${badges.length} insignias guardadas.`, badges })
+    return NextResponse.json({ ok: true, mensaje: `${badges.length} reconocimientos guardados.`, badges })
   }
 
   // ── Guardar rangos de rating (tiers) del club ──────────────────────────────
@@ -1762,53 +1719,6 @@ export async function POST(req: NextRequest) {
     olvidarTemaClub(clubId)
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_tema', detalles: { ...tema }, ip })
     return NextResponse.json({ ok: true, mensaje: 'Colores guardados.', tema })
-  }
-
-  // ── Enviar email de prueba ─────────────────────────────────────────────────
-  if (accion === 'enviar_email_prueba') {
-    const { email } = body
-    if (!isEmail(email)) return NextResponse.json({ error: 'Email inválido' }, { status: 400 })
-    const result = await sendTestEmail({ email: (email as string).trim().toLowerCase(), clubNombre: getClubNombre(req) })
-    if (!result.ok) return NextResponse.json({ error: result.error ?? 'Error enviando email' }, { status: 500 })
-    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'enviar_email_prueba', detalles: { email }, ip })
-    return NextResponse.json({ ok: true, mensaje: `Email de prueba enviado a ${email}`, id: result.id })
-  }
-
-  // ── Enviar notificación de prueba (push + email al admin actual) ───────────
-  if (accion === 'enviar_notif_prueba') {
-    const { data: me } = await admin.from('profiles').select('email, username').eq('id', yo.id).single()
-    const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth, club_id').eq('player_id', yo.id)
-    const { sendPush: sendPushFn, isDeadPushError: isDeadFn } = await import('@/lib/push')
-    let pushOk = 0, pushFail = 0
-    for (const sub of subs ?? []) {
-      try {
-        await sendPushFn(sub, { title: '🔔 Prueba de notificación', body: 'Si ves esto, el push funciona.', url: '/admin' })
-        pushOk++
-      } catch (err) {
-        pushFail++
-        if (isDeadFn(err)) await admin.from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
-        else console.error('[notif_prueba] push fail', err)
-      }
-    }
-    const emailRes = (me as { email?: string } | null)?.email
-      ? await sendTestEmail({ email: (me as { email: string }).email, clubNombre: getClubNombre(req) })
-      : { ok: false, error: 'sin email' }
-    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'enviar_notif_prueba', detalles: { pushOk, pushFail, subs: (subs ?? []).length, emailOk: emailRes.ok }, ip })
-    return NextResponse.json({ ok: true, pushOk, pushFail, subsTotal: (subs ?? []).length, emailOk: emailRes.ok, emailError: emailRes.ok ? undefined : (emailRes as { error?: string }).error })
-  }
-
-  // ── Disparar cron manualmente ──────────────────────────────────────────────
-  if (accion === 'disparar_cron') {
-    const secret = process.env.CRON_SECRET
-    if (!secret) return NextResponse.json({ error: 'CRON_SECRET no configurado' }, { status: 500 })
-    const base = process.env.NEXT_PUBLIC_SITE_URL || `https://${req.headers.get('host')}`
-    try {
-      const r = await fetch(`${base}/api/cron/notificaciones?club=${clubId}`, { headers: { Authorization: `Bearer ${secret}` } })
-      await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'disparar_cron_manual', detalles: { status: r.status }, ip })
-      return NextResponse.json({ ok: r.ok })
-    } catch (e) {
-      return NextResponse.json({ error: 'Error llamando cron: ' + (e instanceof Error ? e.message : String(e)) }, { status: 500 })
-    }
   }
 
   return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })

@@ -53,6 +53,7 @@ export default function AdminPage() {
   const [playerIdsWithPush, setPlayerIdsWithPush] = useState<Set<string>>(new Set())
   const [partidos, setPartidos] = useState<Partido[]>([])
   const [mensaje, setMensaje] = useState('')
+  const [sinGuardar, setSinGuardar] = useState(false)
   const usarUniforme = moduloActivo(club.settings, 'usar_uniforme')
   const conVotacion = moduloActivo(club.settings, 'usar_votacion')
   const conFondo = moduloActivo(club.settings, 'usar_fondo')
@@ -101,9 +102,11 @@ export default function AdminPage() {
     }).catch(() => setFallo(true))
   }, [cargarDatos])
 
-  const flash = setMensaje
+  const [deshacer, setDeshacer] = useState<{ accion: string; extra: Record<string, string | boolean> } | null>(null)
+  const [vuelta, setVuelta] = useState(0)
+  const flash = useCallback((m: string) => { setMensaje(m); setDeshacer(null) }, [])
 
-  const accionAdmin: AdminAction = useCallback(async (accion, extra) => {
+  const accionAdmin: AdminAction = useCallback(async (accion, extra, deshacer) => {
     const res = await fetch('/api/admin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -113,6 +116,7 @@ export default function AdminPage() {
     const data = await res.json().catch(() => ({ error: 'el servidor no respondió bien' }))
     if (res.ok) {
       flash(data.mensaje ?? 'Hecho.')
+      setDeshacer(deshacer && data.deshacer ? deshacer : null)
       await cargarDatos()
     } else {
       flash(`Error: ${data.error}`)
@@ -134,7 +138,10 @@ export default function AdminPage() {
 
   const deClub = DEL_CLUB.find(s => s.id === tab)
   const titulo = deClub?.texto ?? SECCIONES.find(s => s.id === tab)?.texto ?? 'Panel'
-  const ir = (a: Tab | 'club') => { setTab(a); window.scrollTo(0, 0) }
+  const ir = (a: Tab | 'club') => {
+    if (a !== tab && sinGuardar && !confirm('Moviste los equipos y no los has guardado. ¿Salir y perder los cambios?')) return
+    setSinGuardar(false); setTab(a); window.scrollTo(0, 0)
+  }
   const proximo = partidos[0]
 
   return (
@@ -145,12 +152,13 @@ export default function AdminPage() {
             <button onClick={() => ir('club')} aria-label="Volver a Club" style={{ width: 44, height: 44, flexShrink: 0, border: 0, borderRadius: 22, background: 'var(--bg-card)', color: 'var(--text)', fontSize: 20, cursor: 'pointer' }}>←</button>
           )}
           <h1 key={titulo} className="display entra-der" style={{ flex: 1, minWidth: 0, fontSize: deClub ? 20 : 24, lineHeight: 1.1 }}>{titulo}</h1>
-          <Link href="/" className="btn btn-ghost" style={{ padding: '0 16px', color: 'var(--text)' }}><Icono n="casa" size={20} />Inicio</Link>
+          <Link href="/" onClick={e => { if (sinGuardar && !confirm('Moviste los equipos y no los has guardado. ¿Salir y perder los cambios?')) e.preventDefault() }} className="btn btn-ghost" style={{ padding: '0 16px', color: 'var(--text)' }}><Icono n="casa" size={20} />Inicio</Link>
         </div>
       </nav>
 
       <div className="container" style={{ paddingTop: 24 }}>
-        <Aviso texto={mensaje} error={mensaje.startsWith('Error')} onCerrar={() => setMensaje('')} />
+        <Aviso texto={mensaje} error={mensaje.startsWith('Error')} onCerrar={() => flash('')}
+          onDeshacer={deshacer ? async () => { if (await accionAdmin(deshacer.accion, deshacer.extra)) setVuelta(v => v + 1) } : undefined} />
         {errorJugadores && (
           <div style={{ marginBottom: 24 }}><ErrorAlert message={errorJugadores} /></div>
         )}
@@ -205,11 +213,21 @@ export default function AdminPage() {
             </span>
             <span aria-hidden>→</span>
           </button>
-        ))}</div>}
+        ))}
+          <Link href="/ayuda#admin" className="fila" style={{ minHeight: 68 }}>
+            <CuadroIcono n="balon" />
+            <span style={{ flex: 1 }}>
+              <span style={{ display: 'block', fontWeight: 700 }}>Cómo funciona</span>
+              <span style={{ fontSize: 15, color: 'var(--text-muted)' }}>El panel, paso a paso</span>
+            </span>
+            <span aria-hidden>→</span>
+          </Link>
+        </div>}
 
         {/* Tab content — conditional render keeps state isolated per tab */}
         {tab === 'partidos' && (
           <TabPartidos
+            vuelta={vuelta}
             clubId={clubIdRef.current}
             partidos={partidos}
             players={players}
@@ -222,6 +240,7 @@ export default function AdminPage() {
         )}
         {tab === 'equipos' && (
           <TabEquipos
+            onSinGuardar={setSinGuardar}
             partidos={partidos}
             accionAdmin={accionAdmin}
             onFlash={flash}

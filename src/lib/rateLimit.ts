@@ -7,15 +7,16 @@
 interface RateLimitEntry {
   count: number
   windowStart: number
+  windowMs: number
 }
 
 const store = new Map<string, RateLimitEntry>()
 
-// Cleanup old entries every 10 minutes to prevent memory leak
+// Cleanup expired entries every 10 minutes to prevent memory leak
 setInterval(() => {
   const now = Date.now()
   for (const [key, entry] of store.entries()) {
-    if (now - entry.windowStart > 10 * 60 * 1000) store.delete(key)
+    if (now - entry.windowStart > entry.windowMs) store.delete(key)
   }
 }, 10 * 60 * 1000)
 
@@ -30,7 +31,7 @@ export function isRateLimited(key: string, limit: number, windowMs: number): boo
   const entry = store.get(key)
 
   if (!entry || now - entry.windowStart > windowMs) {
-    store.set(key, { count: 1, windowStart: now })
+    store.set(key, { count: 1, windowStart: now, windowMs })
     return false
   }
 

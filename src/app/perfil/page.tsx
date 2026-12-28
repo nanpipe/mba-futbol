@@ -4,6 +4,7 @@ import { moduloActivo } from '@/lib/modulos'
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
+import { salir } from '@/lib/salir'
 import { cargarMiembro, type MiembroCliente } from '@/lib/miembroCliente'
 import { ErrorReintentar } from '@/components/ErrorReintentar'
 import { POSICION_ICONO } from '@/lib/posiciones'
@@ -311,38 +312,7 @@ export default function PerfilPage() {
     setUploadingAvatar(true)
 
     try {
-      const compressed = recortado
-
-      // 2. Attempt background removal (optional — skip on failure)
-      let uploadBlob: Blob
-      let bgRemoved = false
-      try {
-        setAvatarStatus('Removiendo fondo...')
-        const { removeBackground } = await import('@imgly/background-removal')
-        uploadBlob = await removeBackground(compressed)  // already PNG
-        bgRemoved = true
-      } catch (bgErr) {
-        console.warn('BG removal failed, uploading without it:', bgErr)
-        // Convert compressed blob → PNG via canvas so upload contentType matches
-        uploadBlob = compressed
-      }
-
-      // 3. Dejarlo del tamaño en que de verdad se ve.
-      //
-      // Hasta aquí el avatar venía a 800 px y en PNG con transparencia: ~700 KB
-      // por jugador para pintarlo del tamaño de una moneda. Con 38 miembros eso
-      // era la mitad del storage del plan gratis, y en la lista del panel se
-      // veía: los avatares quedaban a medio cargar. Ahora sale cuadrado, a
-      // 256 px y en WebP (~15 KB), conservando la transparencia del quitafondos.
-      // El quitafondos devuelve PNG sin comprimir, así que hay que volver a
-      // pasar por aquí aunque el recorte ya viniera en 256: si no, se sube un
-      // PNG de varios cientos de KB. Si el quitafondos falló, `uploadBlob` ya
-      // es lo que salió del recortador y esto no le quita casi nada.
-      setAvatarStatus('Optimizando...')
-      const { comprimirAvatar } = await import('@/lib/imagen')
-      const avatar = await comprimirAvatar(uploadBlob)
-
-      // 4. Upload to Supabase Storage
+      // Ya sale del recortador cuadrado, a 256 px y en WebP.
       //
       // Se escribe SOBRE el mismo objeto a propósito, aunque ahora el contenido
       // sea WebP y el nombre diga .png: el navegador tiene permiso de insert y
@@ -354,7 +324,7 @@ export default function PerfilPage() {
       setAvatarStatus('Subiendo...')
       const ruta = `${yo.perfil.id}/avatar.png`
       const { error: uploadError } = await supabase.storage.from('avatars')
-        .upload(ruta, avatar.blob, { upsert: true, contentType: avatar.tipo })
+        .upload(ruta, recortado, { upsert: true, contentType: recortado.type })
 
       if (uploadError) {
         flash('error', 'Error subiendo imagen.')
@@ -370,7 +340,7 @@ export default function PerfilPage() {
       if (res.ok) {
         const busted = `${publicUrl}?t=${Date.now()}`
         setProfile(p => p ? { ...p, avatar_url: busted } : p)
-        flash('ok', bgRemoved ? 'Foto actualizada. Fondo removido automáticamente' : 'Foto actualizada')
+        flash('ok', 'Foto actualizada')
       } else {
         flash('error', 'Error guardando la foto.')
       }
@@ -458,6 +428,10 @@ export default function PerfilPage() {
           </Link>
         )}
 
+        <Link href="/ayuda" className="fila" style={{ borderTop: '1px solid var(--border)', fontWeight: 600 }}>
+          <CuadroIcono n="balon" />Cómo funciona la app<span aria-hidden style={{ marginLeft: 'auto' }}>→</span>
+        </Link>
+
         <Section title="Mi foto" icono="camara" abierto={!profile?.avatar_url}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <label style={{ cursor: uploadingAvatar ? 'not-allowed' : 'pointer' }}>
@@ -471,7 +445,6 @@ export default function PerfilPage() {
               <button onClick={() => reencuadrarMiFoto(profile.avatar_url!)} disabled={uploadingAvatar} className="btn btn-ghost">Reencuadrar</button>
             )}
           </div>
-          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 10 }}>El fondo se quita solo.</div>
         </Section>
 
         {esAdmin && (
@@ -605,7 +578,7 @@ export default function PerfilPage() {
             pegado al avatar y un toque fallido sacaba a la persona de la app.
             Se usa poco, y quien lo busca lo busca en su perfil. */}
         <button
-          onClick={async () => { await supabase.auth.signOut(); window.location.href = '/login' }}
+          onClick={salir}
           className="btn btn-ghost"
           style={{ width: '100%', minHeight: 44, marginTop: 24, color: 'var(--text-muted)' }}
         >

@@ -364,8 +364,8 @@ export default function PuntajePage() {
               <Regla valor={-STEP} texto="Jugar y no evaluar a nadie"
                 detalle={`Solo si la votación de ese partido se quedó corta (menos de ${datos.quorum.minVotantes} votantes). Si votó suficiente gente los reconocimientos se repartieron igual, y no se le cobra a nadie.`} />
             )}
-            <Regla valor={-STEP} texto={`No inscribirse ${reglas.faltasGap} partidos seguidos`}
-              detalle={`Las primeras ${reglas.faltasGap - 1} faltas seguidas son gratis, y cualquier partido que juegues vuelve la cuenta a cero. Quien solo puede los martes nunca acumula.`} />
+            {reglas.faltasGap > 0 && <Regla valor={-STEP} texto={`No inscribirse ${reglas.faltasGap} partidos seguidos`}
+              detalle={`Las primeras ${reglas.faltasGap - 1} faltas seguidas son gratis, y cualquier partido que juegues vuelve la cuenta a cero. Quien solo puede los martes nunca acumula.`} />}
             <Regla valor={0} texto="Quedar en lista de espera"
               detalle="Te inscribiste; que no entraras no es culpa tuya. No baja nada." />
           </div>

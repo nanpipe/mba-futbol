@@ -135,7 +135,7 @@ export async function recortarYComprimir(
     calidad = FOTO_CALIDAD,
     // Con qué salir si el navegador no sabe escribir WebP. Para la foto del
     // partido, JPEG. Para un avatar, PNG: JPEG no tiene canal alpha y
-    // rellenaría de negro el fondo que el quitafondos quitó.
+    // rellenaría de negro una foto transparente.
     respaldo = 'image/jpeg' as 'image/jpeg' | 'image/png',
   } = {}
 ): Promise<FotoProcesada> {
@@ -165,70 +165,10 @@ export async function recortarYComprimir(
 }
 
 /**
- * Deja el avatar cuadrado, chico y en WebP.
- *
- * Recorta al cuadrado más grande centrado (una foto de cuerpo entero se
- * quedaba deformada o con franjas dentro del círculo), escala a `lado` y
- * comprime. **Conserva la transparencia**, que es lo que deja el quitafondos:
- * WebP soporta alpha, JPEG no — por eso, si el navegador no supiera escribir
- * WebP, el respaldo es PNG y no JPEG, que rellenaría el fondo de negro.
- *
- * Nunca agranda: una foto ya chica se queda como está.
- */
-export async function comprimirAvatar(
-  file: Blob,
-  lado = AVATAR_LADO,
-  calidad = AVATAR_CALIDAD
-): Promise<FotoProcesada> {
-  const img = await decodificar(file)
-  const corte = Math.min(img.width, img.height)
-  const destino = Math.max(1, Math.min(corte, Math.round(lado)))
-
-  const canvas = document.createElement('canvas')
-  canvas.width = destino
-  canvas.height = destino
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('El navegador no permite procesar la imagen')
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(img, (img.width - corte) / 2, (img.height - corte) / 2, corte, corte, 0, 0, destino, destino)
-  if ('close' in img && typeof img.close === 'function') img.close()
-
-  let blob = await aBlob(canvas, 'image/webp', calidad)
-  if (!blob || blob.type !== 'image/webp') blob = await aBlob(canvas, 'image/png', 1)
-  if (!blob) throw new Error('No se pudo comprimir la imagen')
-
-  return { blob, tipo: blob.type || 'image/png', ancho: destino, alto: destino }
-}
-
-/**
- * Por debajo de esto un avatar ya está optimizado y no se vuelve a tocar.
- *
- * Reencodar es con pérdida: pasar otra vez por el canvas a un archivo que ya
- * está en 256 px WebP solo le quita calidad sin ahorrar nada. El umbral va
- * holgado sobre los ~20 KB que produce `comprimirAvatar`, para que un avatar
- * con más detalle —que sale más pesado siendo igual de correcto— tampoco entre
- * en un segundo ciclo. Es lo que hace que la recompresión masiva se pueda
- * repetir sin degradar nada.
- */
-export const AVATAR_YA_OPTIMIZADO = 60 * 1024
-
-/** ¿Vale la pena recomprimir este avatar, o ya está bien? */
-export function necesitaRecompresion(bytes: number, tipo?: string | null): boolean {
-  if (!Number.isFinite(bytes) || bytes <= 0) return false
-  if (bytes > AVATAR_YA_OPTIMIZADO) return true
-  // Chico pero todavía PNG: pasarlo a WebP puede bajarlo bastante más.
-  return tipo === 'image/png'
-}
-
-/**
  * Recorta el avatar al cuadrado que eligió la persona y lo deja listo.
  *
  * Es `recortarYComprimir` con la configuración del avatar: relación 1:1, 256
- * px y respaldo PNG para no perder la transparencia del quitafondos. Se
- * separa `comprimirAvatar` (que recorta al centro por su cuenta) porque aquí
- * el encuadre lo decide quien sube la foto — que es el punto: que la cara
- * quede dentro del círculo.
+ * px y respaldo PNG para no perder la transparencia.
  */
 export function recortarAvatar(file: Blob, area: AreaRecorte): Promise<FotoProcesada> {
   return recortarYComprimir(file, area, {

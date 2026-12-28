@@ -227,6 +227,13 @@ export async function GET(req: NextRequest) {
             asignado: asignadoSet.has(`${cat.id}:${id}`),
             revocado: revocadoSet.has(`${cat.id}:${id}`),
           }))
+          // Con pocos votantes, quién iba ganando y con cuántos dice de quién fue cada voto.
+          if (!d.asignado && votantes.size < quorum.minVotantes) {
+            return {
+              categoria: cat.id, emoji: cat.emoji, nombre: cat.nombre, ganador: '—', ganadores: [],
+              votos: 0, abstenciones: 0, asignado: false, empate: false, motivo: 'No votó suficiente gente',
+            }
+          }
           return {
             categoria: cat.id,
             emoji: cat.emoji,

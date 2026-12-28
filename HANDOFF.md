@@ -107,6 +107,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261228_mudanza_dominio.sql` | **a medias** (2026-12-27) | Parte 2 corrida: pg_cron apunta a `futbolmba.com`. Falta el borrado de la parte 1, con corte `2026-12-26 17:33-05` |
 | `20261229_quitar_balanceador.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, `alineacion_votos`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
 | `20261230_formacion.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | `equipos.formacion` y `equipos.alineacion`. Va ANTES del código; el código viejo no las mira. |
+| `20261231_permisos.sql` | **staging: pendiente** · **producción: pendiente** | El navegador deja de poder leer motivos de suspensión y correos de invitados; tope y tipo de las fotos; el usuario se limpia al registrarse; lo nuevo nace cerrado. Da igual antes o después del código. **No volver a correr `20261227` después.** |
 | `20270101_arranque_en_3.sql` | **staging: opcional** · **producción: pendiente** | Año nuevo: en MBA, quien está bajo 3.0 sube a 3.0 (el valor viejo queda en `activity_log`). UNA vez, antes del primer partido de 2027. `recalcularRatings` ya lo respeta, pero ese cambio está en `staging`: hasta que llegue a `main`, NO usar "recalcular puntajes" en producción. |
 
 ---
@@ -218,6 +219,15 @@ Sin comprobar: Safari/iOS, push y correos reales, Supabase real. Cerrado el 2026
 
 Idea sin aprobar: `docs/v2-canchas.md`.
 
+### 5.11 Depuración, tutorial y seguridad — 2026-12-28, solo en `staging`
+- **Caprichos nuestros = interruptor** (`regla: true` en `lib/modulos.ts`): exigir uniforme propio, que faltar baje el puntaje, insistir con la foto. MBA los conserva; un club nuevo nace sin ellos y sin pulgares.
+- **Fuera del panel:** cron a mano, correos y avisos de prueba, recomprimir fotos, la pestaña Revisar, y las rutas `cron/cupos` y `admin/avatar`. Para probar el cron: llamar `/api/cron/notificaciones?club=<id>` con su secreto.
+- **"Deshacer"** al quitar a alguien de un partido o un reconocimiento (`onDeshacer` en `Aviso`; el servidor dice si se puede). Equipos avisa si te vas sin guardar.
+- **Tutorial en `/ayuda`**, por perfil. Si cambia una regla, cambiar ahí y en `docs/perfiles`.
+- **Seguridad en cada cambio:** `.claude/skills/seguridad/SKILL.md`, enlazada en `CLAUDE.md`.
+- `npm audit` queda con 5 avisos altos que vienen de `resend` 4 (convertir HTML a texto). Ese código solo corre con correos hechos en React y aquí no hay; se quitan subiendo a `resend` 6, con prueba de correo real.
+- Ideas sin aprobar: `docs/investigacion-apps.md`.
+
 ## 6. Decisiones de producto vigentes
 
 - **Rating v2** (`lib/rating.ts`):
@@ -320,15 +330,12 @@ Idea sin aprobar: `docs/v2-canchas.md`.
   - **Filtrar por resultado sin jugador no significa nada** (un partido no lo gana el club, lo gana un equipo): la UI no lo ofrece y el API lo rechaza con 400.
   - Sin migraciones: todas las tablas ya existían.
   - Las fotos de la lista van con `loading="lazy"`: 15 partidos con foto son ~1 MB de descarga, y el plan gratis da 5 GB/mes (ver §5.8).
-- **Avatares: 256 px en WebP** (`comprimirAvatar` en `lib/imagen.ts`, 2026-09-23). Antes se guardaban a 800 px en PNG con transparencia — **~500-700 KB por jugador para pintarlos a 32 px**. Con 38 miembros eso es la mitad del storage del plan gratis, y en la lista del panel se notaba: los avatares salían a medio cargar. Medido en Chromium: **518 KB → 20 KB, 26 veces menos**, conservando la transparencia del quitafondos.
+- **Avatares: 256 px en WebP** (`recortarAvatar` en `lib/imagen.ts`, 2026-09-23). Antes se guardaban a 800 px en PNG con transparencia — **~500-700 KB por jugador para pintarlos a 32 px**. Con 38 miembros eso es la mitad del storage del plan gratis, y en la lista del panel se notaba: los avatares salían a medio cargar. Medido en Chromium: **518 KB → 20 KB, 26 veces menos**, conservando la transparencia del quitafondos.
   - El respaldo, si el navegador no escribe WebP, es **PNG y no JPEG**: JPEG no tiene canal alpha y rellenaría de negro el fondo que el quitafondos había quitado.
   - **Se escribe sobre el mismo objeto** (`<uid>/avatar.png`) aunque el contenido ya sea WebP. El navegador tiene `INSERT`/`UPDATE` sobre su carpeta pero **no `DELETE`** (ver `20260917_storage_limpiar_duplicadas.sql`): subirlo como `.webp` dejaría el `.png` viejo para siempre, y son ~26 MB que nadie podría borrar desde la app. Manda el content-type, no la extensión.
-  - **Recompresión de los que ya estaban** (Ajustes → "Recomprimir avatares", superadmin): la compresión la hace **el navegador del superadmin** con la misma `comprimirAvatar`, y `api/admin/avatar` solo valida y escribe con la service key. En el servidor no hay canvas, y una segunda implementación del redimensionado se separaría de la primera al primer cambio. Va de a uno, no en paralelo: son ~38 descargas y subidas desde un celular.
-    - **Repetible sin daño**, que es la propiedad que importa: `necesitaRecompresion()` salta lo que ya está en WebP y por debajo de 60 KB, y si el resultado no sale más chico se deja el original. Verificado en Chromium — tras la primera pasada (592 KB → 23 KB) la segunda se salta sola, y la transparencia sobrevive dos ciclos.
-    - La ruta **comprueba la firma del archivo** (`\x89PNG`, `RIFF…WEBP`) y no solo el `type` del Blob, que lo pone quien sube: un HTML o un SVG declarados como `image/webp` quedarían servidos desde un bucket público.
-    - `cache: 'reload'` al bajar cada avatar: sin eso se recomprimiría la copia vieja del service worker una y otra vez.
+  - La recompresión de fotos viejas y el quitafondos se quitaron el 2026-12-28 (era código de otro dominio corriendo en el celular de la gente).
   - **"✂️ Reencuadrar" también en Mi Perfil**, sobre la foto que ya está subida: el encuadre es lo que más se falla y no tiene por qué obligar a subir la foto otra vez. Misma mecánica que el reencuadre de la foto del partido — `fetch` con `cache: 'reload'`, no pintar la `<img>` en el canvas.
-  - **El avatar se recorta con guía circular** (`RecorteFotoModal` con `aspecto={1}` y `redondo`, 2026-09-23): lo que se ve dentro del círculo es exactamente lo que queda. Antes el recorte lo hacía `comprimirAvatar` al centro por su cuenta, así que a quien saliera a un lado de la foto le cortaba media cara. El modal es el mismo de la foto del partido, parametrizado — no hay dos recortadores que mantener. Después del recorte sigue pasando por el quitafondos, y por `comprimirAvatar` otra vez porque ese devuelve PNG sin comprimir.
+  - **El avatar se recorta con guía circular** (`RecorteFotoModal` con `aspecto={1}` y `redondo`, 2026-09-23): lo que se ve dentro del círculo es exactamente lo que queda. Antes el recorte lo hacía `comprimirAvatar` al centro por su cuenta, así que a quien saliera a un lado de la foto le cortaba media cara. El modal es el mismo de la foto del partido, parametrizado — no hay dos recortadores que mantener.
   - `PlayerAvatar` cae al dorsal **también cuando la imagen falla al cargar** (`onError`). Antes quedaba un círculo vacío o el icono de imagen rota del navegador.
 - **El pie muestra el hash del commit desplegado**, no `package.json`. `version` llevaba en 0.1.0 desde siempre porque nadie la sube a mano, así que no decía nada sobre qué está corriendo. Sale de `VERCEL_GIT_COMMIT_SHA` (7 caracteres); en local, que no existe, muestra `0.1.0-dev`.
 - **Estándar de username: nombre de camiseta + número** (`pipes22`, `alexis16`, `guerrero44`). No es cosmético: **`lib/numeroCamiseta.ts` depende de él** para pintar el dorsal cuando alguien no tiene foto. Un jugador registrado sin número pierde su dorsal en toda la app y vuelve a la inicial. Al aprobar a alguien nuevo, revisar que el username siga el estándar.

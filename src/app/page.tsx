@@ -489,7 +489,7 @@ export default function HomePage() {
         const texto = data.estado === 'confirmado'
           ? '¡Estás dentro! Cupo confirmado.'
           : data.razon === 'sin_uniforme'
-            ? `Vas a la espera (puesto ${data.posicion_espera}) porque el club te tiene sin uniforme. Si ya lo tienes, pídele a un admin que lo marque.`
+            ? `Vas a la espera (puesto ${data.posicion_espera}): este club pide uniforme propio y a ti no te lo han marcado. Si ya lo tienes, dile a un admin.`
             : `En lista de espera — posición #${data.posicion_espera}`
         setMensaje({ tipo: 'ok', texto })
         if (data.estado === 'confirmado') festejo()
@@ -646,7 +646,7 @@ export default function HomePage() {
       <div className="container" style={{ paddingTop: 24 }}>
         {/* Molesta hasta que suba la foto. No se puede cerrar: quien lo cierra
             una vez no lo vuelve a ver y nunca la sube. */}
-        <AvisoFoto tieneFoto={Boolean(profile?.avatar_url)} partidosJugados={partidosJugados} />
+        <AvisoFoto tieneFoto={Boolean(profile?.avatar_url) || !moduloActivo(club.settings, 'usar_aviso_foto')} partidosJugados={partidosJugados} />
 
         {/* El "MBA / FC" de 64 px que iba acá ocupaba 250 px de la primera
             pantalla y repetía el nombre de la barra. Sin él, el partido y tu

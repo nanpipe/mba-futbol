@@ -111,4 +111,4 @@ export interface HistorialPartido {
 }
 
 /** Callback type used by tabs to run admin API actions */
-export type AdminAction = (accion: string, extra: Record<string, string | boolean>) => Promise<boolean>
+export type AdminAction = (accion: string, extra: Record<string, string | boolean>, deshacer?: { accion: string; extra: Record<string, string | boolean> }) => Promise<boolean>

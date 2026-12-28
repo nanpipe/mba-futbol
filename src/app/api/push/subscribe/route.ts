@@ -84,10 +84,12 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'endpoint inválido' }, { status: 400 })
   }
 
+  // Este celular, en todos los clubes de la persona.
+  const { data: perfiles } = await admin.from('profiles').select('id').eq('user_id', yo.user_id)
   await admin
     .from('push_subscriptions')
     .delete()
-    .eq('player_id', yo.id)
+    .in('player_id', (perfiles ?? []).map(p => p.id as string))
     .eq('endpoint', endpoint)
 
   return NextResponse.json({ ok: true })

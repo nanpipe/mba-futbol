@@ -92,7 +92,7 @@ export async function POST(req: NextRequest) {
 
   const posicion = ((maxPos as { posicion_espera: number } | null)?.posicion_espera ?? 0) + 1
 
-  const { error } = await admin
+  const { data: nuevo, error } = await admin
     .from('invitados')
     .insert({
       club_id: clubId,
@@ -103,8 +103,17 @@ export async function POST(req: NextRequest) {
       estado: 'espera',
       posicion_espera: posicion,
     })
+    .select('id').single()
 
   if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+
+  // Varios a la vez pasan todos el conteo de arriba: sobran los últimos.
+  const { data: mios } = await admin.from('invitados').select('id')
+    .eq('partido_id', partido_id).eq('player_id', yo.id).order('created_at').order('id')
+  if ((mios ?? []).findIndex(i => i.id === nuevo.id) >= MAX_INVITADOS) {
+    await admin.from('invitados').delete().eq('id', nuevo.id)
+    return NextResponse.json({ error: `Máximo ${MAX_INVITADOS} invitados por partido` }, { status: 400 })
+  }
 
   // Optionally remember this guest for next time. Best-effort: the signup already
   // succeeded, so a failed bookmark must not surface as an error.

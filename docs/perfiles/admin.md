@@ -16,10 +16,9 @@ Admin es un perfil (`profiles.role = 'admin'`) dentro de UN club. La misma perso
 
 | Solo superadmin | Dónde se impide |
 |---|---|
-| Eliminar jugador, enviar recuperación de contraseña, recalcular todos los ratings, guardar colores, disparar el cron | R:47 y R:496 |
+| Eliminar jugador, enviar recuperación de contraseña, recalcular todos los ratings, guardar colores | R:47 y R:496 |
 | Prender/apagar módulos, nombre y ciudad del club | R:1662-1665 |
 | Configuración de juego (`GAME_CONFIG_KEYS`) | R:1687-1690 |
-| Listar y recomprimir avatares | R:280-282; `src/app/api/admin/avatar/route.ts:47` |
 | Suspender, rechazar, eliminar, cambiar uniforme o enviar recuperación a otro admin/superadmin | R:55 (`ERR_PRIVILEGED`): R:525, R:542, R:583, R:1139, R:1167 |
 
 Ninguna acción de `/api/admin` cambia roles. Asignar superadmin es de la plataforma (`src/app/api/plataforma/route.ts:106-130`).
@@ -64,11 +63,11 @@ Entrada: botón "Panel" en el inicio (`src/app/page.tsx:613`) y fila en Yo (`src
 - **Fondo** (solo con `usar_fondo`, `tabs/TabFondo.tsx`): saldo, recaudado, gastado, ajustes, "¿De dónde sale?", avisos de partidos sin registrar y por cobrar. Vistas Saldo (movimientos, borrar), Partidos (se recogió / no se recogió / pendiente, monto, quién, nota), Gastos (Gasto, Ajuste), Ranking.
 - **Mandar un aviso** (`tabs/TabNotifs.tsx`): destinatarios (Todos, Admins, Confirmados, Espera, Todos del partido, Individual), partido o jugador, título, mensaje, "Enviar". Listas informativas.
 - **Partidos jugados** (`tabs/TabHistorial.tsx`, últimos 30): Refrescar; insignias con "×"; foto (subir, reencuadrar); jugadores por equipo con Agregar / Remover / Equipo; "Recalcular puntaje"; "Marcar como jugado"; marcador (con "editar"); votación (progreso, cerrar, abrir).
-- **Configuración** (`tabs/TabAjustes.tsx`), cuatro vistas:
-  - *Club*: Módulos (solo superadmin); nombre y ciudad (deshabilitados para admin); "Jugadores editan su usuario"; hora de promoción de invitados; aporte del fondo; colores (solo superadmin); ubicaciones.
-  - *Puntaje*: insignias, rangos, quórum, pulgares por escalón, faltas, castigo por no votar y fecha; solo superadmin: recalcular ratings, recomprimir avatares, configuración de juego (cupos, invitados por jugador, horas, días antes).
-  - *Avisos*: matriz correo/push por evento.
-  - *Revisar*: correo de prueba, notificación de prueba, disparar cron (superadmin), texto del horario del cron.
+- **Configuración** (`tabs/TabAjustes.tsx`), tres vistas, cada tema en un desplegable cerrado:
+  - *Club*: Funciones y Reglas propias (solo superadmin), datos del club, canchas, cupos y horarios (solo superadmin), invitados, fondo, colores (solo superadmin).
+  - *Votación*: reconocimientos, votos mínimos, pulgares, nombres según el puntaje, faltas, castigo por no votar; solo superadmin: recalcular puntajes.
+  - *Avisos*: correo y push por evento.
+- **Cómo funciona** (`/ayuda#admin`): el paso a paso del panel; solo muestra las funciones prendidas.
 - **Actividad** (`tabs/TabLog.tsx`): búsqueda, filtros, refrescar; usuario, IP, acción y detalles.
 
 ## 3. Capacidades
@@ -100,8 +99,6 @@ Todo "registra X" es una fila en `activity_log` (`src/lib/activityLog.ts`).
 **A-11. (Superadmin) Enviar enlace para cambiar contraseña.** POST `enviar_recuperacion`, R:1130-1159. No a privilegiados; 3 por hora por jugador; correo de Auth; `sendRecuperacionEmail`. No devuelve el enlace.
 
 **A-12. (Superadmin) Eliminar jugador.** POST `eliminar_jugador`, R:534-568. No privilegiados; borra inscripciones desde hoy (UTC), cancela invitados, promueve espera, borra perfil y quizá la cuenta. La UI exige escribir el usuario; el servidor no.
-
-**A-13. Ver solicitudes pendientes por API.** GET `pendientes`, R:132-141. Ninguna pantalla lo usa.
 
 ### Partidos e inscritos
 
@@ -201,10 +198,6 @@ Todo "registra X" es una fila en `activity_log` (`src/lib/activityLog.ts`).
 
 **A-56. Elegir canal correo/push por evento.** Configuración, Avisos. POST `guardar_setting` con `NOTIF_CHANNEL_KEYS`. Escribe `app_settings`. Se respeta en: alertas de admin, apertura, recordatorio, votación, recordatorio de voto, insignia retirada, cupos (parcial). No en equipos, promovido, invitado (S-09).
 
-**A-57. Probar correo y notificación.** POST `enviar_email_prueba` (R:1762-1769, a cualquier correo) y `enviar_notif_prueba` (R:1772-1792, al propio admin). Registran ambos.
-
-**A-58. (Superadmin) Disparar el cron del club.** POST `disparar_cron`, R:1795-1806. Requiere `CRON_SECRET`; llama `/api/cron/notificaciones?club=`.
-
 ### Configuración y actividad
 
 **A-59. Leer los ajustes.** GET `settings`, R:456-477.
@@ -217,8 +210,6 @@ Todo "registra X" es una fila en `activity_log` (`src/lib/activityLog.ts`).
 
 **A-63. (Superadmin) Módulos, nombre, ciudad, configuración de juego y colores.** `guardar_setting` (R:1662-1695) y `guardar_tema` (R:1745-1757).
 
-**A-64. (Superadmin) Recomprimir avatares.** GET `avatares` y POST `/api/admin/avatar`. WebP/PNG <= 512 KB, firma verificada, jugador del club.
-
 **A-65. Ver la actividad.** GET `logs`, R:120-130. Club, 10 días, 500 filas, incluye IP. Filtros solo en cliente.
 
 ### Módulos y ajustes, resumen
@@ -226,7 +217,9 @@ Todo "registra X" es una fila en `activity_log` (`src/lib/activityLog.ts`).
 | Módulo | Apagado, en el panel | Servidor |
 |---|---|---|
 | `usar_invitados` | se ocultan espera de invitados y ajustes | bloquea alta y confirmación; no el borrado |
-| `usar_uniforme` | se ocultan filtro y control | sin prioridad; `toggle_uniform` sigue aceptando |
+| `usar_faltas` | se oculta su bloque | faltar no resta |
+| `usar_aviso_foto` | — | el inicio no insiste con la foto |
+| `usar_uniforme` ("Exigir uniforme propio") | se ocultan filtro y control | sin prioridad; `toggle_uniform` sigue aceptando |
 | `usar_fondo` | se oculta Fondo | 403 en GET y 4 POST |
 | `usar_votacion` | se ocultan votación e insignias | 403 en abrir/quitar/restaurar/cerrar/reabrir; el cierre de partido no abre |
 | `usar_pulgares` | se oculta su tarjeta | solo afecta la votación |
@@ -247,17 +240,13 @@ Todo "registra X" es una fila en `activity_log` (`src/lib/activityLog.ts`).
 
 ## 5. Límites y extensiones
 
-- Posiciones de otro jugador (`actualizar_posicion`), restaurar insignia y ver pendientes existen en la API sin pantalla.
 - Partidos pasados sin respuesta de más de 3 días: solo se pueden marcar como jugados desde Partidos jugados; no hay "no se jugó" allí.
 - Panel: 8 próximos partidos; historial: 30; actividad: 10 días y 500 filas; push manual solo push.
 - Un partido por día y por club (restricción de base).
 - Configurable por club: módulos, cupos por defecto, invitados por jugador, horas, quórum, pulgares, faltas, castigo por no votar, insignias, rangos, colores, canales, aporte, canchas.
 - Fijo en código: ventanas de aviso (5 min, 9 h), 2 semanas por delante, 8 series, 90 días de ausencia, 5 a 11 titulares, colores de equipo.
-- No hay: gestión de roles, edición del nombre o correo de un jugador, exportar datos, deshacer borrados.
+- No hay: gestión de roles, edición del nombre o correo de un jugador, exportar datos. Se deshace quitar a alguien de un partido (si nadie tomó el cupo) y quitar un reconocimiento.
 
 ## 6. Lo que sigue abierto
 
-- `toggleSetting` no avisa si el guardado falla, y cada salida de un campo guarda aunque no cambie.
 - Partidos pasados sin respuesta de más de 3 días no tienen "no se jugó" en Partidos jugados.
-- Los filtros de Actividad no cubren ausencia, fondo ni cierre, y conservan "Carta".
-- Sin pantalla: `pendientes`, `actualizar_posicion`, `restaurar_badge`.

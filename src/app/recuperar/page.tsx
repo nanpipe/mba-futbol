@@ -121,7 +121,7 @@ export default function RecuperarPage() {
               background: 'var(--pos-soft)', border: '1px solid var(--pos-line)',
               color: 'var(--pos)', fontFamily: 'var(--font-ui)', fontSize: 13, lineHeight: 1.6
             }}>
-              <Icono n="listo" /> Te enviamos un correo con el enlace para restablecer tu contraseña.
+              <Icono n="listo" /> Si esa cuenta existe, te enviamos un correo con el enlace para cambiar la contraseña.
               <br /><br />
               Revisa tu bandeja de entrada (y el spam).
             </div>

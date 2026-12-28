@@ -19,9 +19,6 @@ import { Icono } from '@/components/Icono'
 /** A partir de cuántos partidos jugados se pone pesado. */
 export const PARTIDOS_DE_GRACIA = 3
 
-// Los del edit. Es el chiste del club; para cambiarlo, es esta línea.
-const EDITORES = 'Jordan y Jojoa'
-
 function mensaje(jugados: number): { texto: string; color: string; borde: string; fondo: string } {
   const restantes = PARTIDOS_DE_GRACIA - jugados
 
@@ -33,12 +30,12 @@ function mensaje(jugados: number): { texto: string; color: string; borde: string
   }
   if (restantes === 1) {
     return {
-      texto: `Te queda UN partido para subir tu foto. Después la escogen ${EDITORES}.`,
+      texto: `Te queda UN partido para subir tu foto. Después la escogen los admins.`,
       color: 'var(--amber)', borde: 'var(--warn-line)', fondo: 'var(--warn-bg)',
     }
   }
   return {
-    texto: `Se te acabó el plazo. ${EDITORES} ya pueden elegirte la foto, y no la vas a poder cambiar. Todavía estás a tiempo.`,
+    texto: `Se te acabó el plazo: los admins ya pueden escogerte la foto. Todavía estás a tiempo.`,
     color: 'var(--red)', borde: 'var(--neg-line)', fondo: 'var(--neg-bg)',
   }
 }

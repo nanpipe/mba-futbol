@@ -100,6 +100,8 @@ function notifTime(horaApertura: string): string {
 }
 
 interface Props {
+  /** Cambia al deshacer una acción: vuelve a leer los inscritos. */
+  vuelta: number
   clubId: string
   partidos: Partido[]
   players: Player[]
@@ -112,7 +114,7 @@ interface Props {
   onPartidoChanged: () => Promise<void>
 }
 
-export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, onRecargarPartidos, onPartidoDeleted, onPartidoChanged }: Props) {
+export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, onFlash, onRecargarPartidos, onPartidoDeleted, onPartidoChanged }: Props) {
   const supabase = createClient()
 
   // Inscripciones panel
@@ -203,11 +205,14 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
   }, [selectedPartido, cargarInscripciones])
 
   /** Wraps accionAdmin to also reload inscripciones when a partido is selected */
-  const accionAdminLocal: AdminAction = useCallback(async (accion, extra) => {
-    const ok = await accionAdmin(accion, extra)
+  const accionAdminLocal: AdminAction = useCallback(async (accion, extra, deshacer) => {
+    const ok = await accionAdmin(accion, extra, deshacer)
     if (ok && selectedPartidoRef.current) await cargarInscripciones(selectedPartidoRef.current)
     return ok
   }, [accionAdmin, cargarInscripciones])
+
+  // Un "Deshacer" se toca en el aviso, fuera de esta pantalla.
+  useEffect(() => { if (vuelta && selectedPartidoRef.current) cargarInscripciones(selectedPartidoRef.current) }, [vuelta, cargarInscripciones])
 
   const confirmarInvitado = async (invitadoId: string, remove = false) => {
     if (remove) {
@@ -473,7 +478,8 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                   <button
                     onClick={() => {
                       if (!window.confirm(`¿Quitar a ${ins.profiles.username} del partido?`)) return
-                      accionAdminLocal('remover_partido', { player_id: ins.profiles.id, partido_id: ins.partido_id })
+                      accionAdminLocal('remover_partido', { player_id: ins.profiles.id, partido_id: ins.partido_id },
+                        { accion: 'agregar_jugador_partido', extra: { player_id: ins.profiles.id, partido_id: ins.partido_id, estado: 'confirmado' } })
                     }}
                     className="btn btn-danger" style={{ flex: 1, padding: '0 10px' }}
                   >

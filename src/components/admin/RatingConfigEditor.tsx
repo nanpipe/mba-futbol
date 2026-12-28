@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Card } from '@/components/Card'
-import { SectionHeader } from '@/components/SectionHeader'
+import { Icono } from '@/components/Icono'
+import { useClub } from '@/hooks/useClub'
+import { MBAFC_CLUB_ID } from '@/lib/club'
+import { RECONOCIMIENTOS_NEUTROS } from '@/lib/modulos'
 import { DEFAULT_BADGES, type Badge, type BadgeSigno } from '@/lib/categorias'
 import { DEFAULT_TIERS, TIER_LOOKS, ratingTierStyle, type TierConfig } from '@/lib/tier'
 
@@ -35,6 +37,8 @@ function Feedback({ result }: { result: { ok: boolean; msg: string } | null }) {
 
 // ── Insignias ────────────────────────────────────────────────────────────────
 export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: (b: Badge[]) => void }) {
+  // Los de chiste (Desaparecido, Aizaga…) son de MBA; a los demás no se les proponen.
+  const deFabrica = useClub().id === MBAFC_CLUB_ID ? DEFAULT_BADGES : RECONOCIMIENTOS_NEUTROS
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null)
 
@@ -62,12 +66,12 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
       id: b.id.startsWith('nueva_') && b.nombre.trim() ? (slugify(b.nombre) || b.id) : b.id,
     }))
     if (payload.some(b => !b.nombre)) {
-      setResult({ ok: false, msg: 'Toda insignia necesita un nombre.' })
+      setResult({ ok: false, msg: 'Todo reconocimiento necesita un nombre.' })
       return
     }
     const ids = new Set(payload.map(b => b.id))
     if (ids.size !== payload.length) {
-      setResult({ ok: false, msg: 'Hay insignias con el mismo nombre. Deben ser distintas.' })
+      setResult({ ok: false, msg: 'Hay reconocimientos con el mismo nombre. Deben ser distintos.' })
       return
     }
     setSaving(true)
@@ -84,8 +88,7 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
   }
 
   return (
-    <Card padding="20px 24px">
-      <SectionHeader title="Insignias" icon="medalla" />
+    <>
       <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
         Reconocimientos que los jugadores votan después del partido. Las positivas suben
         el puntaje, las negativas lo bajan y las neutrales solo decoran.
@@ -108,7 +111,7 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
             <input
               type="text"
               value={b.nombre}
-              placeholder="Nombre de la insignia"
+              placeholder="Nombre del reconocimiento"
               onChange={e => update(i, { nombre: e.target.value })}
               aria-label="Nombre"
               style={{ flex: 1, minWidth: 140 }}
@@ -121,7 +124,7 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
                   title={s.hint}
                   className="mono"
                   style={{
-                    fontSize: 13, padding: '6px 9px', borderRadius: 10, cursor: 'pointer',
+                    fontSize: 13, minHeight: 44, padding: '0 12px', borderRadius: 10, cursor: 'pointer',
                     background: b.signo === s.id ? 'var(--bg-hover, rgba(255,255,255,0.06))' : 'none',
                     border: `1px solid ${b.signo === s.id ? s.color : 'var(--border)'}`,
                     color: b.signo === s.id ? s.color : 'var(--text-dim)',
@@ -134,14 +137,14 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
             </div>
             <button
               onClick={() => eliminar(i)}
-              title="Eliminar insignia"
+              aria-label={`Eliminar ${b.nombre}`}
               className="mono"
               style={{
-                fontSize: 14, padding: '5px 9px', borderRadius: 10, cursor: 'pointer',
+                width: 44, height: 44, borderRadius: 10, cursor: 'pointer',
                 background: 'none', border: '1px solid var(--border)', color: 'var(--red)', flexShrink: 0,
               }}
             >
-              ×
+              <Icono n="borrar" />
             </button>
           </div>
         ))}
@@ -149,13 +152,13 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
 
       <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
         <button onClick={agregar} className="btn btn-ghost" style={{ padding: '9px 16px' }}>
-          + Añadir insignia
+          + Añadir reconocimiento
         </button>
         <button onClick={guardar} disabled={saving} className="btn btn-primary" style={{ padding: '9px 20px' }}>
-          {saving ? 'Guardando...' : 'Guardar insignias'}
+          {saving ? 'Guardando...' : 'Guardar reconocimientos'}
         </button>
         <button
-          onClick={() => { setResult(null); onChange(DEFAULT_BADGES.map(b => ({ ...b }))) }}
+          onClick={() => { setResult(null); onChange(deFabrica.map(b => ({ ...b }))) }}
           className="btn btn-ghost"
           style={{ padding: '9px 16px', color: 'var(--text-dim)' }}
         >
@@ -166,10 +169,10 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
       <Feedback result={result} />
 
       <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.6 }}>
-        Al eliminar una insignia, las ya otorgadas se conservan en el historial pero deja de
-        poderse votar. Renombrarla no afecta las anteriores.
+        Al eliminar un reconocimiento, los ya entregados se conservan en el historial pero deja de
+        poderse votar. Renombrarlo no afecta los anteriores.
       </div>
-    </Card>
+    </>
   )
 }
 
@@ -215,8 +218,7 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
   }
 
   return (
-    <Card padding="20px 24px">
-      <SectionHeader title="Rangos de puntaje" icon="estrella" />
+    <>
       <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
         Nombre que recibe cada jugador según su puntaje (1.0 a 5.0). El &quot;desde&quot; es el mínimo
         para entrar al rango; el más bajo siempre arranca en 1.0.
@@ -284,14 +286,14 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
               </select>
               <button
                 onClick={() => eliminar(i)}
-                title="Eliminar rango"
+                aria-label={`Eliminar ${t.label}`}
                 className="mono"
                 style={{
-                  fontSize: 14, padding: '5px 9px', borderRadius: 10, cursor: 'pointer',
+                  width: 44, height: 44, borderRadius: 10, cursor: 'pointer',
                   background: 'none', border: '1px solid var(--border)', color: 'var(--red)', flexShrink: 0,
                 }}
               >
-                ×
+                <Icono n="borrar" />
               </button>
             </div>
           )
@@ -315,6 +317,6 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
       </div>
 
       <Feedback result={result} />
-    </Card>
+    </>
   )
 }

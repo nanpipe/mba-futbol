@@ -448,7 +448,7 @@ await paso('auth/resolver: entra y recupera sin entregar el correo', async () =>
     [{ accion: 'entrar', valor: 'aaa_jug', password: 'mala' }, 401],
     [{ accion: 'entrar', valor: 'nadie', password: 'buena' }, 401],
     [{ accion: 'entrar', valor: 'aaa_jug' }, 400],
-    [{ accion: 'recuperar', valor: 'nadie' }, 404],
+    [{ accion: 'recuperar', valor: 'nadie' }, 200],
     [{ accion: 'email_de', valor: 'aaa_jug' }, 400],
   ]) {
     const r = await resolver(body)
@@ -466,12 +466,12 @@ await paso('auth/resolver: entra y recupera sin entregar el correo', async () =>
   const nadie = await resolver({ accion: 'recuperar', valor: 'nadie@nadie.test' })
   assert.deepEqual([nadie.texto, nadie.correos.length], ['{"ok":true}', 0])
 })
-await paso('disparar_cron: solo mueve el club que lo pide; pg_cron los mueve todos', async () => {
+await paso('cron: con ?club= solo mueve ese; pg_cron los mueve todos', async () => {
   const estado = async () => (await fila(`select string_agg(notif_apertura_sent::text, ',' order by club_id) s from partidos where id in ('${IA.futuro}', '${IB.futuro}')`)).s
   await db.exec(`update partidos set notif_apertura_sent = false, notif_apertura_at = now() - interval '1 hour' where id in ('${IA.futuro}', '${IB.futuro}')`)
   const antes = await huella(B)
-  const r = await pedir({ m: 'POST', url: '/api/admin', body: { accion: 'disparar_cron' }, quien: 'super', club: SLUG.a })
-  assert.equal(r.texto, '{"ok":true}')
+  const r = await pedir({ url: `/api/cron/notificaciones?club=${A}`, cabeceras: { authorization: 'Bearer cron-falso' } })
+  assert.equal(r.status, 200, r.texto)
   assert.deepEqual(cambios(antes, await huella(B)), [])
   const [a, b] = [IA, IB].map(I => fila(`select notif_apertura_sent s from partidos where id='${I.futuro}'`))
   assert.deepEqual([(await a).s, (await b).s], [true, false])
@@ -491,6 +491,33 @@ const adminA = (body, quien = 'admin') => enA('POST', '/api/admin', body, quien)
 const estados = async () => Object.fromEntries((await sql(`select player_id, estado from inscripciones where partido_id='${IA.futuro}'`)).map(r => [r.player_id, r.estado]))
 const uniforme = v => db.exec(`delete from app_settings where club_id='${A}' and key='usar_uniforme'; insert into app_settings (club_id, key, value) values ('${A}', 'usar_uniforme', '${v}')`)
 
+await paso('reglas: el aviso de apertura sale una sola vez', async () => {
+  await db.exec(`update partidos set notif_apertura_sent = false where id='${IA.futuro}'`)
+  const pedido = () => adminA({ accion: 'forzar_notif_apertura', partido_id: IA.futuro })
+  const r = [await pedido(), await pedido()]
+  assert.deepEqual(r.map(x => x.status), [200, 409], r.map(x => x.texto).join())
+})
+await paso('reglas: con pocos votantes no se dice quién iba ganando', async () => {
+  const d = json(await enA('GET', `/api/evaluaciones?partido_id=${IA.pasado}`, undefined, 'jug'))
+  assert.ok(d.resultados.length)
+  for (const x of d.resultados) assert.deepEqual([x.ganador, x.votos, x.abstenciones, x.ganadores.length], ['—', 0, 0, 0])
+})
+await paso('reglas: "Deshacer" devuelve el cupo si nadie lo tomó', async () => {
+  await db.exec(`delete from inscripciones where partido_id='${IA.futuro}' and estado='espera'`)
+  const r = json(await adminA({ accion: 'remover_partido', player_id: IA.jug2, partido_id: IA.futuro }))
+  assert.equal(r.deshacer, true, JSON.stringify(r))
+  await adminA({ accion: 'agregar_jugador_partido', player_id: IA.jug2, partido_id: IA.futuro, estado: 'confirmado' })
+  assert.equal((await estados())[IA.jug2], 'confirmado')
+})
+await paso('reglas: con las faltas apagadas, no ir no resta', async () => {
+  const falta = async v => {
+    await db.exec(`delete from app_settings where club_id='${A}' and key in ('usar_faltas', 'faltas_gap_minimo'); delete from rating_events where club_id='${A}' and partido_id='${IA.futuro}';
+      insert into app_settings (club_id, key, value) values ('${A}', 'usar_faltas', '${v}')`)
+    return json(await enA('GET', '/api/puntaje', undefined, 'jug')).reglas.faltasGap
+  }
+  assert.equal(await falta(false), 0)
+  assert.ok(await falta(true) > 0)
+})
 await paso('reglas: con el módulo de uniforme apagado nadie pierde su cupo', async () => {
   await uniforme(false)
   await db.exec(`update partidos set cupos_total = 2 where id='${IA.futuro}'; update profiles set uniform = false where id in ('${IA.jug}', '${IA.jug2}')`)
@@ -609,6 +636,18 @@ await paso('plataforma: si fallan los ajustes no queda el club a medias', async 
   } finally { await db.exec(`alter table app_settings drop constraint trampa`) }
 })
 
+await paso('permisos: las columnas privadas no salen al navegador', async () => {
+  for (const [t, c] of [['profiles', 'email'], ['profiles', 'razon_ban'], ['profiles', 'fecha_liberacion'], ['profiles', 'uniform'], ['profiles', 'user_id'], ['invitados', 'email']])
+    assert.equal((await fila(`select has_column_privilege('authenticated', 'public.${t}', '${c}', 'SELECT') v`)).v, false, `${t}.${c}`)
+  const abiertas = await sql(`select table_name t, grantee g, privilege_type p from information_schema.role_table_grants
+    where table_schema='public' and (grantee='anon' or (grantee='authenticated' and privilege_type <> 'SELECT'))`)
+  assert.deepEqual(abiertas, [])
+})
+await paso('registro: el usuario se limpia en la base', async () => {
+  const alta = async u => (await fila(`with n as (insert into auth.users (email, raw_user_meta_data) values ('x@x.test', '${JSON.stringify({ username: u, club_slug: SLUG.a })}') returning id) select id from n`)).id
+  for (const [u, sale] of [['<b>Pepe</b> 9', /^bpepeb9$/], ['é!', /^jugador_[0-9a-f]{8}$/]])
+    assert.match((await fila(`select username from profiles where id='${await alta(u)}'`)).username, sale)
+})
 // ── RLS directo, como el navegador ─────────────────────────────────────────
 await paso('RLS: A no lee ni escribe B; pendiente no lee; P ve sus dos clubes', async () => {
   // Supabase da permisos de escritura a authenticated por defecto: que aguante RLS.

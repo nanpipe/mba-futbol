@@ -7,10 +7,8 @@ import { MBAFC_CLUB_ID } from '@/lib/club'
 import { useState, useCallback, useEffect } from 'react'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
-import { Card } from '@/components/Card'
 import { Segmentado } from '@/components/Segmentado'
-import { SectionHeader } from '@/components/SectionHeader'
-import { ButtonGroup } from '@/components/ButtonGroup'
+import { Aviso } from '@/components/Aviso'
 import { GAME_CONFIG } from '@/lib/gameConfig'
 import { RECO_CONFIG, THUMBS_CONFIG, CASTIGO_NO_VOTAR_KEY, CASTIGO_DESDE_KEY } from '@/lib/reconocimientos'
 import { FALTAS_CONFIG } from '@/lib/faltas'
@@ -20,54 +18,42 @@ import { DEFAULT_BADGES, type Badge } from '@/lib/categorias'
 import { DEFAULT_TIERS, type TierConfig } from '@/lib/tier'
 import { ColoresClub } from '@/components/admin/ColoresClub'
 import { parseTema, type Tema } from '@/lib/tema'
-import { Icono } from '@/components/Icono'
+import { CuadroIcono, Icono, type NombreIcono } from '@/components/Icono'
 
-const CLUB_TOGGLES = [
-  { key: 'usuarios_pueden_cambiar_username', label: 'Jugadores editan su usuario',  desc: 'Permite cambiar el nombre de usuario desde el perfil' },
-] as const
-
-const CLUB_TEXT_FIELDS = [
-  { key: 'club_nombre', label: 'Nombre del club', placeholder: 'Nombre del club', max: 40 },
-  { key: 'club_ciudad', label: 'Ciudad',           placeholder: 'Ciudad',          max: 60 },
-] as const
-
-// Días/horarios de partido se derivan de los partidos reales, no se configuran como texto.
-const HORARIOS_FIELDS = [
-  { key: 'hora_promo_invitados', label: 'Hora promoción invitados', placeholder: '2:00 PM' },
-] as const
-
-// Settings are grouped into sub-tabs — as one column the page scrolls forever.
-// Ordered by how often they're touched; diagnostics (admin plumbing) last.
-type SubTab = 'club' | 'puntaje' | 'notificaciones' | 'diagnostico'
+type SubTab = 'club' | 'puntaje' | 'notificaciones'
 
 const SUB_TABS = [
-  ['club', 'Club'], ['puntaje', 'Puntaje'], ['notificaciones', 'Avisos'], ['diagnostico', 'Revisar'],
+  ['club', 'Club'], ['puntaje', 'Votación'], ['notificaciones', 'Avisos'],
 ] as const satisfies readonly (readonly [SubTab, string])[]
 
-/**
- * A sub-tab's group of cards. Hidden with `display:none` rather than unmounted,
- * so unsaved text and test results survive switching tabs.
- */
+/** Hidden with `display:none` rather than unmounted, so unsaved text survives switching. */
 function Group({ show, children }: { show: boolean; children: React.ReactNode }) {
+  return <div style={{ display: show ? 'block' : 'none' }}>{children}</div>
+}
+
+/** Un tema por renglón, cerrado: abiertos todos, la pantalla medía 5.700 px. */
+function Bloque({ titulo, icono, children }: { titulo: string; icono: NombreIcono; children: React.ReactNode }) {
   return (
-    <div style={{ display: show ? 'flex' : 'none', flexDirection: 'column', gap: 24 }}>
-      {children}
-    </div>
+    <details>
+      <summary className="fila"><CuadroIcono n={icono} />{titulo}</summary>
+      <div style={{ padding: '16px 0 24px' }}>{children}</div>
+    </details>
   )
 }
 
+const Nota = ({ children }: { children: React.ReactNode }) => (
+  <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 14, lineHeight: 1.5 }}>{children}</div>
+)
+
+interface Campo { key: string; label: string; desc?: string; def?: string; min?: number; max?: number }
+
 interface Props {
   active: boolean
-  /** Superadmin sees + edits the game configuration section */
   isSuperAdmin?: boolean
 }
 
 export function TabAjustes({ active, isSuperAdmin = false }: Props) {
   const [settings, setSettings] = useState<Record<string, boolean | string>>({
-    notif_apertura: true,
-    notif_recordatorio: true,
-    notif_cupos: true,
-    notif_invitados: true,
     usuarios_pueden_cambiar_username: false,
   })
   const [sub, setSub] = useState<SubTab>('club')
@@ -77,99 +63,22 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
   // supuesto que después cambie debajo de quien lo está mirando.
   const [tema, setTema] = useState<Tema | null>(null)
   const [settingsLoading, setSettingsLoading] = useState(false)
-  const [savingText, setSavingText] = useState<string | null>(null)
-  const [testEmailAddr, setTestEmailAddr] = useState('')
-  const [testEmailSending, setTestEmailSending] = useState(false)
-  const [testEmailResult, setTestEmailResult] = useState<{ ok: boolean; msg: string } | null>(null)
-  const [notifPruebaSending, setNotifPruebaSending] = useState(false)
-  const [notifPruebaResult, setNotifPruebaResult] = useState<{ ok: boolean; msg: string } | null>(null)
-  const [cronSending, setCronSending] = useState(false)
-  const [cronResult, setCronResult] = useState<{ ok: boolean; msg: string } | null>(null)
+  const [guardados, setGuardados] = useState<Record<string, unknown>>({})
   const [recalculando, setRecalculando] = useState(false)
   const [recalculoResult, setRecalculoResult] = useState<{ ok: boolean; msg: string } | null>(null)
-  const [avatarsRunning, setAvatarsRunning] = useState(false)
-  const [avatarsResult, setAvatarsResult] = useState<{ ok: boolean; msg: string } | null>(null)
-
-  /**
-   * Recomprime los avatares que ya estaban subidos.
-   *
-   * La compresión la hace ESTE navegador, con la misma `comprimirAvatar` que
-   * usa el perfil: en el servidor no hay canvas, y una segunda implementación
-   * del redimensionado se separaría de la primera al primer cambio. El
-   * servidor solo valida y escribe con la service key, que es lo único que el
-   * navegador no puede hacer sobre la carpeta de otra persona.
-   *
-   * De a uno y no en paralelo: son 38 descargas y 38 subidas desde un celular,
-   * y saturar la conexión solo haría que fallen unos cuantos. Es reanudable
-   * por naturaleza — volver a darle salta los que ya están listos.
-   */
-  const recomprimirAvatares = async () => {
-    setAvatarsRunning(true)
-    setAvatarsResult({ ok: true, msg: 'Buscando avatares…' })
-    try {
-      const { comprimirAvatar, necesitaRecompresion } = await import('@/lib/imagen')
-      const res = await fetch('/api/admin?accion=avatares')
-      const d = await res.json()
-      if (!res.ok) { setAvatarsResult({ ok: false, msg: d.error ?? 'No se pudo leer la lista' }); return }
-
-      const jugadores = (d.jugadores ?? []) as { id: string; username: string; avatar_url: string }[]
-      let hechos = 0, saltados = 0, antes = 0, despues = 0
-      const fallos: string[] = []
-
-      for (let i = 0; i < jugadores.length; i++) {
-        const j = jugadores[i]
-        setAvatarsResult({ ok: true, msg: `Procesando ${i + 1} de ${jugadores.length}… (${j.username})` })
-        try {
-          // `cache: 'reload'` salta la caché del navegador y del service
-          // worker: si no, se recomprimiría la copia vieja una y otra vez.
-          const r = await fetch(j.avatar_url, { cache: 'reload' })
-          if (!r.ok) throw new Error(String(r.status))
-          const original = await r.blob()
-          if (!necesitaRecompresion(original.size, original.type)) { saltados++; continue }
-
-          const nuevo = await comprimirAvatar(original)
-          // Si el resultado no es más chico, dejarlo como está: reencodar es
-          // con pérdida y no tiene sentido pagarla sin ganar nada.
-          if (nuevo.blob.size >= original.size) { saltados++; continue }
-
-          const form = new FormData()
-          form.append('player_id', j.id)
-          form.append('file', nuevo.blob, 'avatar.webp')
-          const up = await fetch('/api/admin/avatar', { method: 'POST', body: form })
-          if (!up.ok) {
-            const e = await up.json().catch(() => ({}))
-            throw new Error(e.error ?? String(up.status))
-          }
-          antes += original.size; despues += nuevo.blob.size; hechos++
-        } catch (e) {
-          fallos.push(`${j.username}: ${e instanceof Error ? e.message : 'error'}`)
-        }
-      }
-
-      const kb = (n: number) => `${(n / 1024).toFixed(0)} KB`
-      const resumen = [
-        `${hechos} recomprimidos, ${saltados} ya estaban bien.`,
-        hechos > 0 ? `${kb(antes)} → ${kb(despues)} (${(antes / despues).toFixed(1)}× menos)` : '',
-        fallos.length ? `\nNo se pudo con ${fallos.length}:\n${fallos.join('\n')}` : '',
-        '\nVuelve a darle cuando quieras: salta los que ya están listos.',
-      ].filter(Boolean).join('\n')
-      setAvatarsResult({ ok: fallos.length === 0, msg: resumen })
-    } catch (e) {
-      setAvatarsResult({ ok: false, msg: e instanceof Error ? e.message : 'Error inesperado' })
-    } finally {
-      setAvatarsRunning(false)
-    }
-  }
+  const [aviso, setAviso] = useState<{ ok: boolean; msg: string } | null>(null)
 
   const cargarSettings = useCallback(async () => {
     setSettingsLoading(true)
-    const res = await fetch('/api/admin?accion=settings')
-    if (res.ok) {
-      const json = await res.json()
+    const json = await fetch('/api/admin?accion=settings').then(r => r.ok ? r.json() : null).catch(() => null)
+    if (json) {
       setSettings(prev => ({ ...prev, ...(json.settings ?? {}) }))
+      setGuardados(json.settings ?? {})
       if (Array.isArray(json.badges) && json.badges.length) setBadges(json.badges)
       if (Array.isArray(json.tiers) && json.tiers.length) setTiers(json.tiers)
       setTema(parseTema(json.tema))
+    } else {
+      setAviso({ ok: false, msg: 'No se pudo cargar la configuración. Recarga la página.' })
     }
     setSettingsLoading(false)
   }, [])
@@ -181,15 +90,13 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
   // Resolve a channel toggle: stored value if present, else the event default.
   const chanOn = (key: string, def: boolean) => {
     const v = settings[key]
-    if (v === true || v === false) return v
-    if (v === 'true') return true
-    if (v === 'false') return false
+    if (v === true || v === 'true') return true
+    if (v === false || v === 'false') return false
     return def
   }
 
   const club = useClub()
   const on = (k: ModuloKey) => moduloActivo(settings, k)
-  const [aviso, setAviso] = useState<{ ok: boolean; msg: string } | null>(null)
 
   /** Los canales de avisos de una función apagada no se muestran. */
   const MODULO_DE_AVISO: Record<string, ModuloKey> = {
@@ -197,7 +104,8 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     badge_removido: 'usar_votacion', invitado: 'usar_invitados',
   }
 
-  const cambiarModulo = async (key: ModuloKey, value: boolean) => {
+  /** Guarda un ajuste. Si falla, la pantalla vuelve a lo que de verdad está guardado. */
+  const guardar = async (key: string, value: boolean | string, antes: boolean | string) => {
     setSettings(prev => ({ ...prev, [key]: value }))
     const res = await fetch('/api/admin', {
       method: 'POST',
@@ -205,68 +113,18 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
       body: JSON.stringify({ accion: 'guardar_setting', key, value }),
     }).catch(() => null)
     if (!res?.ok) {
-      setSettings(prev => ({ ...prev, [key]: !value }))
-      setAviso({ ok: false, msg: 'No se pudo guardar. Intenta de nuevo.' })
+      const data = await res?.json().catch(() => null)
+      setSettings(prev => ({ ...prev, [key]: antes }))
+      setAviso({ ok: false, msg: data?.error ?? 'No se pudo guardar. Intenta de nuevo.' })
       return
     }
-    setAviso(null)
+    setGuardados(prev => ({ ...prev, [key]: value }))
+    setAviso({ ok: true, msg: 'Guardado.' })
     refrescarClub()
   }
-
-  const toggleSetting = async (key: string, value: boolean) => {
-    setSettings(prev => ({ ...prev, [key]: value }))
-    await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'guardar_setting', key, value }),
-    })
-  }
-
-  const guardarTexto = async (key: string, value: string) => {
-    setSavingText(key)
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'guardar_setting', key, value }),
-    }).catch(() => null)
-    if (key === 'club_nombre' || key === 'club_ciudad') {
-      const data = await res?.json().catch(() => null)
-      setAviso({ ok: !!res?.ok, msg: data?.mensaje ?? data?.error ?? 'No se pudo guardar.' })
-      if (res?.ok) refrescarClub()
-    }
-    setSavingText(null)
-  }
-
-  const enviarEmailPrueba = async () => {
-    if (!testEmailAddr) return
-    setTestEmailSending(true)
-    setTestEmailResult(null)
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'enviar_email_prueba', email: testEmailAddr }),
-    })
-    const data = await res.json()
-    setTestEmailResult({ ok: res.ok, msg: data.mensaje ?? data.error ?? 'Error desconocido' })
-    setTestEmailSending(false)
-  }
-
-  const enviarNotifPrueba = async () => {
-    setNotifPruebaSending(true)
-    setNotifPruebaResult(null)
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'enviar_notif_prueba' }),
-    })
-    const data = await res.json()
-    if (res.ok) {
-      const msg = `Push: ${data.pushOk ?? 0} ok / ${data.pushFail ?? 0} fail (${data.subsTotal ?? 0} subs) · Email: ${data.emailOk ? 'ok' : data.emailError ?? 'error'}`
-      setNotifPruebaResult({ ok: true, msg })
-    } else {
-      setNotifPruebaResult({ ok: false, msg: data.error ?? 'Error desconocido' })
-    }
-    setNotifPruebaSending(false)
+  const guardarTexto = (key: string, value: string) => {
+    const antes = String(guardados[key] ?? '')
+    if (value !== antes) guardar(key, value, antes)
   }
 
   // Va por lotes: el historial completo son cientos de consultas y la función se
@@ -355,560 +213,217 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     setRecalculando(false)
   }
 
-  const dispararCron = async () => {
-    setCronSending(true)
-    setCronResult(null)
-    const res = await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accion: 'disparar_cron' }),
-    })
-    const data = await res.json()
-    if (res.ok) {
-      setCronResult({ ok: data.ok ?? false, msg: data.ok ? 'Las notificaciones pendientes se procesaron.' : 'El cron respondió con error.' })
-    } else {
-      setCronResult({ ok: false, msg: data.error ?? 'Error desconocido' })
-    }
-    setCronSending(false)
-  }
+  const interruptor = (key: string, nombre: string, desc: string, valor: boolean) => (
+    <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 15, fontWeight: 600 }}>{nombre}</div>
+        <div style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.4 }}>{desc}</div>
+      </div>
+      <ToggleSwitch checked={valor} label={nombre} onChange={v => guardar(key, v, valor)} />
+    </div>
+  )
+
+  const campos = (lista: readonly Campo[], extra?: { disabled?: boolean }) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+      {lista.map(({ key, label, desc, def, min, max }) => (
+        <div key={key} style={{ minWidth: 0 }}>
+          <label htmlFor={`aj-${key}`} style={{ fontSize: 14, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>{label}</label>
+          <input
+            id={`aj-${key}`}
+            type="text"
+            inputMode={min !== undefined ? 'numeric' : undefined}
+            maxLength={min === undefined ? max : undefined}
+            disabled={extra?.disabled}
+            value={String(settings[key] ?? '')}
+            placeholder={def}
+            onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
+            onBlur={e => guardarTexto(key, e.target.value)}
+            style={{ width: '100%', boxSizing: 'border-box' }}
+          />
+          {desc && <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.5 }}>{desc}</div>}
+        </div>
+      ))}
+    </div>
+  )
+
+  const modulos = (regla: boolean) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {MODULOS.filter(m => ('regla' in m) === regla).map(m => interruptor(m.key, m.nombre, m.descripcion, on(m.key)))}
+    </div>
+  )
 
   return (
     <div id="tab-ajustes" className="fade-in">
+      <Aviso texto={aviso?.msg ?? ''} error={!aviso?.ok} onCerrar={() => setAviso(null)} />
       {settingsLoading ? (
         <LoadingSpinner />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 560 }}>
           <Segmentado label="Parte de la configuración" opciones={SUB_TABS} valor={sub} onChange={setSub} />
 
-          {/* ── Notificaciones ── */}
-          <Group show={sub === 'notificaciones'}>
-
-          {/* Notification channels — per-event email/push matrix */}
-          <Card padding="20px 24px">
-            <SectionHeader title="Notificaciones" icon="campana" />
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-              Elige canal por evento. El email de alertas de admin viene apagado para no saturar — actívalo si lo quieres.
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
-                <div style={{ flex: 1 }} />
-                <div style={{ width: 52, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>Correo</div>
-                <div style={{ width: 52, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>Celular</div>
-              </div>
-              {NOTIF_EVENTS.filter(ev => !MODULO_DE_AVISO[ev.key] || on(MODULO_DE_AVISO[ev.key])).map(ev => {
-                const claveEmail = ev.emailKey
-                const pushOn = chanOn(ev.pushKey, ev.pushDefault)
-                return (
-                  <div key={ev.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 500 }}>{ev.label}</div>
-                      <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 1 }}>{ev.desc}</div>
-                    </div>
-                    <div style={{ width: 52, display: 'flex', justifyContent: 'center' }}>
-                      {claveEmail && <ToggleSwitch checked={chanOn(claveEmail, ev.emailDefault)} label={`${ev.label}: correo`} onChange={v => toggleSetting(claveEmail, v)} />}
-                    </div>
-                    <div style={{ width: 52, display: 'flex', justifyContent: 'center' }}>
-                      <ToggleSwitch checked={pushOn} label={`${ev.label}: celular`} onChange={v => toggleSetting(ev.pushKey, v)} />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </Card>
-
-          </Group>
-
-          {/* ── Club ── */}
           <Group show={sub === 'club'}>
-
-          {isSuperAdmin && (
-            <Card padding="20px 24px">
-              <SectionHeader title="Módulos" icon="modulos" />
-              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-                Lo que apagues desaparece de la app. No se borra nada de lo guardado.
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {MODULOS.map(m => (
-                  <div key={m.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 14, fontWeight: 500 }}>{m.nombre}</div>
-                      <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>{m.descripcion}</div>
-                    </div>
-                    <ToggleSwitch checked={on(m.key)} label={m.nombre} onChange={v => cambiarModulo(m.key, v)} />
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-
-          {aviso && (
-            <div className="mono" role="status" style={{ fontSize: 13, lineHeight: 1.6, color: aviso.ok ? 'var(--pos)' : 'var(--red)' }}>
-              {aviso.msg}
-            </div>
-          )}
-
-          {/* Club settings */}
-          <Card padding="20px 24px">
-            <SectionHeader title="Configuración del club" icon="balon" />
-
-            {/* Text fields */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 24 }}>
-              {CLUB_TEXT_FIELDS.map(({ key, label, placeholder, max }) => (
-                <div key={key}>
-                  <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                    {label}
-                    {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={max}
-                    disabled={!isSuperAdmin}
-                    value={(settings[key] as string) ?? ''}
-                    placeholder={placeholder}
-                    onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
-                    onBlur={e => guardarTexto(key, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-
-            {/* Divider */}
-            <div style={{ borderTop: '1px solid var(--border)', marginBottom: 20 }} />
-            {/* Toggle fields */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {CLUB_TOGGLES.map(({ key, label, desc }) => (
-                <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 500 }}>{label}</div>
-                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>{desc}</div>
-                  </div>
-                  <ToggleSwitch
-                    label={label}
-                    checked={settings[key] !== false}
-                    onChange={v => toggleSetting(key, v)}
-                  />
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {/* Horarios y días */}
-          {on('usar_invitados') && <Card padding="20px 24px">
-            <SectionHeader title="Invitados" icon="boleto" />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {HORARIOS_FIELDS.map(({ key, label, placeholder }) => (
-                <div key={key}>
-                  <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                    {label}
-                    {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-                  </label>
-                  <input
-                    type="text"
-                    value={(settings[key] as string) ?? ''}
-                    placeholder={placeholder}
-                    onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
-                    onBlur={e => guardarTexto(key, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          </Card>}
-
-          {on('usar_fondo') && (
-            <Card padding="20px 24px">
-              <SectionHeader title="Fondo" icon="fondo" />
-              {FONDO_CONFIG.map(({ key, label, desc, def }) => (
-                <div key={key}>
-                  <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                    {label}
-                    {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={(settings[key] as string) ?? ''}
-                    placeholder={def}
-                    onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
-                    onBlur={e => guardarTexto(key, e.target.value)}
-                    style={{ width: '100%', boxSizing: 'border-box' }}
-                  />
-                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.6 }}>{desc}</div>
-                </div>
-              ))}
-            </Card>
-          )}
-
-          {isSuperAdmin && tema && (
-            <ColoresClub inicial={tema} clubNombre={typeof settings['club_nombre'] === 'string' && settings['club_nombre'] ? settings['club_nombre'] : club.nombre} />
-          )}
-
-          {/* Ubicaciones — canchas del club */}
-          <Card padding="20px 24px">
-            <SectionHeader title="Ubicaciones" icon="lugar" />
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10, lineHeight: 1.6 }}>
-              Una cancha por línea. La primera es la predeterminada al crear partidos.
-              {savingText === 'ubicaciones' && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-            </div>
-            <textarea
-              rows={4}
-              value={(settings['ubicaciones'] as string) ?? ''}
-              placeholder={club.id === MBAFC_CLUB_ID ? 'Maracaná, Cali' : 'Nombre de la cancha, ciudad'}
-              onChange={e => setSettings(prev => ({ ...prev, ubicaciones: e.target.value }))}
-              onBlur={e => guardarTexto('ubicaciones', e.target.value)}
-              style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical' }}
-            />
-          </Card>
-
-          </Group>
-
-          {/* ── Puntaje ── */}
-          <Group show={sub === 'puntaje'}>
-
-          {/* Insignias + rangos de puntaje */}
-          {on('usar_votacion') && <BadgesEditor badges={badges} onChange={setBadges} />}
-          {on('usar_rating') && <TiersEditor tiers={tiers} onChange={setTiers} />}
-          {!on('usar_votacion') && !on('usar_rating') && (
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>Tu club tiene apagados el puntaje y la votación.</div>
-          )}
-
-          {/* Quórum de reconocimientos */}
-          {on('usar_votacion') && <Card padding="20px 24px">
-            <SectionHeader title="Quórum de reconocimientos" icon="medalla" />
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-              Cuánto respaldo necesita una votación para repartir el reconocimiento.
-              Se asigna si el ganador llega a los votos mínimos <b>o</b> si votó
-              suficiente gente — y nunca por debajo del piso.
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-              {RECO_CONFIG.map(({ key, label, desc, def }) => (
-                <div key={key} style={{ minWidth: 0 }}>
-                  <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                    {label}
-                    {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={(settings[key] as string) ?? ''}
-                    placeholder={def}
-                    onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
-                    onBlur={e => guardarTexto(key, e.target.value)}
-                    style={{ width: '100%', boxSizing: 'border-box' }}
-                  />
-                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{desc}</div>
-                </div>
-              ))}
-            </div>
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.6 }}>
-              Aplica desde el próximo conteo. Los reconocimientos ya asignados no cambian
-              salvo que se reabra y vuelva a cerrarse la votación.
-            </div>
-
-            {on('usar_rating') && <>
-            <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-              marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--border)',
-            }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 500 }}>Castigar a quien no vota</div>
-                <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2, lineHeight: 1.6 }}>
-                  Jugó el partido y no evaluó a nadie: −0.02. Cuenta cualquier
-                  evaluación enviada, incluidos los &ldquo;No aplica&rdquo; y los pulgares sueltos.
-                  <br /><br />
-                  No se aplica si las votaciones no llegaron a abrirse, ni si la
-                  votación <b>sí alcanzó</b> los votantes mínimos del quórum — si hubo
-                  votos suficientes los reconocimientos se repartieron igual y nadie
-                  salió perjudicado.
-                </div>
-              </div>
-              <ToggleSwitch
-                label="Castigar a quien no vota"
-                checked={settings[CASTIGO_NO_VOTAR_KEY] !== false}
-                onChange={v => toggleSetting(CASTIGO_NO_VOTAR_KEY, v)}
-              />
-            </div>
-
-            <div style={{ marginTop: 14 }}>
-              <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                Solo partidos desde
-                {savingText === CASTIGO_DESDE_KEY && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-              </label>
-              <input
-                type="date"
-                value={(settings[CASTIGO_DESDE_KEY] as string) ?? ''}
-                onChange={e => setSettings(prev => ({ ...prev, [CASTIGO_DESDE_KEY]: e.target.value }))}
-                onBlur={e => guardarTexto(CASTIGO_DESDE_KEY, e.target.value)}
-                style={{ width: '100%', boxSizing: 'border-box', maxWidth: 220 }}
-              />
-              <div className="mono" style={{ fontSize: 13, color: (settings[CASTIGO_DESDE_KEY] as string) ? 'var(--text-dim)' : 'var(--amber)', marginTop: 6, lineHeight: 1.6 }}>
-                {(settings[CASTIGO_DESDE_KEY] as string)
-                  ? 'Los partidos anteriores a esta fecha nunca se castigan, ni al recalcular.'
-                  : 'Sin fecha no se castiga a nadie. Ponla en el próximo partido para que la regla no sea retroactiva.'}
-              </div>
-            </div>
-            </>}
-          </Card>}
-
-          {/* Recalcular puntajes — superadmin */}
-          {isSuperAdmin && on('usar_rating') && (
-            <Card padding="20px 24px">
-              <SectionHeader title="Recalcular puntajes" icon="recargar" />
-              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-                Reconstruye el puntaje de todo el club desde cero, repasando cada
-                partido con las reglas de hoy. Los puntajes viejos se calcularon con
-                reglas anteriores (la falta restaba en cada partido, el tope era
-                0.05, los pulgares no contaban).
-                <br /><br />
-                Es seguro repetirlo: el resultado solo depende de los datos, no de
-                cuántas veces se corra. Los puntajes van a cambiar visiblemente.
-                <br /><br />
-                <span style={{ color: 'var(--amber)' }}>
-                  Un jugador suspendido o sin aprobar queda en 3.00: el motor solo
-                  califica a quien está activo hoy, y no hay registro histórico de
-                  esos dos campos.
-                </span>
-              </div>
-              <button
-                onClick={recalcular}
-                disabled={recalculando}
-                className="btn btn-ghost"
-              >
-                {recalculando ? 'Recalculando...' : <><Icono n="recargar" /> Recalcular todo</>}
-              </button>
-              {recalculoResult && (
-                <div className="mono" style={{
-                  fontSize: 13, marginTop: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap',
-                  color: recalculoResult.ok ? 'var(--pos)' : 'var(--red)',
-                }}>
-                  {recalculoResult.msg}
-                </div>
-              )}
-            </Card>
-          )}
-
-          {/* Aligerar las fotos de perfil — superadmin */}
-          {isSuperAdmin && (
-            <Card padding="20px 24px">
-              <SectionHeader title="Aligerar las fotos de perfil" icon="comprimir" />
-              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-                Las fotos de perfil viejas se guardaron a 800 px en PNG: cerca de
-                500 KB cada una, para verse del tamaño de una moneda. Abrir la
-                lista de jugadores baja varios MB y por eso los avatares salen a
-                medias en datos móviles. Esto las deja en 256 px WebP, unas 25
-                veces más livianas.
-                <br /><br />
-                Se puede repetir sin daño: salta las que ya están optimizadas.
-                Nunca borra nada — escribe sobre el mismo archivo.
-                <br /><br />
-                <span style={{ color: 'var(--amber)' }}>
-                  Recomprimir es con pérdida y no tiene vuelta atrás: el original
-                  de 800 px no se recupera. A ese tamaño no se nota, pero conviene
-                  saberlo. Deja esta pantalla abierta hasta que termine — el
-                  trabajo lo hace este navegador.
-                </span>
-              </div>
-              <button
-                onClick={recomprimirAvatares}
-                disabled={avatarsRunning}
-                className="btn btn-ghost"
-              >
-                {avatarsRunning ? 'Procesando...' : <><Icono n="comprimir" /> Aligerar las fotos de perfil</>}
-              </button>
-              {avatarsResult && (
-                <div className="mono" style={{
-                  fontSize: 13, marginTop: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap',
-                  color: avatarsResult.ok ? 'var(--pos)' : 'var(--amber)',
-                }}>
-                  {avatarsResult.msg}
-                </div>
-              )}
-            </Card>
-          )}
-
-          {/* Faltas */}
-          {on('usar_rating') && <Card padding="20px 24px">
-            <SectionHeader title="Faltas" icon="baja" />
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-              No inscribirse solo resta cuando ya hay racha. Cualquier señal de
-              presencia la corta — jugar, quedar en espera, o una ausencia marcada
-              por un admin — así que quien no puede un día fijo de la semana nunca
-              acumula.
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-              {FALTAS_CONFIG.map(({ key, label, desc, def }) => (
-                <div key={key} style={{ minWidth: 0 }}>
-                  <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                    {label}
-                    {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={(settings[key] as string) ?? ''}
-                    placeholder={def}
-                    onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
-                    onBlur={e => guardarTexto(key, e.target.value)}
-                    style={{ width: '100%', boxSizing: 'border-box' }}
-                  />
-                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{desc}</div>
-                </div>
-              ))}
-            </div>
-          </Card>}
-
-          {/* Pulgares */}
-          {on('usar_votacion') && on('usar_pulgares') && <Card padding="20px 24px">
-            <SectionHeader title="Pulgares" icon="pulgar" />
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-              Los 👍/👎 de la evaluación mueven el puntaje por grupos, no de a uno.
-              Los dos lados cuentan por separado: 4 👍 y 3 👎 en el mismo partido
-              son un escalón arriba y uno abajo.
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-              {THUMBS_CONFIG.map(({ key, label, desc, def }) => (
-                <div key={key} style={{ minWidth: 0 }}>
-                  <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                    {label}
-                    {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={(settings[key] as string) ?? ''}
-                    placeholder={def}
-                    onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
-                    onBlur={e => guardarTexto(key, e.target.value)}
-                    style={{ width: '100%', boxSizing: 'border-box' }}
-                  />
-                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{desc}</div>
-                </div>
-              ))}
-            </div>
-          </Card>}
-
-          {/* Configuración de juego — superadmin only */}
-          {isSuperAdmin && (
-            <Card padding="20px 24px">
-              <SectionHeader title="Configuración de juego" icon="ajustes" />
-              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-                Cómo se arman y juegan los equipos de este club. Solo superadmin.
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-                {GAME_CONFIG.map(({ key, label, desc, def }) => (
-                  <div key={key} style={{ minWidth: 0 }}>
-                    <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                      {label}
-                      {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
-                    </label>
-                    <input
-                      type="text"
-                      value={(settings[key] as string) ?? ''}
-                      placeholder={def}
-                      onChange={e => setSettings(prev => ({ ...prev, [key]: e.target.value }))}
-                      onBlur={e => guardarTexto(key, e.target.value)}
-                      style={{ width: '100%', boxSizing: 'border-box' }}
-                    />
-                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{desc}</div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-
-          </Group>
-
-          {/* ── Diagnóstico ── */}
-          <Group show={sub === 'diagnostico'}>
-
-          {/* Test email */}
-          <Card padding="20px 24px">
-            <SectionHeader title="Enviar email de prueba" icon="correo" />
-            <ButtonGroup gap={8}>
-              <input
-                type="email"
-                placeholder="correo@ejemplo.com"
-                value={testEmailAddr}
-                onChange={e => { setTestEmailAddr(e.target.value); setTestEmailResult(null) }}
-                style={{ flex: 1 }}
-              />
-              <button
-                onClick={enviarEmailPrueba}
-                disabled={testEmailSending || !testEmailAddr}
-                className="btn btn-ghost"
-                style={{ padding: '10px 18px', whiteSpace: 'nowrap' }}
-              >
-                {testEmailSending ? 'Enviando...' : 'Enviar'}
-              </button>
-            </ButtonGroup>
-            {testEmailResult && (
-              <div className="mono" style={{
-                fontSize: 13, marginTop: 10, padding: '8px 12px', borderRadius: 10,
-                ...(testEmailResult.ok
-                  ? { color: 'var(--pos)', background: 'var(--pos-soft)', border: '1px solid var(--pos-line)' }
-                  : { color: 'var(--red)', background: 'var(--neg-soft)', border: '1px solid var(--neg-line)' }),
-              }}>
-                <Icono n={testEmailResult.ok ? 'listo' : 'cerrar'} /> {testEmailResult.msg}
-            </div>
+            {isSuperAdmin && (
+              <>
+                <Bloque titulo="Funciones" icono="modulos">
+                  <Nota>Lo que apagues desaparece de la app. No se borra nada de lo guardado.</Nota>
+                  {modulos(false)}
+                </Bloque>
+                <Bloque titulo="Reglas propias" icono="escudo">
+                  <Nota>Costumbres de cada club. La mayoría no las necesita.</Nota>
+                  {modulos(true)}
+                </Bloque>
+              </>
             )}
-          </Card>
 
-          {/* Diagnóstico de notificaciones */}
-          <Card padding="20px 24px">
-            <SectionHeader title="Diagnóstico de notificaciones" icon="actividad" />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <button
-                  onClick={enviarNotifPrueba}
-                  disabled={notifPruebaSending}
-                  className="btn btn-ghost"
-                  style={{ padding: '10px 18px', whiteSpace: 'nowrap' }}
-                >
-                  {notifPruebaSending ? 'Enviando...' : <><Icono n="campana" /> Enviar notificación de prueba</>}
-                </button>
-                {notifPruebaResult && (
-                  <div className="mono" style={{
-                    fontSize: 13, marginTop: 8, padding: '8px 12px', borderRadius: 10,
-                    ...(notifPruebaResult.ok
-                      ? { color: 'var(--pos)', background: 'var(--pos-soft)', border: '1px solid var(--pos-line)' }
-                      : { color: 'var(--red)', background: 'var(--neg-soft)', border: '1px solid var(--neg-line)' }),
-                  }}>
-                    <Icono n={notifPruebaResult.ok ? 'listo' : 'cerrar'} /> {notifPruebaResult.msg}
-                  </div>
-                )}
+            <Bloque titulo="Datos del club" icono="balon">
+              {campos([
+                { key: 'club_nombre', label: 'Nombre', max: 40 },
+                { key: 'club_ciudad', label: 'Ciudad', max: 60 },
+              ], { disabled: !isSuperAdmin })}
+              <div style={{ marginTop: 20 }}>
+                {interruptor('usuarios_pueden_cambiar_username', 'Cada quien cambia su usuario', 'Desde su perfil, en Yo', chanOn('usuarios_pueden_cambiar_username', false))}
               </div>
-              {isSuperAdmin && <div>
-                <button
-                  onClick={dispararCron}
-                  disabled={cronSending}
-                  className="btn btn-ghost"
-                  style={{ padding: '10px 18px', whiteSpace: 'nowrap' }}
-                >
-                  {cronSending ? 'Ejecutando...' : 'Correr la revisión ahora'}
-                </button>
-                {cronResult && (
-                  <div className="mono" style={{
-                    fontSize: 13, marginTop: 8, padding: '8px 12px', borderRadius: 10,
-                    ...(cronResult.ok
-                      ? { color: 'var(--pos)', background: 'var(--pos-soft)', border: '1px solid var(--pos-line)' }
-                      : { color: 'var(--red)', background: 'var(--neg-soft)', border: '1px solid var(--neg-line)' }),
-                  }}>
-                    <Icono n={cronResult.ok ? 'listo' : 'cerrar'} /> {cronResult.msg}
-                  </div>
-                )}
-              </div>}
-            </div>
-          </Card>
+            </Bloque>
 
-          {/* Cron info */}
-          <Card padding="16px 24px">
-            <SectionHeader title="Revisión automática" icon="reloj" />
-            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8 }}>
-              Manda los avisos a su hora, cierra las votaciones y les da cupo a los invitados. No hay que hacer nada.
-            </div>
-          </Card>
+            <Bloque titulo="Canchas" icono="lugar">
+              <Nota>Una por línea. La primera sale puesta al crear un partido.</Nota>
+              <textarea
+                rows={4}
+                aria-label="Canchas"
+                value={String(settings['ubicaciones'] ?? '')}
+                placeholder={club.id === MBAFC_CLUB_ID ? 'Maracaná, Cali' : 'Nombre de la cancha, ciudad'}
+                onChange={e => setSettings(prev => ({ ...prev, ubicaciones: e.target.value }))}
+                onBlur={e => guardarTexto('ubicaciones', e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical' }}
+              />
+            </Bloque>
 
+            {isSuperAdmin && (
+              <Bloque titulo="Cupos y horarios" icono="reloj">
+                <Nota>Lo que sale puesto al crear un partido. En cada uno se puede cambiar.</Nota>
+                {campos(GAME_CONFIG.filter(c => (c.key !== 'cupos_minitorneo' || on('usar_minitorneo')) && (c.key !== 'max_invitados' || on('usar_invitados'))))}
+              </Bloque>
+            )}
+
+            {on('usar_invitados') && (
+              <Bloque titulo="Invitados" icono="boleto">
+                {campos([{ key: 'hora_promo_invitados', label: 'Hora en que los invitados toman los cupos libres', def: '2:00 PM', desc: 'El día del partido' }])}
+              </Bloque>
+            )}
+
+            {on('usar_fondo') && <Bloque titulo="Fondo" icono="fondo">{campos(FONDO_CONFIG)}</Bloque>}
+
+            {isSuperAdmin && tema && (
+              <Bloque titulo="Colores" icono="paleta">
+                <ColoresClub inicial={tema} clubNombre={typeof settings['club_nombre'] === 'string' && settings['club_nombre'] ? settings['club_nombre'] : club.nombre} />
+              </Bloque>
+            )}
           </Group>
 
+          <Group show={sub === 'puntaje'}>
+            {!on('usar_votacion') && !on('usar_rating') && <Nota>Tu club tiene apagados el puntaje y la votación.</Nota>}
+
+            {on('usar_votacion') && (
+              <>
+                <Bloque titulo="Reconocimientos" icono="medalla"><BadgesEditor badges={badges} onChange={setBadges} /></Bloque>
+                <Bloque titulo="Votos mínimos" icono="personas">
+                  <Nota>
+                    Un reconocimiento se entrega si el ganador llega a los votos mínimos <b>o</b> si votó
+                    suficiente gente, y nunca por debajo del piso. Aplica desde el próximo conteo.
+                  </Nota>
+                  {campos(RECO_CONFIG)}
+                </Bloque>
+              </>
+            )}
+
+            {on('usar_votacion') && on('usar_pulgares') && (
+              <Bloque titulo="Pulgares" icono="pulgar">
+                <Nota>Mueven el puntaje por grupos, no de a uno. Los de arriba y los de abajo cuentan por separado.</Nota>
+                {campos(THUMBS_CONFIG)}
+              </Bloque>
+            )}
+
+            {on('usar_rating') && (
+              <Bloque titulo="Nombres según el puntaje" icono="estrella"><TiersEditor tiers={tiers} onChange={setTiers} /></Bloque>
+            )}
+
+            {on('usar_rating') && on('usar_faltas') && (
+              <Bloque titulo="Faltas" icono="baja">
+                <Nota>Jugar, quedar en espera o una ausencia marcada por un admin devuelven la cuenta a cero.</Nota>
+                {campos(FALTAS_CONFIG)}
+              </Bloque>
+            )}
+
+            {on('usar_votacion') && on('usar_rating') && (
+              <Bloque titulo="Castigo por no votar" icono="alerta">
+                {interruptor(CASTIGO_NO_VOTAR_KEY, 'Restar a quien jugó y no votó', 'Baja 0.02, solo si la votación se quedó corta de votantes', chanOn(CASTIGO_NO_VOTAR_KEY, true))}
+                <label htmlFor="aj-desde" style={{ fontSize: 14, color: 'var(--text-muted)', display: 'block', margin: '16px 0 6px' }}>Solo partidos desde</label>
+                <input
+                  id="aj-desde"
+                  type="date"
+                  value={String(settings[CASTIGO_DESDE_KEY] ?? '')}
+                  onChange={e => setSettings(prev => ({ ...prev, [CASTIGO_DESDE_KEY]: e.target.value }))}
+                  onBlur={e => guardarTexto(CASTIGO_DESDE_KEY, e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box', maxWidth: 220 }}
+                />
+                {!settings[CASTIGO_DESDE_KEY] && (
+                  <div style={{ fontSize: 14, color: 'var(--amber)', marginTop: 6 }}>Sin fecha no se castiga a nadie.</div>
+                )}
+              </Bloque>
+            )}
+
+            {isSuperAdmin && on('usar_rating') && (
+              <Bloque titulo="Recalcular puntajes" icono="recargar">
+                <Nota>
+                  Rehace el puntaje de todo el club, partido por partido, con las reglas de hoy. Úsalo solo si
+                  cambiaste una regla y quieres que valga hacia atrás: los números de todos van a cambiar.
+                  Quien esté suspendido o sin aprobar queda en 3.00.
+                </Nota>
+                <button onClick={recalcular} disabled={recalculando} className="btn btn-ghost">
+                  {recalculando ? 'Recalculando...' : <><Icono n="recargar" /> Recalcular todo</>}
+                </button>
+                {recalculoResult && (
+                  <div style={{ fontSize: 13, marginTop: 12, lineHeight: 1.7, whiteSpace: 'pre-wrap', color: recalculoResult.ok ? 'var(--pos)' : 'var(--red)' }}>
+                    {recalculoResult.msg}
+                  </div>
+                )}
+              </Bloque>
+            )}
+          </Group>
+
+          <Group show={sub === 'notificaciones'}>
+            <Nota>Por dónde sale cada aviso.</Nota>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {(['admin', 'player'] as const).map(quien => (
+                <div key={quien} style={{ marginBottom: 20 }}>
+                  <div style={{ display: 'flex', alignItems: 'end', gap: 12, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                    <h2 className="subtitulo" style={{ flex: 1 }}>{quien === 'admin' ? 'A los admins' : 'A los jugadores'}</h2>
+                    <div style={{ width: 52, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>Correo</div>
+                    <div style={{ width: 52, textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>Celular</div>
+                  </div>
+                  {NOTIF_EVENTS.filter(ev => ev.audience === quien && (!MODULO_DE_AVISO[ev.key] || on(MODULO_DE_AVISO[ev.key]))).map(ev => {
+                    const claveEmail = ev.emailKey
+                    const correo = claveEmail !== null && chanOn(claveEmail, ev.emailDefault)
+                    const push = chanOn(ev.pushKey, ev.pushDefault)
+                    return (
+                      <div key={ev.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 15, fontWeight: 600 }}>{ev.label}</div>
+                          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 1 }}>{ev.desc}</div>
+                        </div>
+                        <div style={{ width: 52, display: 'flex', justifyContent: 'center' }}>
+                          {claveEmail && <ToggleSwitch checked={correo} label={`${ev.label}: correo`} onChange={v => guardar(claveEmail, v, correo)} />}
+                        </div>
+                        <div style={{ width: 52, display: 'flex', justifyContent: 'center' }}>
+                          <ToggleSwitch checked={push} label={`${ev.label}: celular`} onChange={v => guardar(ev.pushKey, v, push)} />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+          </Group>
         </div>
       )}
     </div>

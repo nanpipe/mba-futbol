@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { salir } from '@/lib/salir'
 import { FormCenterLayout } from '@/components/FormCenterLayout'
 import { FormLabel } from '@/components/FormLabel'
 import { ErrorAlert } from '@/components/ErrorAlert'
@@ -14,7 +14,6 @@ const ESTADOS = {
 }
 
 export default function ClubesPage() {
-  const supabase = createClient()
   const [datos, setDatos] = useState<RespuestaMiembro | null>(null)
   const [username, setUsername] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -43,11 +42,6 @@ export default function ClubesPage() {
     if (res?.ok) await cargar()
     else setError((await res?.json().catch(() => null))?.error ?? 'No se pudo enviar. Intenta de nuevo.')
     setEnviando(false)
-  }
-
-  const salir = async () => {
-    await supabase.auth.signOut()
-    window.location.href = '/login'
   }
 
   const nota = { fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }

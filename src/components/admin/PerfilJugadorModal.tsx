@@ -143,7 +143,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
     const dias = diasDesde(a.ultimo_jugado, hoy)
     const titulo = `No juega hace ${dias} día${dias !== 1 ? 's' : ''}` +
       ` (${a.partidos_desde_ultimo} partido${a.partidos_desde_ultimo !== 1 ? 's' : ''})`
-    if (!conRating) return { ...ambar, titulo, detalle: `${a.racha_faltas} faltas seguidas.` }
+    if (!conRating || gap === 0) return { ...ambar, titulo, detalle: `${a.racha_faltas} faltas seguidas.` }
     const detalle = a.racha_faltas >= gap
       ? `${a.racha_faltas} faltas seguidas — ya le está restando puntaje en cada partido.`
       : `${a.racha_faltas} de ${gap} faltas seguidas. ` +

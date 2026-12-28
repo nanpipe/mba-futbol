@@ -24,6 +24,9 @@ export async function POST(req: NextRequest) {
   const { email } = body
   if (!isEmail(email)) return NextResponse.json({ error: 'Email inválido' }, { status: 400 })
 
+  // La misma respuesta de siempre: no se dice si ese correo existe.
+  if (isRateLimited(`correo-acceso:${(email as string).trim().toLowerCase()}`, 5, 60 * 60 * 1000)) return NextResponse.json({ ok: true })
+
   const admin = createAdminClient()
   const { data } = await admin
     .from('profiles')

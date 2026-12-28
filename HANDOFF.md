@@ -106,7 +106,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261227_perfil_por_club_cierre.sql` | corrida (2026-12-27) | El usuario confirmó el resultado esperado: `false · false · true · true` |
 | `20261228_mudanza_dominio.sql` | **a medias** (2026-12-27) | Parte 2 corrida: pg_cron apunta a `futbolmba.com`. Falta el borrado de la parte 1, con corte `2026-12-26 17:33-05` |
 | `20261229_quitar_balanceador.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, `alineacion_votos`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
-| `20261230_formacion.sql` | **staging: pendiente** · **producción: pendiente** | `equipos.formacion` y `equipos.alineacion`. Va ANTES del código; el código viejo no las mira. |
+| `20261230_formacion.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | `equipos.formacion` y `equipos.alineacion`. Va ANTES del código; el código viejo no las mira. |
 
 ---
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useClub } from '@/hooks/useClub'
+import { formatHora12 } from '@/lib/hora'
 import { moduloActivo } from '@/lib/modulos'
 import { useState } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
@@ -76,21 +77,21 @@ function MovimientoDelPartido({ movimientos, miId }: {
   const mio = miId ? filas.find(m => m.player_id === miId) : undefined
 
   return (
-    <div style={{ border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}>
+    <div style={{ border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>
       <button
         onClick={() => setAbierto(a => !a)}
         className="mono"
         style={{
-          width: '100%', display: 'flex', alignItems: 'center', gap: 8,
+          width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8,
           padding: '10px 12px', background: 'var(--bg-card)', border: 'none',
-          color: 'var(--text-muted)', fontSize: 12, letterSpacing: '0.12em',
+          color: 'var(--text-muted)', fontSize: 12,
           cursor: 'pointer', textAlign: 'left',
         }}
       >
-        <span style={{ flex: 1, minWidth: 0 }}>PUNTAJE DEL PARTIDO</span>
+        <span style={{ flex: 1, minWidth: 0 }}>Puntaje del partido</span>
         {mio && (
           <span style={{ letterSpacing: 0, fontSize: 12 }}>
-            <span style={{ color: 'var(--text-dim)' }}>TÚ </span>
+            <span style={{ color: 'var(--text-dim)' }}>Tú </span>
             <span style={{ color: color(mio.delta) }}>{formatDelta(mio.delta)}</span>
           </span>
         )}
@@ -111,7 +112,7 @@ function MovimientoDelPartido({ movimientos, miId }: {
                 <div className="mono" style={{ fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {m.username}
                 </div>
-                <div className="mono" style={{ fontSize: 9.5, color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.5 }}>
+                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.5 }}>
                   {m.motivos.map(explicarMotivo).join(' · ')}
                 </div>
               </div>
@@ -121,7 +122,7 @@ function MovimientoDelPartido({ movimientos, miId }: {
             </div>
           ))}
           <div className="mono" style={{ fontSize: 12, padding: '10px 12px', borderTop: '1px solid var(--border)' }}>
-            <a href="/puntaje" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>
+            <a href="/puntaje#reglas" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>
               ¿Cómo se calcula? Simula tu puntaje →
             </a>
           </div>
@@ -145,15 +146,6 @@ export interface MatchResult {
   puntos_blanco?: number | null
   puntos_negro?: number | null
   puntos_morado?: number | null
-}
-
-function formatHora12(hora?: string | null): string {
-  if (!hora) return ''
-  const [h, m] = hora.split(':').map(Number)
-  if (isNaN(h)) return ''
-  const ampm = h >= 12 ? 'PM' : 'AM'
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${h12}:${String(m || 0).padStart(2, '0')} ${ampm}`
 }
 
 /**
@@ -202,14 +194,13 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
 
   return (
     <div className="fade-in">
-      <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span>{titulo}</span>
-        {marca}
-      </div>
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16 }}>
-        {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}
-        {hora && ` · ${hora}`}
-        {p.lugar && ` · 📍 ${p.lugar}`}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, color: 'var(--text-muted)', fontSize: 15, marginBottom: 12 }}>
+        <span style={{ minWidth: 0 }}>
+          <span style={{ color: 'var(--text)', fontWeight: 700 }}>{titulo.charAt(0).toUpperCase() + titulo.slice(1)}</span>{' '}
+          {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}
+          {(hora || p.lugar) && <span style={{ display: 'block', fontSize: 14, color: 'var(--text-dim)' }}>{[hora, p.lugar].filter(Boolean).join(' · ')}</span>}
+        </span>
+        {marca && <span style={{ flexShrink: 0, fontWeight: 700 }}>{marca}</span>}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {p.foto_url && (
@@ -227,7 +218,7 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
           // error, y para una foto que ya viene 16:9 el fondo no se ve nunca
           // porque la de adelante lo tapa entero. El admin puede arreglar las
           // viejas de verdad con "✂️ Reencuadrar" en el historial.
-          <div style={{ position: 'relative', borderRadius: 6, overflow: 'hidden', aspectRatio: '16 / 9', background: '#000' }}>
+          <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', aspectRatio: '16 / 9', background: '#000' }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={p.foto_url}
@@ -261,30 +252,23 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
             ]
             const winner = pts.reduce((a, b) => b.pts > a.pts ? b : a)
             return (
-              <div style={{ padding: '12px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.12em', marginBottom: 4 }}>GANADOR DEL PARTIDO</div>
-                  <div className="display" style={{ fontSize: 20 }}>{winner.label}</div>
-                </div>
-                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                  B{p.puntos_blanco} · N{p.puntos_negro} · M{p.puntos_morado}
-                </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}>
+                {pts.map(e => (
+                  <div key={e.label} style={{ color: e === winner ? 'var(--text)' : 'var(--text-muted)' }}>
+                    <div className="titulo">{e.pts}</div>
+                    <div style={{ fontWeight: 600 }}>{e.label}</div>
+                  </div>
+                ))}
               </div>
             )
           }
           if (!esMinitorneo && p.goles_a != null && p.goles_b != null) {
-            const winnerLabel = p.goles_a > p.goles_b ? 'Equipo Blanco 🤍' : p.goles_b > p.goles_a ? 'Equipo Negro 🖤' : 'Empate'
+            const color = (gano: boolean) => (gano ? 'var(--text)' : 'var(--text-muted)')
             return (
-              <div style={{ padding: '12px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.12em', marginBottom: 4 }}>GANADOR DEL PARTIDO</div>
-                  <div className="display" style={{ fontSize: 20 }}>{winnerLabel}</div>
-                </div>
-                {/* En blanco: el verde de marca acá no significaba nada (no es
-                    "ganaste"), y con colores por club sería ruido. */}
-                <div className="display" style={{ fontSize: 28, color: 'var(--text)' }}>
-                  {p.goles_a} – {p.goles_b}
-                </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 12, fontWeight: 600 }}>
+                <span style={{ color: color(p.goles_a >= p.goles_b) }}>🤍 Blanco</span>
+                <span className="mono" style={{ fontSize: 40, lineHeight: 1, fontWeight: 800, fontStretch: '125%' }}>{p.goles_a} : {p.goles_b}</span>
+                <span style={{ textAlign: 'right', color: color(p.goles_b >= p.goles_a) }}>Negro 🖤</span>
               </div>
             )
           }
@@ -330,10 +314,10 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
                     <div className="mono" style={{ fontSize: 13, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {c.ganadores.map(g => g.username).join(' · ')}
                     </div>
-                    <div className="mono" style={{ fontSize: 9.5, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {c.nombre}
                       {typeof c.votos === 'number' && ` · ${c.votos}`}
-                      {empate && <span style={{ color: 'var(--amber)' }}> · EMPATE</span>}
+                      {empate && <span style={{ color: 'var(--amber)' }}> · Empate</span>}
                     </div>
                   </div>
                   <PuntoEquipo color={c.ganadores[0].color} />

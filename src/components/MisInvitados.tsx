@@ -96,8 +96,8 @@ export function MisInvitados({
   return (
     <div style={{ marginTop: 32 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: misInvitados.length || abierto ? 12 : 0 }}>
-        <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)' }}>
-          {misInvitados.length > 0 ? `MIS INVITADOS (${misInvitados.length}/${maxInvitados})` : '¿TRAES INVITADO?'}
+        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          {misInvitados.length > 0 ? `Mis invitados (${misInvitados.length}/${maxInvitados})` : '¿Traes invitado?'}
         </div>
         {!lleno && (
           <button
@@ -119,7 +119,7 @@ export function MisInvitados({
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             <span className={inv.estado === 'confirmado' ? 'badge badge-green' : 'badge badge-amber'}>
-              {inv.estado === 'confirmado' ? '✓' : 'ESPERA #' + (invitadosEspera.findIndex(i => i.id === inv.id) + 1)}
+              {inv.estado === 'confirmado' ? '✓' : 'Espera #' + (invitadosEspera.findIndex(i => i.id === inv.id) + 1)}
             </span>
             <span style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {inv.nombre}
@@ -141,8 +141,8 @@ export function MisInvitados({
           {/* One-tap add from the player's saved guests */}
           {disponibles.length > 0 && (
             <div style={{ marginTop: 10 }}>
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em', marginBottom: 6 }}>
-                GUARDADOS
+              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>
+                Guardados
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {disponibles.map(g => (

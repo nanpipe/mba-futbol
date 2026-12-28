@@ -9,8 +9,6 @@ import { ErrorReintentar } from '@/components/ErrorReintentar'
 import { posicionEmoji } from '@/lib/posiciones'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
-import { Card } from '@/components/Card'
-import { SectionHeader } from '@/components/SectionHeader'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { useClub } from '@/hooks/useClub'
 import { ratingTierStyle, formatRating } from '@/lib/tier'
@@ -44,20 +42,36 @@ interface Badge {
   earned_at: string
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** Un ajuste por renglón, plegado: antes eran seis formularios abiertos en fila. */
+function Section({ title, children, abierto }: { title: string; children: React.ReactNode; abierto?: boolean }) {
+  return (
+    <details open={abierto}>
+      <summary className="fila">{title}</summary>
+      <div style={{ padding: '16px 0 24px' }}>{children}</div>
+    </details>
+  )
+}
+
+/** Línea del puntaje de los últimos partidos. */
+function Tendencia({ puntos }: { puntos: number[] }) {
+  if (puntos.length < 2) return null
+  const min = Math.min(...puntos), alto = Math.max(...puntos) - min || 1
+  const xy = puntos.map((p, i) => [6 + (i * 338) / (puntos.length - 1), 84 - ((p - min) / alto) * 72] as const)
+  const [fx, fy] = xy[xy.length - 1]
   return (
     <div style={{ marginBottom: 28 }}>
-      <SectionHeader title={title} />
-      <Card padding="20px 20px 16px">
-        {children}
-      </Card>
+      <h2 className="subtitulo" style={{ marginBottom: 8 }}>Tus últimos {puntos.length} partidos</h2>
+      <svg viewBox="0 0 350 96" width="100%" fill="none" role="img" aria-label={`Tu puntaje pasó de ${formatRating(puntos[0])} a ${formatRating(puntos[puntos.length - 1])}`}>
+        <path d={'M' + xy.map(p => p.join(' ')).join('L')} stroke="var(--primary)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={fx} cy={fy} r="6" fill="var(--primary)" />
+      </svg>
     </div>
   )
 }
 
 const filaEnlace: React.CSSProperties = {
   display: 'flex', alignItems: 'center', justifyContent: 'center',
-  width: '100%', minHeight: 44, marginTop: 8, fontSize: 12, textDecoration: 'none',
+  width: '100%', minHeight: 44, marginTop: 8, textDecoration: 'none',
 }
 
 export default function PerfilPage() {
@@ -67,6 +81,8 @@ export default function PerfilPage() {
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [badges, setBadges] = useState<Badge[]>([])
   const [totalMatches, setTotalMatches] = useState(0)
+  const [puntaje, setPuntaje] = useState<{ puesto: number; de: number; puntos: number[] } | null>(null)
+  const [ganados, setGanados] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [fallo, setFallo] = useState(false)
 
@@ -110,6 +126,8 @@ export default function PerfilPage() {
   const [ausenciaHasta, setAusenciaHasta] = useState('')
   const [savingAusencia, setSavingAusencia] = useState(false)
   const hoy = fechaColombia()
+  const conRating = moduloActivo(club.settings, 'usar_rating')
+  const conVotacion = moduloActivo(club.settings, 'usar_votacion')
   const esAdmin = profile?.role === 'admin' || profile?.role === 'superadmin'
   const ausenteActiva = !!profile?.ausente_hasta && profile.ausente_hasta >= hoy
   const fechaLarga = (f: string) => new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
@@ -169,6 +187,14 @@ export default function PerfilPage() {
     }
     setBadges((badgesData as Badge[]) ?? [])
     setTotalMatches(count ?? 0)
+
+    // Adornos: si fallan, el perfil sale igual sin ellos.
+    fetch('/api/puntaje').then(r => (r.ok ? r.json() : null)).then(d => {
+      const yo = d?.tabla?.find((f: { id: string }) => f.id === d.mi_id)
+      if (yo) setPuntaje({ puesto: yo.puesto, de: d.tabla.length, puntos: d.mios.map((x: { puntaje: number }) => x.puntaje) })
+    }).catch(() => {})
+    fetch(`/api/historial?tam=1&jugador=${m.perfil.id}`).then(r => (r.ok ? r.json() : null))
+      .then(d => setGanados(d?.ficha?.ganados ?? null)).catch(() => {})
 
     setLoading(false)
   }, [supabase])
@@ -344,7 +370,7 @@ export default function PerfilPage() {
 
   if (loading) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
-      <LoadingSpinner text="CARGANDO..." />
+      <LoadingSpinner text="Cargando..." />
     </div>
   )
 
@@ -356,7 +382,7 @@ export default function PerfilPage() {
         </div>
       </nav>
 
-      <div className="container" style={{ paddingTop: 40, maxWidth: 480 }}>
+      <div className="container" style={{ paddingTop: 20, maxWidth: 480 }}>
         {mensaje && (
           mensaje.tipo === 'error' ? (
             <div className="fade-in" style={{ marginBottom: 24 }}>
@@ -374,95 +400,80 @@ export default function PerfilPage() {
           )
         )}
 
-        {/* Avatar + identity */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 40, gap: 10 }}>
-          <PlayerAvatar
-            url={profile?.avatar_url ?? null}
-            username={profile?.username ?? ''}
-            size={96}
-            borderColor="var(--border)"
-          />
-
-          <div style={{ textAlign: 'center' }}>
-            <div className="display" style={{ fontSize: 22 }}>{profile?.username}</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-              {(profile?.posiciones?.length ? profile.posiciones : [profile?.posicion ?? 'cualquiera'])
-                .map(p => `${posicionEmoji(p)} ${p}`).join('  ·  ')}
+        {/* Carné */}
+        <div style={{ background: 'var(--text)', color: 'var(--nav)', borderRadius: 26, overflow: 'hidden', marginBottom: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '18px 20px 0', fontWeight: 700 }}>
+            <span>{club.nombre}</span>
+            {profile?.created_at && <span style={{ whiteSpace: 'nowrap' }}>Desde {new Date(profile.created_at).getFullYear()}</span>}
+          </div>
+          {conRating && (
+            <div style={{ padding: '22px 20px 16px' }}>
+              <div style={{ fontSize: 'min(34vw, 138px)', lineHeight: 0.95, fontWeight: 800, fontStretch: '112%', letterSpacing: '-0.06em', marginLeft: -6 }}>{formatRating(profile?.habilidad)}</div>
+              <div style={{ fontWeight: 600, fontSize: 15, marginTop: 10 }}>
+                {ratingTierStyle(profile?.habilidad ?? 3, club?.tiers).label}{puntaje && `, puesto ${puntaje.puesto} de ${puntaje.de}`}
+              </div>
             </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <label style={{ cursor: uploadingAvatar ? 'not-allowed' : 'pointer' }}>
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={elegirAvatar} disabled={uploadingAvatar} style={{ display: 'none' }} />
-              <span className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 16px', opacity: uploadingAvatar ? 0.5 : 1 }}>
-                {uploadingAvatar ? (avatarStatus || 'Procesando...') : '📷 Cambiar foto'}
-              </span>
-            </label>
-            {/* Reencuadrar la que ya está, sin volver a buscarla en el carrete:
-                el encuadre es lo que más se falla y no tiene por qué obligar a
-                subir la foto otra vez. */}
-            {profile?.avatar_url && (
-              <button
-                onClick={() => reencuadrarMiFoto(profile.avatar_url!)}
-                disabled={uploadingAvatar}
-                className="btn btn-ghost"
-                style={{ fontSize: 12, padding: '6px 16px', opacity: uploadingAvatar ? 0.5 : 1 }}
-              >
-                ✂️ Reencuadrar
-              </button>
-            )}
-          </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', textAlign: 'center' }}>
-            Se comprime y se remueve el fondo automáticamente ✨
+          )}
+          <div style={{ background: 'var(--primary)', color: 'var(--on-primary)', marginTop: conRating ? 0 : 18, padding: '16px 20px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <h2 style={{ fontSize: 24, fontWeight: 800, fontStretch: '115%', overflowWrap: 'anywhere' }}>{profile?.username}</h2>
+              <div style={{ fontWeight: 600, fontSize: 15, textTransform: 'capitalize' }}>
+                {(profile?.posiciones?.length ? profile.posiciones : [profile?.posicion ?? 'cualquiera']).join(', ')}
+              </div>
+            </div>
+            <PlayerAvatar url={profile?.avatar_url ?? null} username={profile?.username ?? ''} size={64} borderColor="transparent" />
           </div>
         </div>
 
-        {/* Stats */}
-        <Card padding="16px 20px" style={{ marginBottom: 28, display: 'flex', gap: 0 }}>
-          <div style={{ flex: 1, textAlign: 'center', borderRight: '1px solid var(--border)' }}>
-            <div className="display" style={{ fontSize: 28, color: 'var(--primary)' }}>{totalMatches}</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Partidos</div>
-          </div>
-          {moduloActivo(club.settings, 'usar_votacion') && <div style={{ flex: 1, textAlign: 'center', borderRight: '1px solid var(--border)' }}>
-            <div className="display" style={{ fontSize: 28, color: 'var(--amber)' }}>{badges.length}</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Reconocimientos</div>
-          </div>}
-          {moduloActivo(club.settings, 'usar_rating') && <div style={{ flex: 1, textAlign: 'center' }}>
-            <div className="display" style={{ fontSize: 28 }}>★{formatRating(profile?.habilidad)}</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-              {ratingTierStyle(profile?.habilidad ?? 3, club?.tiers).label}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 28 }}>
+          {([[totalMatches, 'Partidos'], [ganados, 'Ganados'], ...(conVotacion ? [[badges.length, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
+            <div key={texto}>
+              <div className="titulo">{n ?? '—'}</div>
+              <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>{texto}</div>
             </div>
-          </div>}
-        </Card>
+          ))}
+        </div>
 
-        {/* Badges */}
-        {moduloActivo(club.settings, 'usar_votacion') && badges.length > 0 && (
-          <Section title="MIS BADGES">
+        {conRating && puntaje && <Tendencia puntos={puntaje.puntos} />}
+
+        {conVotacion && badges.length > 0 && (
+          <div style={{ marginBottom: 28 }}>
+            <h2 className="subtitulo" style={{ marginBottom: 12 }}>Tus premios</h2>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {agruparBadges(badges).map(b => (
-                <div key={b.badge_id} title={`${b.nombre} · ${b.veces} ${b.veces === 1 ? 'vez' : 'veces'}`} style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  background: 'var(--bg-elevated)', border: '1px solid var(--border)',
-                  borderRadius: 20, padding: '6px 12px',
-                }}>
-                  <span style={{ fontSize: 18 }}>{b.emoji}</span>
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.05em' }}>{b.nombre}</span>
-                  {b.veces > 1 && (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', fontWeight: 600 }}>×{b.veces}</span>
-                  )}
+                <div key={b.badge_id} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-card)', borderRadius: 22, padding: '8px 14px', fontSize: 15 }}>
+                  <span style={{ fontSize: 18 }}>{b.emoji}</span>{b.nombre}
+                  {b.veces > 1 && <strong style={{ color: 'var(--amber)' }}>×{b.veces}</strong>}
                 </div>
               ))}
             </div>
-            {profile?.created_at && (
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 14 }}>
-                Miembro desde {new Date(profile.created_at).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' })}
-              </div>
-            )}
-          </Section>
+          </div>
         )}
 
         {esAdmin && (
-          <Section title="MI AUSENCIA">
+          <Link href="/admin" className="fila" style={{ borderTop: '1px solid var(--border)', fontWeight: 600 }}>
+            Panel del club<span aria-hidden style={{ marginLeft: 'auto' }}>→</span>
+          </Link>
+        )}
+
+        <Section title="Mi foto" abierto={!profile?.avatar_url}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <label style={{ cursor: uploadingAvatar ? 'not-allowed' : 'pointer' }}>
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={elegirAvatar} disabled={uploadingAvatar} style={{ display: 'none' }} />
+              <span className="btn btn-ghost" style={{ opacity: uploadingAvatar ? 0.5 : 1 }}>
+                {uploadingAvatar ? (avatarStatus || 'Procesando...') : 'Cambiar foto'}
+              </span>
+            </label>
+            {/* Reencuadrar la que ya está, sin volver a buscarla en el carrete. */}
+            {profile?.avatar_url && (
+              <button onClick={() => reencuadrarMiFoto(profile.avatar_url!)} disabled={uploadingAvatar} className="btn btn-ghost">Reencuadrar</button>
+            )}
+          </div>
+          <div style={{ fontSize: 14, color: 'var(--text-dim)', marginTop: 10 }}>El fondo se quita solo.</div>
+        </Section>
+
+        {esAdmin && (
+          <Section title="Mi ausencia">
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 12 }}>
               ¿De viaje o lesionado? Mientras estés ausente {moduloActivo(club.settings, 'usar_rating') ? 'no pierdes puntaje por no inscribirte ni' : 'no'} te llegan avisos.
               No puedes inscribirte hasta quitarla, y si juegas, el partido cuenta normal.
@@ -476,7 +487,7 @@ export default function PerfilPage() {
                   onClick={() => guardarAusencia('')}
                   disabled={savingAusencia}
                   className="btn btn-ghost"
-                  style={{ fontSize: 12, padding: '8px 16px' }}
+                  style={{ fontSize: 15 }}
                 >
                   {savingAusencia ? '...' : 'Ya volví — quitar ausencia'}
                 </button>
@@ -485,7 +496,7 @@ export default function PerfilPage() {
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: ausenteActiva ? 16 : 0 }}>
               <div style={{ flex: 1, minWidth: 160 }}>
                 <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>
-                  {ausenteActiva ? 'CAMBIAR FECHA DE REGRESO' : 'AUSENTE HASTA'}
+                  {ausenteActiva ? 'Cambiar fecha de regreso' : 'Ausente hasta'}
                 </div>
                 <input
                   type="date"
@@ -509,12 +520,12 @@ export default function PerfilPage() {
 
         {/* Positions (up to 2) */}
         {moduloActivo(club.settings, 'usar_invitados') && (
-          <Section title="MIS INVITADOS GUARDADOS">
+          <Section title="Mis invitados guardados">
             <InvitadosGuardados />
           </Section>
         )}
 
-        <Section title="MIS POSICIONES">
+        <Section title="Mis posiciones">
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
             Elige hasta 2 posiciones.
           </div>
@@ -535,7 +546,7 @@ export default function PerfilPage() {
                   }}
                 >
                   <span style={{ fontSize: 20 }}>{posicionEmoji(p)}</span>
-                  <span className="mono" style={{ fontSize: 12, letterSpacing: '0.06em', textTransform: 'capitalize' }}>{p}</span>
+                  <span className="mono" style={{ fontSize: 12, textTransform: 'capitalize' }}>{p}</span>
                 </button>
               )
             })}
@@ -544,14 +555,14 @@ export default function PerfilPage() {
             onClick={guardarPosicion}
             disabled={savingPos || posiciones.length === 0 || posiciones.join(',') === (profile?.posiciones?.join(',') ?? profile?.posicion ?? '')}
             className="btn btn-ghost"
-            style={{ fontSize: 12, padding: '8px 16px' }}
+            style={{ fontSize: 15 }}
           >
             {savingPos ? 'Guardando...' : 'Guardar posiciones'}
           </button>
         </Section>
 
         {/* Username — read-only */}
-        <Section title="NOMBRE DE USUARIO">
+        <Section title="Nombre de usuario">
           <div style={{
             padding: '10px 14px', background: 'var(--bg-elevated)',
             border: '1px solid var(--border)', borderRadius: 10,
@@ -565,24 +576,24 @@ export default function PerfilPage() {
         </Section>
 
         {/* Email */}
-        <Section title="EMAIL">
+        <Section title="Email">
           <input type="email" value={newEmail} onChange={e => { setNewEmail(e.target.value); setEmailSent(false) }} placeholder="tu@email.com" />
           {emailSent
             ? <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', marginTop: 8 }}>✉ Revisa tu bandeja para confirmar.</div>
             : <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>Se enviará un correo de verificación al nuevo email.</div>
           }
-          <button onClick={cambiarEmail} disabled={savingEmail || !newEmail.trim() || newEmail.trim() === profile?.email || emailSent} className="btn btn-ghost" style={{ marginTop: 12, fontSize: 12, padding: '8px 16px' }}>
+          <button onClick={cambiarEmail} disabled={savingEmail || !newEmail.trim() || newEmail.trim() === profile?.email || emailSent} className="btn btn-ghost" style={{ marginTop: 12, fontSize: 15 }}>
             {savingEmail ? 'Enviando...' : 'Cambiar email'}
           </button>
         </Section>
 
         {/* Password */}
-        <Section title="CONTRASEÑA">
+        <Section title="Contraseña">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <input type="password" value={newPass} onChange={e => setNewPass(e.target.value)} placeholder="Nueva contraseña (mín. 8)" autoComplete="new-password" />
             <input type="password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} placeholder="Confirmar contraseña" autoComplete="new-password" />
           </div>
-          <button onClick={cambiarPassword} disabled={savingPass || !newPass || !confirmPass} className="btn btn-ghost" style={{ marginTop: 12, fontSize: 12, padding: '8px 16px' }}>
+          <button onClick={cambiarPassword} disabled={savingPass || !newPass || !confirmPass} className="btn btn-ghost" style={{ marginTop: 12, fontSize: 15 }}>
             {savingPass ? 'Guardando...' : 'Cambiar contraseña'}
           </button>
         </Section>
@@ -600,7 +611,7 @@ export default function PerfilPage() {
         <button
           onClick={async () => { await supabase.auth.signOut(); window.location.href = '/login' }}
           className="btn btn-ghost"
-          style={{ width: '100%', minHeight: 44, marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}
+          style={{ width: '100%', minHeight: 44, marginTop: 24, color: 'var(--text-muted)' }}
         >
           Cerrar sesión
         </button>
@@ -614,7 +625,7 @@ export default function PerfilPage() {
           archivo={avatarPorRecortar}
           aspecto={1}
           redondo
-          titulo="ENCUADRAR TU FOTO"
+          titulo="Encuadrar tu foto"
           ayuda="Centra tu cara dentro del círculo. Arrastra para mover y pellizca o usa la barra para acercar."
           procesar={recortarAvatar}
           onCancelar={() => setAvatarPorRecortar(null)}

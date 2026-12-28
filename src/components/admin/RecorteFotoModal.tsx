@@ -23,7 +23,7 @@ export function RecorteFotoModal({
   archivo, onCancelar, onListo,
   aspecto = FOTO_RATIO,
   redondo = false,
-  titulo = 'ENCUADRAR FOTO · 16:9',
+  titulo = 'Encuadrar foto · 16:9',
   ayuda,
   procesar,
 }: {
@@ -75,7 +75,7 @@ export function RecorteFotoModal({
   return (
     <ModalOverlay>
       <Card style={{ width: '100%', maxWidth: 460, margin: 'auto' }} padding={18}>
-        <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 10 }}>
+        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
           {titulo}
         </div>
 

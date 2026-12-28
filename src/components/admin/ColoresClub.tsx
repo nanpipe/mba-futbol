@@ -50,19 +50,19 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
 
   return (
     <Card padding="20px 24px">
-      <SectionHeader title="COLORES DEL CLUB" icon="🎨" color="var(--primary)" />
+      <SectionHeader title="Colores del club" icon="🎨" color="var(--primary)" />
       <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 18 }}>
         El principal va en botones, selección y el nombre del club. El verde de &ldquo;subió&rdquo;,
         el rojo de &ldquo;bajó&rdquo; y los colores de equipo no cambian.
       </p>
 
-      <Etiqueta>PRINCIPAL</Etiqueta>
+      <Etiqueta>Principal</Etiqueta>
       <Muestras lista={MUESTRAS_PRIMARIO} valor={tema.primario} onElegir={c => setTema(t => ({ ...t, primario: c }))} nombre="principal" />
 
-      <Etiqueta>ACENTO</Etiqueta>
+      <Etiqueta>Acento</Etiqueta>
       <Muestras lista={MUESTRAS_ACENTO} valor={tema.acento} onElegir={c => setTema(t => ({ ...t, acento: c }))} nombre="acento" />
 
-      <Etiqueta>FONDO</Etiqueta>
+      <Etiqueta>Fondo</Etiqueta>
       <div role="radiogroup" aria-label="Fondo" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 20 }}>
         {(Object.keys(FONDOS) as FondoTema[]).map(f => {
           const sel = tema.fondo === f
@@ -88,20 +88,20 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
       </div>
 
       {/* ── Vista previa: las variables solo valen dentro de esta caja ── */}
-      <Etiqueta>ASÍ SE VE</Etiqueta>
+      <Etiqueta>Así se ve</Etiqueta>
       <div style={{ ...(tokens as React.CSSProperties), background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderBottom: '1px solid var(--border)' }}>
           <span className="display" style={{ fontSize: 20, color: 'var(--text)' }}>
             {partes.join(' ')}{ultima && <> <span style={{ color: 'var(--primary)' }}>{ultima}</span></>}
           </span>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', letterSpacing: '0.08em' }}>ADMIN</span>
+          <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', }}>Admin</span>
         </div>
         <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, padding: 12 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em', marginBottom: 8 }}>CUPOS <span style={{ color: 'var(--primary)' }}>13</span>/14</div>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>Cupos <span style={{ color: 'var(--primary)' }}>13</span>/14</div>
             <div style={{ display: 'flex', gap: 3 }}>
               {Array.from({ length: 14 }, (_, i) => (
-                <div key={i} style={{ flex: 1, height: 5, borderRadius: 6, background: i < 13 ? 'var(--primary)' : 'var(--border)' }} />
+                <div key={i} style={{ flex: 1, height: 5, borderRadius: 14, background: i < 13 ? 'var(--primary)' : 'var(--border)' }} />
               ))}
             </div>
           </div>
@@ -127,7 +127,6 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
       </ul>
 
       {error && <div className="mono" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 12 }}>{error}</div>}
-
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button
           onClick={guardar}
@@ -156,7 +155,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
 
 function Etiqueta({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', marginBottom: 8 }}>
+    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
       {children}
     </div>
   )

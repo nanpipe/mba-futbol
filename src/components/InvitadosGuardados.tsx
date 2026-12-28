@@ -94,7 +94,7 @@ export function InvitadosGuardados() {
         lista.map(inv => (
           <div key={inv.id} style={{
             padding: '10px 12px', background: 'var(--bg-card)',
-            border: '1px solid var(--border)', borderRadius: 6,
+            border: '1px solid var(--border)', borderRadius: 14,
           }}>
             {editId === inv.id ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

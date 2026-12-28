@@ -12,7 +12,7 @@ export function ErrorAlert({ message }: Props) {
       fontSize: 13,
       padding: '10px 14px',
       borderRadius: 10,
-      letterSpacing: '0.05em',
+
       ...MSG.error,
     }}>
       {message}

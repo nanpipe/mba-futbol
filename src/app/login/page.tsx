@@ -74,14 +74,14 @@ export default function LoginPage() {
             </span>
           ))}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.15em', marginTop: 8 }}>
-          INICIAR SESIÓN
+        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+          Iniciar sesión
         </div>
       </div>
 
       <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div>
-          <FormLabel label="USUARIO O EMAIL" />
+          <FormLabel label="Usuario o email" />
           <input
             type="text"
             value={identifier}
@@ -94,7 +94,7 @@ export default function LoginPage() {
         </div>
 
         <div>
-          <FormLabel label="CONTRASEÑA" />
+          <FormLabel label="Contraseña" />
           <input
             type="password"
             value={password}

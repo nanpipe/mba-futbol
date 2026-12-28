@@ -10,10 +10,10 @@ export function FormLabel({ label, required = false }: Props) {
     <label className="mono" style={{
       fontSize: 12,
       color: 'var(--text-muted)',
-      letterSpacing: '0.1em',
+
       display: 'block',
       marginBottom: 8,
-      textTransform: 'uppercase',
+      
     }}>
       {label}{required && <span style={{ color: 'var(--red)' }}> *</span>}
     </label>

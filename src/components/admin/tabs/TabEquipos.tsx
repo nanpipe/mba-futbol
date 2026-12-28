@@ -2,7 +2,7 @@
 
 import { moduloActivo } from '@/lib/modulos'
 import { useClub } from '@/hooks/useClub'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import {
   DndContext,
   type DragEndEvent,
@@ -105,6 +105,12 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     }
     setEquiposLoading(false)
   }, [onFlash])
+
+  // Casi siempre se viene a armar el próximo: se abre solo.
+  const primero = partidos[0]
+  useEffect(() => {
+    if (primero && !equiposPartido) cargarEquipos(primero)
+  }, [primero, equiposPartido, cargarEquipos])
 
   const handleDragEnd = (event: DragEndEvent) => {
     setActiveDragId(null)
@@ -281,9 +287,9 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   }) => (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: accent }}>EQUIPO {equipo}</div>
+        <div className="mono" style={{ fontSize: 12, color: accent }}>Equipo {equipo}</div>
         <span style={{
-          fontSize: 12, padding: '2px 8px', borderRadius: 6,
+          fontSize: 12, padding: '2px 8px', borderRadius: 14,
           background: rotacion.color === 'blanco' ? '#e5e5e5' : '#1a1a1a',
           color: rotacion.color === 'blanco' ? '#111' : '#aaa',
           border: `1px solid ${rotacion.color === 'blanco' ? '#ccc' : '#444'}`,
@@ -331,7 +337,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
 
       {rotacion.rotacionBanca.length > 0 ? (
         <div style={{ marginBottom: 12 }}>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em', marginBottom: 6 }}>ROTACIÓN BANCA</div>
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación banca</div>
           {rotacion.rotacionBanca.map((u, i) => (
             <div key={u} className="mono" style={{ fontSize: 12, color: i === 0 ? accent === 'var(--primary)' ? 'var(--amber)' : 'var(--amber)' : 'var(--text-dim)', padding: '3px 0', display: 'flex', gap: 8 }}>
               <span style={{ minWidth: 20, color: 'var(--text-dim)' }}>{i + 1}.</span>
@@ -346,7 +352,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
 
       {!rotacion.porteroFijo && rotacion.rotacionPortero.length > 0 && (
         <div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em', marginBottom: 6 }}>ROTACIÓN PORTERO</div>
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación portero</div>
           {rotacion.rotacionPortero.map((u, i) => (
             <div key={u} className="mono" style={{ fontSize: 12, color: i === 0 ? accent : 'var(--text-dim)', padding: '3px 0', display: 'flex', gap: 8 }}>
               <span style={{ minWidth: 20, color: 'var(--text-dim)' }}>{i + 1}.</span>
@@ -363,7 +369,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
     <div id="tab-equipos" className="fade-in">
       {/* Match selector */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 28, flexWrap: 'wrap' }}>
-        <SectionHeader title="PARTIDO" color="var(--text-muted)" />
+        <SectionHeader title="Partido" color="var(--text-muted)" />
         <select
           value={equiposPartido?.id ?? ''}
           onChange={e => { const p = partidos.find(pt => pt.id === e.target.value); if (p) cargarEquipos(p) }}
@@ -390,10 +396,10 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
         <>
           {/* Status row */}
           <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-            {equiposConfirmado && <span className="badge badge-green">✓ EQUIPOS CONFIRMADOS</span>}
-            {conVotacion && evaluacionesAbiertas && <span className="badge badge-amber">📊 EVALUACIONES ABIERTAS</span>}
+            {equiposConfirmado && <span className="badge badge-green">✓ Equipos confirmados</span>}
+            {conVotacion && evaluacionesAbiertas && <span className="badge badge-amber">📊 Evaluaciones abiertas</span>}
             {equiposDraft && !equiposConfirmado && (
-              <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', letterSpacing: '0.1em' }}>● BORRADOR SIN GUARDAR</span>
+              <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', }}>● Borrador sin guardar</span>
             )}
           </div>
 
@@ -405,18 +411,18 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
             return (
               <Card padding="12px 16px" style={{ marginBottom: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
                 <div style={{ flex: 1, textAlign: 'center' }}>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em', marginBottom: 4 }}>EQUIPO A</div>
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>Equipo a</div>
                   <div className="display" style={{ fontSize: 22, color: 'var(--primary)' }}>★{formatRating(avgA)}</div>
                   <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{equipoA.length} jugadores</div>
                 </div>
                 <div style={{ textAlign: 'center' }}>
-                  <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: diff <= 0.3 ? 'var(--pos)' : diff <= 0.6 ? 'var(--amber)' : 'var(--red)' }}>
-                    {diff <= 0.3 ? 'EQUILIBRADO' : diff <= 0.6 ? 'LEVE DIF.' : 'DESBAL.'}
+                  <div className="mono" style={{ fontSize: 12, color: diff <= 0.3 ? 'var(--pos)' : diff <= 0.6 ? 'var(--amber)' : 'var(--red)' }}>
+                    {diff <= 0.3 ? 'Equilibrado' : diff <= 0.6 ? 'Leve dif.' : 'Desbal.'}
                   </div>
                   <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Δ {formatRating(diff)}</div>
                 </div>
                 <div style={{ flex: 1, textAlign: 'center' }}>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em', marginBottom: 4 }}>EQUIPO B</div>
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>Equipo b</div>
                   <div className="display" style={{ fontSize: 22, color: 'var(--amber)' }}>★{formatRating(avgB)}</div>
                   <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>{equipoB.length} jugadores</div>
                 </div>
@@ -456,7 +462,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
           >
             <div style={{ display: 'grid', gridTemplateColumns: equiposPartido?.tipo === 'minitorneo' ? 'repeat(auto-fit, minmax(120px, 1fr))' : '1fr 1fr', gap: 16, marginBottom: 24 }}>
               <div>
-                <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--primary)', marginBottom: 8 }}>🤍 BLANCO — {equipoA.length}</div>
+                <div className="mono" style={{ fontSize: 12, color: 'var(--primary)', marginBottom: 8 }}>🤍 Blanco — {equipoA.length}</div>
                 <DroppableZone equipo="A" isConfirmado={equiposConfirmado}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {equipoA.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="A" confirmado={equiposConfirmado} />)}
@@ -465,7 +471,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
                 </DroppableZone>
               </div>
               <div>
-                <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--amber)', marginBottom: 8 }}>🖤 NEGRO — {equipoB.length}</div>
+                <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 8 }}>🖤 Negro — {equipoB.length}</div>
                 <DroppableZone equipo="B" isConfirmado={equiposConfirmado}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {equipoB.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="B" confirmado={equiposConfirmado} />)}
@@ -475,7 +481,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
               </div>
               {equiposPartido?.tipo === 'minitorneo' && (
                 <div>
-                  <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--mini)', marginBottom: 8 }}>🟣 MORADO — {equipoC.length}</div>
+                  <div className="mono" style={{ fontSize: 12, color: 'var(--mini)', marginBottom: 8 }}>🟣 Morado — {equipoC.length}</div>
                   <DroppableZone equipo="C" isConfirmado={equiposConfirmado}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       {equipoC.map(p => <DraggablePlayerCard key={p.id} jugador={p} equipo="C" confirmado={equiposConfirmado} />)}
@@ -509,7 +515,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
             </ButtonGroup>
           )}
           <div style={{ marginBottom: 28 }}>
-            <button onClick={resetearEquiposAction} disabled={equiposLoading} className="mono" style={{ fontSize: 12, padding: '8px 14px', background: 'none', border: '1px solid var(--neg-line)', borderRadius: 10, color: 'var(--red)', cursor: 'pointer', letterSpacing: '0.08em' }}>
+            <button onClick={resetearEquiposAction} disabled={equiposLoading} className="mono" style={{ fontSize: 12, padding: '8px 14px', background: 'none', border: '1px solid var(--neg-line)', borderRadius: 10, color: 'var(--red)', cursor: 'pointer', }}>
               ✕ Resetear equipos
             </button>
           </div>
@@ -518,7 +524,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
           {(rotacionA || rotacionB) && (
             <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24, marginBottom: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-                <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)' }}>⚽ COLORES Y ROTACIONES</div>
+                <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>⚽ Colores y rotaciones</div>
                 <ButtonGroup gap={8} style={{ flexWrap: 'wrap' }}>
                   <button onClick={swapColores} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px' }}>↔ Cambiar colores</button>
                   <button onClick={() => { aleatorizarRotacion('A'); aleatorizarRotacion('B') }} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px', color: 'var(--amber)', borderColor: 'var(--warn-line)' }}>
@@ -538,7 +544,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
 
           {/* Resultado */}
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24, marginBottom: 24 }}>
-            <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 12 }}>RESULTADO DEL PARTIDO</div>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>Resultado del partido</div>
             {equiposPartido.tipo === 'minitorneo' ? (
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                 {([
@@ -589,7 +595,7 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
 
           {/* Evaluaciones */}
           {conVotacion && <div style={{ borderTop: '1px solid var(--border)', paddingTop: 24 }}>
-            <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 12 }}>EVALUACIONES ENTRE PARES</div>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>Evaluaciones entre pares</div>
             <ButtonGroup gap={8} style={{ flexWrap: 'wrap', marginBottom: 8 }}>
               {!evaluacionesAbiertas ? (
                 <>

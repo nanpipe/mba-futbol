@@ -7,16 +7,10 @@ interface Props {
   color?: string
 }
 
-export function SectionHeader({ title, icon = '', count, color = 'var(--text-muted)' }: Props) {
+export function SectionHeader({ title, icon = '', count }: Props) {
   return (
-    <div className="mono" style={{
-      fontSize: 12,
-      letterSpacing: '0.15em',
-      color,
-      marginBottom: 12,
-      textTransform: 'uppercase',
-    }}>
+    <h2 className="subtitulo" style={{ marginBottom: 12 }}>
       {icon} {title}{count !== null && count !== undefined && ` (${count})`}
-    </div>
+    </h2>
   )
 }

@@ -43,7 +43,7 @@ export function TabLog({ active }: Props) {
     <div id="tab-log" className="fade-in">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <SectionHeader
-          title={`ACTIVIDAD${logFilter !== 'todos' ? ` — ${filteredLogs.length} de ${logs.length}` : ''}`}
+          title={`Actividad${logFilter !== 'todos' ? ` — ${filteredLogs.length} de ${logs.length}` : ''}`}
           count={logFilter === 'todos' ? filteredLogs.length : null}
         />
         <button onClick={reload} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px' }}>
@@ -70,7 +70,7 @@ export function TabLog({ active }: Props) {
               background: logFilter === f.id ? 'var(--primary)' : 'var(--bg-card)',
               color: logFilter === f.id ? '#000' : 'var(--text-muted)',
               border: `1px solid ${logFilter === f.id ? 'var(--primary)' : 'var(--border)'}`,
-              letterSpacing: '0.06em',
+
             }}
           >
             {f.label}
@@ -107,7 +107,7 @@ export function TabLog({ active }: Props) {
               </div>
               <div style={{ marginBottom: log.detalles && Object.keys(log.detalles).length > 0 ? 8 : 0 }}>
                 <span className="mono" style={{
-                  fontSize: 12, letterSpacing: '0.06em', color: 'var(--text)',
+                  fontSize: 12, color: 'var(--text)',
                   background: 'var(--bg)', padding: '3px 8px', borderRadius: 10, border: '1px solid var(--border)',
                 }}>
                   {log.accion}

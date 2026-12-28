@@ -49,7 +49,7 @@ function Stat({ valor, etiqueta, color }: { valor: string; etiqueta: string; col
     <div style={{ textAlign: 'center', minWidth: 0 }}>
       <div className="display" style={{ fontSize: 26, color, lineHeight: 1.1 }}>{valor}</div>
       <div className="mono" style={{
-        fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em', marginTop: 4,
+        fontSize: 12, color: 'var(--text-dim)', marginTop: 4,
         // Una etiqueta larga parte de línea en vez de meterse debajo de la vecina.
         overflowWrap: 'anywhere', lineHeight: 1.3,
       }}>
@@ -62,7 +62,7 @@ function Stat({ valor, etiqueta, color }: { valor: string; etiqueta: string; col
 function Bloque({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 8 }}>
+      <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
         {titulo}
       </div>
       {children}
@@ -178,19 +178,19 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                       tener color. */}
                   {rol.etiqueta && (
                     <span className="mono" style={{
-                      fontSize: 12, color: rol.acento, letterSpacing: '0.1em',
+                      fontSize: 12, color: rol.acento,
                       background: rol.fondo, border: `1px solid ${rol.acento}`,
-                      padding: '2px 5px', borderRadius: 6,
+                      padding: '2px 5px', borderRadius: 14,
                     }}>
                       {rol.etiqueta}
                     </span>
                   )}
                   {p.uniform && moduloActivo(ajustes, 'usar_uniforme') && (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', letterSpacing: '0.1em', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 6 }}>UNIFORME</span>
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 14 }}>Uniforme</span>
                   )}
                   {ausente && (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--info)', letterSpacing: '0.1em', background: 'var(--info-soft)', border: '1px solid var(--info-line)', padding: '2px 5px', borderRadius: 6 }}>
-                      ✈️ AUSENTE · {fechaCorta(p.ausente_hasta)}
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--info)', background: 'var(--info-soft)', border: '1px solid var(--info-line)', padding: '2px 5px', borderRadius: 14 }}>
+                      ✈️ Ausente · {fechaCorta(p.ausente_hasta)}
                     </span>
                   )}
                 </div>
@@ -204,10 +204,10 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
               padding: '16px 0',
               borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)',
             }}>
-              <Stat valor={String(data.asistencia.jugados)} etiqueta="PARTIDOS" color="var(--primary)" />
-              <Stat valor={data.asistencia.porcentaje === null ? '—' : `${data.asistencia.porcentaje}%`} etiqueta="ASISTENCIA" />
-              {conVotacion && <Stat valor={String(data.badges.length)} etiqueta="RECONOCIMIENTOS" color="var(--amber)" />}
-              {conRating && <Stat valor={`★${formatRating(p.habilidad)}`} etiqueta={tier?.label.toUpperCase() ?? 'RATING'} />}
+              <Stat valor={String(data.asistencia.jugados)} etiqueta="Partidos" color="var(--primary)" />
+              <Stat valor={data.asistencia.porcentaje === null ? '—' : `${data.asistencia.porcentaje}%`} etiqueta="Asistencia" />
+              {conVotacion && <Stat valor={String(data.badges.length)} etiqueta="Reconocimientos" color="var(--amber)" />}
+              {conRating && <Stat valor={`★${formatRating(p.habilidad)}`} etiqueta={tier?.label.toUpperCase() ?? 'Rating'} />}
             </div>
 
             {/* Estado actual — lo único que es accionable */}
@@ -227,13 +227,13 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
 
             {/* Posiciones */}
             {(p.posiciones?.length || p.posicion) && (
-              <Bloque titulo="POSICIONES">
+              <Bloque titulo="Posiciones">
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {(p.posiciones?.length ? p.posiciones : [p.posicion!]).map(pos => (
                     <span key={pos} className="mono" style={{
-                      fontSize: 12, padding: '4px 9px', borderRadius: 6,
+                      fontSize: 12, padding: '4px 9px', borderRadius: 14,
                       background: 'var(--bg-elevated)', border: '1px solid var(--border)',
-                      color: 'var(--text-muted)', letterSpacing: '0.06em',
+                      color: 'var(--text-muted)',
                     }}>
                       {pos}
                     </span>
@@ -243,14 +243,14 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
             )}
 
             {/* Reconocimientos */}
-            {conVotacion && <Bloque titulo={`RECONOCIMIENTOS (${data.badges.length})`}>
+            {conVotacion && <Bloque titulo={`Reconocimientos (${data.badges.length})`}>
               {agrupados.length === 0 ? (
                 <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Todavía no tiene ninguno.</div>
               ) : (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {agrupados.map(t => (
                     <span key={t.badge_id} className="mono" style={{
-                      fontSize: 12, padding: '4px 9px', borderRadius: 6,
+                      fontSize: 12, padding: '4px 9px', borderRadius: 14,
                       background: 'var(--bg-elevated)', border: '1px solid var(--border)',
                     }}>
                       {t.emoji} {t.nombre}

@@ -6,9 +6,9 @@ import { cargarMiembro } from '@/lib/miembroCliente'
 import { ErrorReintentar } from '@/components/ErrorReintentar'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import Link from 'next/link'
-import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { MSG } from '@/lib/design'
 import { useClub } from '@/hooks/useClub'
+import { formatHora12 } from '@/lib/hora'
 import { moduloActivo } from '@/lib/modulos'
 import { TabPartidos } from '@/components/admin/tabs/TabPartidos'
 import { TabEquipos } from '@/components/admin/tabs/TabEquipos'
@@ -23,31 +23,25 @@ import type { Player, Partido, AdminAction } from '@/types/admin'
 
 type Tab = 'partidos' | 'equipos' | 'jugadores' | 'log' | 'historial' | 'notifs' | 'ajustes' | 'fondo'
 
-const MAIN_TABS: { id: Tab; label: string }[] = [
-  { id: 'partidos',  label: 'partidos' },
-  { id: 'equipos',   label: 'equipos' },
-  { id: 'jugadores', label: 'jugadores' },
-  { id: 'log',       label: 'log' },
+/** El menú de abajo. "Club" es una lista que lleva a lo que no es del día a día. */
+const SECCIONES: { id: Tab | 'club'; texto: string; icono: string }[] = [
+  { id: 'partidos',  texto: 'Partido',   icono: 'M4 5h16v14H4zM12 5v14M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5' },
+  { id: 'equipos',   texto: 'Equipos',   icono: 'M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0' },
+  { id: 'jugadores', texto: 'Jugadores', icono: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20a7.5 7.5 0 0 1 15 0' },
+  { id: 'club',      texto: 'Club',      icono: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z' },
 ]
 
-const MAIN_ICON: Record<string, string> = { partidos: '⚽', equipos: '👥', jugadores: '🧑', log: '📋' }
-
-/** Nombre corto en la cuadrícula: tiene que caber en un cuarto de pantalla. */
-const CORTO: Partial<Record<Tab, string>> = {
-  partidos: 'Partidos', equipos: 'Equipos', jugadores: 'Jugadores', log: 'Log',
-  fondo: 'Fondo', ajustes: 'Ajustes', historial: 'Historial', notifs: 'Avisos',
-}
-
-const ICON_TABS: { id: Tab; icon: string; title: string }[] = [
-  { id: 'fondo',     icon: '💰', title: 'Fondo del club' },
-  { id: 'ajustes',   icon: '⚙',  title: 'Configuración' },
-  { id: 'historial', icon: '🕐', title: 'Historial' },
-  { id: 'notifs',    icon: '🔔', title: 'Notificaciones' },
+const DEL_CLUB: { id: Tab; texto: string; detalle: string }[] = [
+  { id: 'fondo',     texto: 'Fondo',            detalle: 'Lo que entra y lo que se gasta' },
+  { id: 'notifs',    texto: 'Mandar un aviso',  detalle: 'A todos, a un partido o a una persona' },
+  { id: 'historial', texto: 'Partidos jugados', detalle: 'Corregir marcador, foto, equipos y votos' },
+  { id: 'ajustes',   texto: 'Configuración',    detalle: 'Reglas, colores, funciones y lugares' },
+  { id: 'log',       texto: 'Actividad',        detalle: 'Quién hizo qué y cuándo' },
 ]
 
 export default function AdminPage() {
   const supabase = createClient()
-  const [tab, setTab] = useState<Tab>('partidos')
+  const [tab, setTab] = useState<Tab | 'club'>('partidos')
   const [authed, setAuthed] = useState<boolean | null>(null)
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
   const club = useClub()
@@ -58,6 +52,7 @@ export default function AdminPage() {
   const [partidos, setPartidos] = useState<Partido[]>([])
   const [mensaje, setMensaje] = useState('')
   const usarUniforme = moduloActivo(club.settings, 'usar_uniforme')
+  const conVotacion = moduloActivo(club.settings, 'usar_votacion')
   const conFondo = moduloActivo(club.settings, 'usar_fondo')
   const [errorJugadores, setErrorJugadores] = useState('')
   // Se llena antes del primer cargarDatos; los tabs solo se pintan después.
@@ -130,130 +125,93 @@ export default function AdminPage() {
   if (authed === null || loading) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
-        <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, letterSpacing: '0.1em' }}>CARGANDO...</div>
+        <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, }}>Cargando...</div>
       </div>
     )
   }
 
   const pendientes = players.filter(p => !p.aprobado && !p.baneado && p.role !== 'admin')
 
+  const deClub = DEL_CLUB.find(s => s.id === tab)
+  const titulo = deClub?.texto ?? SECCIONES.find(s => s.id === tab)?.texto ?? 'Panel'
+  const ir = (a: Tab | 'club') => { setTab(a); window.scrollTo(0, 0) }
+  const proximo = partidos[0]
+
   return (
-    <div style={{ minHeight: '100vh', paddingBottom: 80 }}>
-      {/* Nav */}
-      <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0', position: 'sticky', top: 0, zIndex: 30, background: 'var(--bg)' }}>
-        <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, whiteSpace: 'nowrap' }}>
-            <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-            <span className="display" style={{ fontSize: 20, color: 'var(--amber)' }}>ADMIN</span>
-          </div>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em', minWidth: 0, textAlign: 'right' }}>{(club?.nombre ?? 'FÚTBOL CLUB').toUpperCase()}</span>
+    <div style={{ minHeight: '100vh' }}>
+      <nav style={{ borderBottom: '1px solid var(--border)', padding: '6px 0', position: 'sticky', top: 0, zIndex: 30, background: 'var(--bg)' }}>
+        <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 48 }}>
+          {deClub && (
+            <button onClick={() => ir('club')} aria-label="Volver a Club" style={{ width: 44, height: 44, flexShrink: 0, border: 0, borderRadius: 22, background: 'var(--bg-card)', color: 'var(--text)', fontSize: 20, cursor: 'pointer' }}>←</button>
+          )}
+          <h1 className="display" style={{ flex: 1, minWidth: 0, fontSize: 24, lineHeight: 1.1 }}>{titulo}</h1>
+          <Link href="/" className="btn btn-ghost" style={{ padding: '0 18px' }}>Salir</Link>
         </div>
       </nav>
 
-      <div className="container" style={{ paddingTop: 40 }}>
-
-        {/* Flash message */}
+      <div className="container" style={{ paddingTop: 24 }}>
         {mensaje && (
-          <div className="mono fade-in" style={{
-            fontSize: 13, padding: '12px 16px', borderRadius: 10, marginBottom: 24,
+          <div role="status" className="fade-in" style={{
+            fontSize: 15, padding: '12px 16px', borderRadius: 14, marginBottom: 24,
             ...(mensaje.startsWith('Error') ? MSG.error : MSG.ok),
           }}>
             {mensaje}
           </div>
         )}
-
-        {/* Access requests — always visible on any tab */}
         {errorJugadores && (
           <div style={{ marginBottom: 24 }}><ErrorAlert message={errorJugadores} /></div>
         )}
 
-        {pendientes.length > 0 && (
-          <div className="fade-in" style={{
-            background: '#130f00', border: '1px solid #5a4200',
-            borderRadius: 6, padding: '18px 20px', marginBottom: 36,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-              <span style={{ fontSize: 18, lineHeight: 1 }}>🔔</span>
-              <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--amber)' }}>
-                SOLICITUDES DE ACCESO — {pendientes.length}
-              </div>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {pendientes.map(p => (
-                <div key={p.id} style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: '12px 16px', background: 'var(--bg-card)',
-                  border: '1px solid #3a2800', borderRadius: 10, flexWrap: 'wrap', gap: 10,
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <PlayerAvatar url={p.avatar_url} username={p.username} size={36} />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 500 }}>{p.username}</div>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                        {p.email}
-                        {p.ip_registro && <span style={{ marginLeft: 6 }}>· {p.ip_registro}</span>}
-                        <span style={{ marginLeft: 6 }}>
-                          · {new Date(p.created_at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                    <button
-                      onClick={() => accionAdmin('aprobar_jugador', { player_id: p.id })}
-                      className="btn btn-ghost"
-                      style={{ fontSize: 12, padding: '8px 18px', color: 'var(--primary)', borderColor: 'var(--primary-line)' }}
-                    >
-                      ✓ Aprobar
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (confirm(`¿Rechazar y eliminar la solicitud de ${p.username}?`))
-                          accionAdmin('rechazar_jugador', { player_id: p.id })
-                      }}
-                      className="btn btn-ghost"
-                      style={{ fontSize: 12, padding: '8px 14px', color: 'var(--red)', borderColor: 'var(--neg-line)' }}
-                    >
-                      ✕
-                    </button>
-                  </div>
+        {/* Marcador, foto y "¿se jugó?": lo primero en Partido. */}
+        {tab === 'partidos' && (
+          <>
+            <CierrePartidoCard onDone={cargarDatos} />
+            {pendientes.length > 0 && (
+              <button className="fila" onClick={() => ir('jugadores')} style={{ fontWeight: 600, marginBottom: 24 }}>
+                <span style={{ flex: 1 }}>{pendientes.length === 1 ? '1 persona quiere entrar' : `${pendientes.length} personas quieren entrar`}</span>
+                <span style={{ color: 'var(--primary)' }}>Ver →</span>
+              </button>
+            )}
+            {proximo && <Etapas partido={proximo} conVotacion={conVotacion} onEquipos={() => ir('equipos')} />}
+          </>
+        )}
+
+        {tab === 'jugadores' && pendientes.length > 0 && (
+          <div className="tiquete" style={{ padding: '18px 18px 8px', marginBottom: 28 }}>
+            <h2 className="subtitulo">Quieren entrar</h2>
+            {pendientes.map(p => (
+              <div key={p.id} style={{ padding: '12px 0' }}>
+                <div style={{ fontWeight: 700 }}>{p.username}</div>
+                <div style={{ fontSize: 14, overflowWrap: 'anywhere' }}>
+                  {p.email} · {new Date(p.created_at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}
+                  {p.ip_registro && ` · ${p.ip_registro}`}
                 </div>
-              ))}
-            </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <button onClick={() => accionAdmin('aprobar_jugador', { player_id: p.id })} className="btn btn-primary" style={{ flex: 1 }}>Aceptar</button>
+                  <button
+                    onClick={() => {
+                      if (confirm(`¿Rechazar y eliminar la solicitud de ${p.username}?`))
+                        accionAdmin('rechazar_jugador', { player_id: p.id })
+                    }}
+                    className="btn btn-ghost"
+                  >
+                    Rechazar
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
-        {/* Match close-out — "¿Se jugó?", score, photo. Always visible, never behind a tab. */}
-        <CierrePartidoCard onDone={cargarDatos} />
-
-        {/* Navegación: una cuadrícula de 4×2 con icono y nombre, todo a la
-            vista. Antes eran dos filas: cuatro iconos sin nombre (nadie sabía
-            que 💰 era el Fondo hasta tocarlo) y pestañas de texto que se salían
-            de la pantalla sin aviso ("LOG" no se veía en un celular). */}
-        <nav aria-label="Secciones del panel" style={{
-          display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 32,
-        }}>
-          {[...MAIN_TABS.map(t => ({ id: t.id, icon: MAIN_ICON[t.id], title: t.label })), ...ICON_TABS].filter(t => t.id !== 'fondo' || conFondo).map(({ id, icon, title }) => {
-            const sel = tab === id
-            return (
-              <button
-                key={id}
-                onClick={() => setTab(id)}
-                aria-current={sel ? 'page' : undefined}
-                style={{
-                  minHeight: 56, padding: '6px 2px', borderRadius: 10, cursor: 'pointer',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
-                  background: sel ? 'var(--primary-soft)' : 'var(--bg-card)',
-                  border: `1px solid ${sel ? 'var(--primary-line)' : 'var(--border)'}`,
-                  color: sel ? 'var(--text)' : 'var(--text-muted)',
-                }}
-              >
-                <span aria-hidden style={{ fontSize: 18, lineHeight: 1 }}>{icon}</span>
-                <span style={{ fontSize: 12, fontWeight: sel ? 600 : 400, whiteSpace: 'nowrap' }}>{CORTO[id] ?? title}</span>
-              </button>
-            )
-          })}
-        </nav>
+        {tab === 'club' && DEL_CLUB.filter(s => s.id !== 'fondo' || conFondo).map(s => (
+          <button key={s.id} className="fila" onClick={() => ir(s.id)} style={{ minHeight: 68 }}>
+            <span style={{ flex: 1 }}>
+              <span style={{ display: 'block', fontWeight: 700 }}>{s.texto}</span>
+              <span style={{ fontSize: 15, color: 'var(--text-muted)' }}>{s.detalle}</span>
+            </span>
+            <span aria-hidden>→</span>
+          </button>
+        ))}
 
         {/* Tab content — conditional render keeps state isolated per tab */}
         {tab === 'partidos' && (
@@ -293,11 +251,51 @@ export default function AdminPage() {
 
         {/* Version footer */}
         <div style={{ textAlign: 'center', padding: '48px 0 16px' }}>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.08em', opacity: 0.5 }}>
+          <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', opacity: 0.5 }}>
             v{process.env.NEXT_PUBLIC_APP_VERSION}
           </span>
         </div>
       </div>
+
+      <div className="menu-inferior-hueco" aria-hidden />
+      <nav className="menu-inferior" aria-label="Secciones del panel">
+        {SECCIONES.map(s => (
+          <button key={s.id} onClick={() => ir(s.id)} aria-current={s.id === tab || (s.id === 'club' && deClub) ? 'page' : undefined}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={s.icono} /></svg>
+            {s.texto}{s.id === 'jugadores' && pendientes.length > 0 && ` (${pendientes.length})`}
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}
+
+/** En qué va el próximo partido, de la inscripción a la votación. */
+function Etapas({ partido: p, conVotacion, onEquipos }: { partido: Partido; conVotacion: boolean; onEquipos: () => void }) {
+  const van = [...(p.inscripciones ?? []), ...(p.invitados ?? [])].filter(x => x.estado === 'confirmado').length
+  const etapas: { texto: string; estado: string; lista: boolean; accion?: () => void }[] = [
+    { texto: 'Inscripciones', estado: `${van} de ${p.cupos_total}`, lista: van >= p.cupos_total },
+    { texto: 'Equipos', estado: p.equipos_confirmados ? 'Confirmados' : 'Armar →', lista: !!p.equipos_confirmados, accion: onEquipos },
+    { texto: 'Partido', estado: p.hora ? formatHora12(p.hora) : '', lista: !!p.resultado },
+    ...(conVotacion ? [{ texto: 'Votación', estado: p.evaluaciones_abiertas ? 'Abierta' : 'Al terminar', lista: false }] : []),
+  ]
+  return (
+    <div style={{ marginBottom: 32 }}>
+      <h2 className="subtitulo" style={{ marginBottom: 4 }}>
+        {p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)} {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}
+      </h2>
+      {etapas.map(e => {
+        const contenido = (
+          <>
+            <span aria-hidden style={{ width: 16, height: 16, flexShrink: 0, borderRadius: 8, border: `2px solid ${e.lista ? 'var(--primary)' : 'var(--border-light)'}`, background: e.lista ? 'var(--primary)' : 'transparent' }} />
+            <span style={{ flex: 1, fontWeight: 600 }}>{e.texto}</span>
+            <span style={{ fontSize: 15, color: e.accion && !e.lista ? 'var(--primary)' : 'var(--text-muted)' }}>{e.estado}</span>
+          </>
+        )
+        return e.accion
+          ? <button key={e.texto} className="fila" onClick={e.accion}>{contenido}</button>
+          : <div key={e.texto} className="fila">{contenido}</div>
+      })}
     </div>
   )
 }

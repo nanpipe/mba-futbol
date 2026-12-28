@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { Segmentado } from '@/components/Segmentado'
 import { SectionHeader } from '@/components/SectionHeader'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { formatoPesos, type Movimiento, type SaldoFondo, type ResumenRanking } from '@/lib/fondo'
@@ -37,10 +38,10 @@ type Datos = SaldoFondo & {
 type Vista = 'saldo' | 'partidos' | 'gastos' | 'ranking'
 
 const VISTAS: { id: Vista; label: string }[] = [
-  { id: 'saldo', label: 'saldo' },
-  { id: 'partidos', label: 'por partido' },
-  { id: 'gastos', label: 'gastos' },
-  { id: 'ranking', label: 'ranking' },
+  { id: 'saldo', label: 'Saldo' },
+  { id: 'partidos', label: 'Partidos' },
+  { id: 'gastos', label: 'Gastos' },
+  { id: 'ranking', label: 'Ranking' },
 ]
 
 /** Solo dígitos: el campo es `inputMode="numeric"`, no `type="number"`. */
@@ -110,7 +111,7 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
   }, [cargar, onFlash])
 
   if (error) return <div className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>{error}</div>
-  if (!datos) return <LoadingSpinner text="CARGANDO..." />
+  if (!datos) return <LoadingSpinner text="Cargando..." />
 
   const nombre = (id: string | null) => players.find(p => p.id === id)?.username ?? null
 
@@ -118,11 +119,11 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
     <div className="fade-in" style={{ maxWidth: 720 }}>
       {/* ── El saldo ── */}
       <div style={{
-        padding: '18px 18px 16px', marginBottom: 18, borderRadius: 6,
+        padding: '18px 18px 16px', marginBottom: 18, borderRadius: 14,
         background: 'var(--bg-card)', border: '1px solid var(--primary-deep)',
       }}>
-        <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)' }}>
-          SALDO DEL FONDO
+        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          Saldo del fondo
         </div>
         <div className="display" style={{
           fontSize: 44, lineHeight: 1.1, marginTop: 6,
@@ -206,23 +207,8 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
       )}
 
       {/* ── Vistas ── */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 18, flexWrap: 'wrap' }}>
-        {VISTAS.map(v => (
-          <button
-            key={v.id}
-            onClick={() => { setVista(v.id); setAbiertoId(null) }}
-            className="mono"
-            style={{
-              padding: '7px 11px', borderRadius: 3, cursor: 'pointer', fontSize: 12,
-              letterSpacing: '0.08em', textTransform: 'uppercase',
-              background: vista === v.id ? 'var(--primary)' : 'var(--bg-card)',
-              color: vista === v.id ? 'var(--on-primary)' : 'var(--text-muted)',
-              border: `1px solid ${vista === v.id ? 'var(--primary)' : 'var(--border)'}`,
-            }}
-          >
-            {v.label}
-          </button>
-        ))}
+      <div style={{ marginBottom: 24 }}>
+        <Segmentado label="Vista del fondo" opciones={VISTAS.map(v => [v.id, v.label] as const)} valor={vista} onChange={v => { setVista(v); setAbiertoId(null) }} />
       </div>
 
       {vista === 'saldo' && (
@@ -474,7 +460,7 @@ function FormPartido({ fila, players, aporteDefault, guardando, onGuardar, onBor
       </div>
 
       {tipo === 'aporte' && (
-        <Campo label="CUÁNTO ENTRÓ">
+        <Campo label="Cuánto entró">
           <input
             type="text"
             inputMode="numeric"
@@ -485,11 +471,11 @@ function FormPartido({ fila, players, aporteDefault, guardando, onGuardar, onBor
         </Campo>
       )}
 
-      <Campo label="QUIÉN RECOGIÓ">
+      <Campo label="Quién recogió">
         <SelectJugador players={players} value={encargado} onChange={setEncargado} />
       </Campo>
 
-      <Campo label={tipo === 'aporte' ? 'NOTA (OPCIONAL)' : 'MOTIVO'}>
+      <Campo label={tipo === 'aporte' ? 'Nota (opcional)' : 'Motivo'}>
         <input
           type="text"
           value={concepto}
@@ -500,7 +486,7 @@ function FormPartido({ fila, players, aporteDefault, guardando, onGuardar, onBor
 
       <div style={{ display: 'flex', gap: 8 }}>
         <button onClick={guardar} disabled={guardando} className="btn btn-primary" style={{ flex: 1, padding: '12px' }}>
-          {guardando ? 'GUARDANDO...' : 'GUARDAR'}
+          {guardando ? 'Guardando...' : 'Guardar'}
         </button>
         {fila.mov && (
           <button
@@ -509,7 +495,7 @@ function FormPartido({ fila, players, aporteDefault, guardando, onGuardar, onBor
             className="btn btn-ghost"
             style={{ padding: '12px 14px' }}
           >
-            BORRAR
+            Borrar
           </button>
         )}
       </div>
@@ -556,14 +542,14 @@ function Gastos({ movs, players, nombre, guardando, onGasto, onAjuste, onBorrar 
           className="btn btn-ghost"
           style={{ flex: 1, padding: '12px', color: modo === 'gasto' ? 'var(--text)' : undefined }}
         >
-          ➕ GASTO
+          ➕ Gasto
         </button>
         <button
           onClick={() => setModo(m => (m === 'ajuste' ? '' : 'ajuste'))}
           className="btn btn-ghost"
           style={{ flex: 1, padding: '12px', color: modo === 'ajuste' ? 'var(--text)' : undefined }}
         >
-          ⚖ AJUSTE
+          ⚖ Ajuste
         </button>
       </div>
 
@@ -579,11 +565,11 @@ function Gastos({ movs, players, nombre, guardando, onGasto, onAjuste, onBorrar 
               : 'Para cuadrar contra el saldo real de la cuenta cuando no coincide con lo que dice la app.'}
           </div>
 
-          <Campo label="FECHA">
+          <Campo label="Fecha">
             <input type="date" value={fecha} onChange={e => setFecha(e.target.value)} />
           </Campo>
 
-          <Campo label={modo === 'gasto' ? 'CUÁNTO SALIÓ' : 'DIFERENCIA'}>
+          <Campo label={modo === 'gasto' ? 'Cuánto salió' : 'Diferencia'}>
             <input
               type="text"
               inputMode="numeric"
@@ -613,7 +599,7 @@ function Gastos({ movs, players, nombre, guardando, onGasto, onAjuste, onBorrar 
             </div>
           )}
 
-          <Campo label="EN QUÉ">
+          <Campo label="En qué">
             <input
               type="text"
               value={concepto}
@@ -623,7 +609,7 @@ function Gastos({ movs, players, nombre, guardando, onGasto, onAjuste, onBorrar 
           </Campo>
 
           {modo === 'gasto' && (
-            <Campo label="QUIÉN PAGÓ (OPCIONAL)">
+            <Campo label="Quién pagó (opcional)">
               <SelectJugador players={players} value={encargado} onChange={setEncargado} />
             </Campo>
           )}
@@ -634,7 +620,7 @@ function Gastos({ movs, players, nombre, guardando, onGasto, onAjuste, onBorrar 
             className="btn btn-primary"
             style={{ padding: '13px', marginTop: 2 }}
           >
-            {guardando ? 'GUARDANDO...' : modo === 'gasto' ? 'REGISTRAR GASTO' : 'REGISTRAR AJUSTE'}
+            {guardando ? 'Guardando...' : modo === 'gasto' ? 'Registrar gasto' : 'Registrar ajuste'}
           </button>
         </div>
       )}
@@ -779,7 +765,7 @@ function Campo({ label, children }: { label: string; children: React.ReactNode }
   return (
     <div>
       <label className="mono" style={{
-        fontSize: 12, letterSpacing: '0.1em', color: 'var(--text-muted)',
+        fontSize: 12, color: 'var(--text-muted)',
         display: 'block', marginBottom: 5,
       }}>
         {label}

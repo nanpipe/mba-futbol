@@ -51,7 +51,7 @@ function Chip({ activo, onClick, color, children }: {
       className="mono"
       style={{
         minHeight: 44, padding: '6px 14px', fontSize: 13, cursor: 'pointer', borderRadius: 10,
-        letterSpacing: '0.06em', whiteSpace: 'nowrap',
+        whiteSpace: 'nowrap',
         border: `1px solid ${activo ? (color ?? 'var(--primary)') : 'var(--border)'}`,
         background: activo ? 'var(--bg-elevated)' : 'transparent',
         color: activo ? (color ?? 'var(--primary)') : 'var(--text-dim)',
@@ -180,7 +180,6 @@ export default function HistorialPage() {
       </nav>
 
       <div className="container" style={{ paddingTop: 20, maxWidth: 560 }}>
-
         {/* ── Filtros ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 20 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -217,10 +216,10 @@ export default function HistorialPage() {
               club, lo gana un equipo. */}
           {jugador && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <Chip activo={resultado === ''} onClick={() => setResultado('')}>TODOS</Chip>
+              <Chip activo={resultado === ''} onClick={() => setResultado('')}>Todos</Chip>
               {RESULTADOS.map(r => (
                 <Chip key={r} activo={resultado === r} color={COLOR[r]} onClick={() => setResultado(resultado === r ? '' : r)}>
-                  {r.toUpperCase()}
+                  {r[0].toUpperCase() + r.slice(1)}
                 </Chip>
               ))}
             </div>
@@ -244,8 +243,8 @@ export default function HistorialPage() {
               </select>
               {rival && (
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <Chip activo={relacion === 'con'} onClick={() => setRelacion(relacion === 'con' ? '' : 'con')}>JUNTOS</Chip>
-                  <Chip activo={relacion === 'contra'} color="var(--red)" onClick={() => setRelacion(relacion === 'contra' ? '' : 'contra')}>EN CONTRA</Chip>
+                  <Chip activo={relacion === 'con'} onClick={() => setRelacion(relacion === 'con' ? '' : 'con')}>Juntos</Chip>
+                  <Chip activo={relacion === 'contra'} color="var(--red)" onClick={() => setRelacion(relacion === 'contra' ? '' : 'contra')}>En contra</Chip>
                 </div>
               )}
             </div>
@@ -254,10 +253,10 @@ export default function HistorialPage() {
 
         {/* ── Ficha del jugador ── */}
         {f && !loading && (
-          <div style={{ padding: '14px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6, marginBottom: 22 }}>
-            <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 8 }}>
-              {nombre.toUpperCase()}
-              {nombreRival && ` VS ${nombreRival.toUpperCase()}`}
+          <div style={{ padding: '14px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 14, marginBottom: 22 }}>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+              {nombre}
+              {nombreRival && ` contra ${nombreRival}`}
               {anio && ` · ${mes ? `${MESES[Number(mes) - 1]} ` : ''}${anio}`}
             </div>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}>
@@ -307,7 +306,7 @@ export default function HistorialPage() {
 
         {/* ── Lista ── */}
         {loading ? (
-          <LoadingSpinner text="CARGANDO..." />
+          <LoadingSpinner text="Cargando..." />
         ) : error ? (
           <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', textAlign: 'center', paddingTop: 30 }}>{error}</div>
         ) : lista.length === 0 ? (
@@ -321,21 +320,22 @@ export default function HistorialPage() {
           </div>
         ) : (
           <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 40 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
               {lista.map(p => (
+                <div key={p.id} style={{ paddingBottom: 28, borderBottom: '1px solid var(--border)' }}>
                 <MatchResultCard
-                  key={p.id}
-                  titulo={`${p.tipo === 'minitorneo' ? '🏆 MINITORNEO — ' : ''}${p.dia_semana.toUpperCase()}`}
+                  titulo={`${p.tipo === 'minitorneo' ? '🏆 Minitorneo — ' : ''}${p.dia_semana}`}
                   partido={p}
                   badges={p.player_badges ?? []}
                   movimientos={p.movimientos}
                   miId={miId}
                   marca={p.mi_resultado ? (
-                    <span style={{ color: COLOR[p.mi_resultado], letterSpacing: '0.1em' }}>
-                      {p.mi_resultado.toUpperCase()}
+                    <span style={{ color: COLOR[p.mi_resultado] }}>
+                      {p.mi_resultado[0].toUpperCase() + p.mi_resultado.slice(1)}
                     </span>
                   ) : null}
                 />
+                </div>
               ))}
             </div>
             {datos?.hay_mas && (

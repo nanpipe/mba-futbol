@@ -84,7 +84,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
   if (hecho) {
     return (
       <div className="mono fade-in" style={{
-        fontSize: 13, padding: '14px 18px', borderRadius: 6, marginBottom: 32,
+        fontSize: 13, padding: '14px 18px', borderRadius: 14, marginBottom: 32,
         background: 'var(--pos-soft)', border: '1px solid var(--pos-line)', color: 'var(--pos)', lineHeight: 1.5,
       }}>
         {hecho}
@@ -156,13 +156,13 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
 
   return (
     <div className="fade-in" style={{
-      background: '#130f00', border: '1px solid #5a4200',
-      borderRadius: 6, padding: '18px 20px', marginBottom: 32,
+      background: 'var(--bg-card)', border: '1px solid var(--warn-line)',
+      borderRadius: 14, padding: '18px 20px', marginBottom: 32,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
         <span style={{ fontSize: 18, lineHeight: 1 }}>{yaJugado ? '✅' : '⚽'}</span>
-        <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--amber)' }}>
-          {yaJugado ? 'PARTIDO JUGADO — FALTA EL MARCADOR' : '¿SE JUGÓ EL PARTIDO?'}
+        <div className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>
+          {yaJugado ? 'Partido jugado — falta el marcador' : '¿Se jugó el partido?'}
         </div>
       </div>
       <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 16, lineHeight: 1.6 }}>
@@ -234,7 +234,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
             <label className="mono" style={{
               display: 'inline-block', padding: '8px 16px', fontSize: 12, cursor: 'pointer',
               border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card)',
-              color: 'var(--text)', letterSpacing: '0.05em',
+              color: 'var(--text)',
             }}>
               {foto || p.foto_url ? '📷 Cambiar foto' : '📷 Subir foto'}
               <input

@@ -83,8 +83,8 @@ export default function RecuperarPage() {
             </span>
           ))}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.15em', marginTop: 8 }}>
-          RECUPERAR ACCESO
+        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+          Recuperar acceso
         </div>
       </div>
 
@@ -100,7 +100,7 @@ export default function RecuperarPage() {
             className="mono"
             style={{
               flex: 1, padding: '10px 0', background: 'none', border: 'none', cursor: 'pointer',
-              fontSize: 12, letterSpacing: '0.1em', textTransform: 'uppercase',
+              fontSize: 12, 
               color: mode === m.id ? 'var(--text)' : 'var(--text-muted)',
               borderBottom: mode === m.id ? '2px solid var(--primary)' : '2px solid transparent',
               marginBottom: -1,

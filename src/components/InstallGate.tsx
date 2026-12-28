@@ -151,7 +151,7 @@ function HowTo({ state, big }: { state: InstallState; big: boolean }) {
     return (
       <div className="mono" style={{
         fontSize: 12, color: 'var(--amber)', lineHeight: 1.7, textAlign: 'center',
-        background: '#2d2508', border: '1px solid var(--warn-line)', borderRadius: 6, padding: '14px 16px',
+        background: '#2d2508', border: '1px solid var(--warn-line)', borderRadius: 14, padding: '14px 16px',
       }}>
         Estás en el navegador de otra app y aquí no se puede instalar.<br />
         Toca <strong>···</strong> y elige <strong>&quot;Abrir en {isIos ? 'Safari' : 'Chrome'}&quot;</strong>.
@@ -175,7 +175,7 @@ function HowTo({ state, big }: { state: InstallState; big: boolean }) {
   return (
     <div className="mono" style={{
       fontSize: 12, color: 'var(--primary)', lineHeight: 1.8, textAlign: 'center',
-      background: 'var(--primary-soft)', border: '1px solid var(--primary-line)', borderRadius: 6, padding: '14px 16px',
+      background: 'var(--primary-soft)', border: '1px solid var(--primary-line)', borderRadius: 14, padding: '14px 16px',
     }}>
       {isIos ? (
         <>
@@ -281,12 +281,11 @@ export function InstallInterstitial({ state }: { state: InstallState }) {
 
       <div style={{ width: '100%', maxWidth: 360, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22, textAlign: 'center' }}>
         <div style={{ fontSize: 52, lineHeight: 1 }}>📲</div>
-
         <div>
           <div className="display" style={{ fontSize: 28, lineHeight: 1.15 }}>
-            INSTALA LA APP
+            Instala la app
           </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', marginTop: 8, lineHeight: 1.6 }}>
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.6 }}>
             Sin la app te vas a perder los cupos
           </div>
         </div>
@@ -361,10 +360,9 @@ export function InstallNagModal({
         }}
       >
         <div style={{ fontSize: 40, lineHeight: 1 }}>🔔</div>
-
         <div>
           <div className="display" style={{ fontSize: 20, lineHeight: 1.2 }}>
-            ANTES DE INSCRIBIRTE
+            Antes de inscribirte
           </div>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.6 }}>
             Instala la app y no te quedas por fuera del próximo partido

@@ -81,12 +81,12 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
   return (
     <div id="tab-notifs" className="fade-in" style={{ display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: 480 }}>
-        <SectionHeader title="ENVIAR NOTIFICACIÓN" />
+        <SectionHeader title="Enviar notificación" />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Grupo */}
           <div>
-            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 10 }}>DESTINATARIOS</label>
+            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 10 }}>Destinatarios</label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {GRUPOS.map(g => (
                 <button
@@ -110,7 +110,7 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
           {/* Partido selector */}
           {['confirmados', 'espera', 'todos_partido'].includes(pushGroup) && (
             <div>
-              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>PARTIDO</label>
+              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Partido</label>
               <select
                 value={pushPartidoId || partidos[0]?.id || ''}
                 onChange={e => setPushPartidoId(e.target.value)}
@@ -128,7 +128,7 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
           {/* Individual player */}
           {pushGroup === 'individual' && (
             <div>
-              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>JUGADOR</label>
+              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Jugador</label>
               <select
                 value={pushTarget}
                 onChange={e => setPushTarget(e.target.value)}
@@ -143,11 +143,11 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
           )}
 
           <div>
-            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>TÍTULO</label>
+            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Título</label>
             <input type="text" value={pushTitle} onChange={e => setPushTitle(e.target.value)} placeholder={club.nombre} />
           </div>
           <div>
-            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>MENSAJE</label>
+            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Mensaje</label>
             <input type="text" value={pushBody} onChange={e => setPushBody(e.target.value)} />
           </div>
 
@@ -163,7 +163,7 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
 
         {/* Auto-notifs info */}
         <Card style={{ marginTop: 32, borderColor: '#1a2a1a' }}>
-          <SectionHeader title="NOTIFICACIONES AUTOMÁTICAS" />
+          <SectionHeader title="Notificaciones automáticas" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {AUTO_NOTIFS.map((item, i) => (
               <div key={i} className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item}</div>
@@ -173,7 +173,7 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
 
         {/* Diagnóstico */}
         <Card style={{ marginTop: 16, borderColor: '#1a2a1a' }}>
-          <SectionHeader title="DIAGNÓSTICO" />
+          <SectionHeader title="Diagnóstico" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               <span style={{ color: 'var(--primary)' }}>·</span>{' '}

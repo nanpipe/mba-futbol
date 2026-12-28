@@ -91,16 +91,16 @@ export default function ActualizarPasswordPage() {
             </span>
           ))}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.15em', marginTop: 8 }}>
-          NUEVA CONTRASEÑA
+        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+          Nueva contraseña
         </div>
       </div>
 
       {!ready ? (
         <div style={{ textAlign: 'center' }}>
           {error ? <ErrorAlert message={error} /> : (
-            <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, letterSpacing: '0.1em' }}>
-              VERIFICANDO ENLACE...
+            <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, }}>
+              Verificando enlace...
             </div>
           )}
           <p className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 16, lineHeight: 1.6 }}>
@@ -111,7 +111,7 @@ export default function ActualizarPasswordPage() {
       ) : (
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <FormLabel label="NUEVA CONTRASEÑA" />
+            <FormLabel label="Nueva contraseña" />
             <input
               type="password"
               value={password}
@@ -123,7 +123,7 @@ export default function ActualizarPasswordPage() {
           </div>
 
           <div>
-            <FormLabel label="CONFIRMAR CONTRASEÑA" />
+            <FormLabel label="Confirmar contraseña" />
             <input
               type="password"
               value={confirmar}

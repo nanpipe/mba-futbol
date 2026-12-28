@@ -8,6 +8,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Card } from '@/components/Card'
+import { Segmentado } from '@/components/Segmentado'
 import { SectionHeader } from '@/components/SectionHeader'
 import { ButtonGroup } from '@/components/ButtonGroup'
 import { GAME_CONFIG } from '@/lib/gameConfig'
@@ -39,12 +40,9 @@ const HORARIOS_FIELDS = [
 // Ordered by how often they're touched; diagnostics (admin plumbing) last.
 type SubTab = 'club' | 'puntaje' | 'notificaciones' | 'diagnostico'
 
-const SUB_TABS: { id: SubTab; label: string; icon: string }[] = [
-  { id: 'club',           label: 'Club',      icon: '⚽' },
-  { id: 'puntaje',        label: 'Puntaje',   icon: '⭐' },
-  { id: 'notificaciones', label: 'Notifs',    icon: '🔔' },
-  { id: 'diagnostico',    label: 'Diagnóstico', icon: '🔬' },
-]
+const SUB_TABS = [
+  ['club', 'Club'], ['puntaje', 'Puntaje'], ['notificaciones', 'Avisos'], ['diagnostico', 'Revisar'],
+] as const satisfies readonly (readonly [SubTab, string])[]
 
 /**
  * A sub-tab's group of cards. Hidden with `display:none` rather than unmounted,
@@ -379,39 +377,18 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
   return (
     <div id="tab-ajustes" className="fade-in">
-      <SectionHeader title="CONFIGURACIÓN" color="var(--text-muted)" />
-
       {settingsLoading ? (
         <LoadingSpinner />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 560 }}>
-
-          {/* Sub-tab bar */}
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid var(--border)' }}>
-            {SUB_TABS.map(({ id, label, icon }) => (
-              <button
-                key={id}
-                onClick={() => setSub(id)}
-                className="mono"
-                style={{
-                  padding: '9px 14px', background: 'none', border: 'none', cursor: 'pointer',
-                  fontSize: 12, letterSpacing: '0.06em',
-                  color: sub === id ? 'var(--text)' : 'var(--text-muted)',
-                  borderBottom: sub === id ? '2px solid var(--primary)' : '2px solid transparent',
-                  marginBottom: -1, whiteSpace: 'nowrap',
-                }}
-              >
-                {icon} {label}
-              </button>
-            ))}
-          </div>
+          <Segmentado label="Parte de la configuración" opciones={SUB_TABS} valor={sub} onChange={setSub} />
 
           {/* ── Notificaciones ── */}
           <Group show={sub === 'notificaciones'}>
 
           {/* Notification channels — per-event email/push matrix */}
           <Card padding="20px 24px">
-            <SectionHeader title="NOTIFICACIONES" icon="🔔" color="var(--amber)" />
+            <SectionHeader title="Notificaciones" icon="🔔" color="var(--amber)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
               Elige canal por evento. El email de alertas de admin viene apagado para no saturar — actívalo si lo quieres.
             </div>
@@ -449,7 +426,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {isSuperAdmin && (
             <Card padding="20px 24px">
-              <SectionHeader title="MÓDULOS" icon="🧩" color="var(--primary)" />
+              <SectionHeader title="Módulos" icon="🧩" color="var(--primary)" />
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
                 Lo que apagues desaparece de la app. No se borra nada de lo guardado.
               </div>
@@ -475,13 +452,13 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Club settings */}
           <Card padding="20px 24px">
-            <SectionHeader title="CONFIGURACIÓN DEL CLUB" icon="⚽" color="var(--primary)" />
+            <SectionHeader title="Configuración del club" icon="⚽" color="var(--primary)" />
 
             {/* Text fields */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 24 }}>
               {CLUB_TEXT_FIELDS.map(({ key, label, placeholder, max }) => (
                 <div key={key}>
-                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
                     {label}
                     {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
                   </label>
@@ -500,7 +477,6 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
             {/* Divider */}
             <div style={{ borderTop: '1px solid var(--border)', marginBottom: 20 }} />
-
             {/* Toggle fields */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {CLUB_TOGGLES.filter(t => t.key !== 'wrapped_publico' || on('usar_wrapped')).map(({ key, label, desc }) => (
@@ -520,11 +496,11 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Horarios y días */}
           {on('usar_invitados') && <Card padding="20px 24px">
-            <SectionHeader title="INVITADOS" icon="🎟️" color="var(--amber)" />
+            <SectionHeader title="Invitados" icon="🎟️" color="var(--amber)" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {HORARIOS_FIELDS.map(({ key, label, placeholder }) => (
                 <div key={key}>
-                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
                     {label}
                     {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
                   </label>
@@ -542,10 +518,10 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {on('usar_fondo') && (
             <Card padding="20px 24px">
-              <SectionHeader title="FONDO" icon="💰" color="var(--primary)" />
+              <SectionHeader title="Fondo" icon="💰" color="var(--primary)" />
               {FONDO_CONFIG.map(({ key, label, desc, def }) => (
                 <div key={key}>
-                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
                     {label}
                     {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
                   </label>
@@ -570,7 +546,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Ubicaciones — canchas del club */}
           <Card padding="20px 24px">
-            <SectionHeader title="UBICACIONES" icon="📍" color="var(--primary)" />
+            <SectionHeader title="Ubicaciones" icon="📍" color="var(--primary)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 10, lineHeight: 1.6 }}>
               Una cancha por línea. La primera es la predeterminada al crear partidos.
               {savingText === 'ubicaciones' && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
@@ -599,7 +575,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Quórum de reconocimientos */}
           {on('usar_votacion') && <Card padding="20px 24px">
-            <SectionHeader title="QUÓRUM DE RECONOCIMIENTOS" icon="🏅" color="var(--amber)" />
+            <SectionHeader title="Quórum de reconocimientos" icon="🏅" color="var(--amber)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
               Cuánto respaldo necesita una votación para repartir el reconocimiento.
               Se asigna si el ganador llega a los votos mínimos <b>o</b> si votó
@@ -608,7 +584,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
               {RECO_CONFIG.map(({ key, label, desc, def }) => (
                 <div key={key} style={{ minWidth: 0 }}>
-                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
                     {label}
                     {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
                   </label>
@@ -654,8 +630,8 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
-                SOLO PARTIDOS DESDE
+              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
+                Solo partidos desde
                 {savingText === CASTIGO_DESDE_KEY && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
               </label>
               <input
@@ -677,7 +653,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
           {/* Recalcular ratings — superadmin */}
           {isSuperAdmin && on('usar_rating') && (
             <Card padding="20px 24px">
-              <SectionHeader title="RECALCULAR RATINGS" icon="♻️" color="var(--mini)" />
+              <SectionHeader title="Recalcular ratings" icon="♻️" color="var(--mini)" />
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
                 Reconstruye el rating de todo el club desde cero, replayando cada
                 partido con las reglas de hoy. Los ratings viejos se calcularon con
@@ -715,7 +691,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
           {/* Recomprimir avatares — superadmin */}
           {isSuperAdmin && (
             <Card padding="20px 24px">
-              <SectionHeader title="RECOMPRIMIR AVATARES" icon="🗜️" color="var(--mini)" />
+              <SectionHeader title="Recomprimir avatares" icon="🗜️" color="var(--mini)" />
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
                 Las fotos de perfil viejas se guardaron a 800 px en PNG: cerca de
                 500 KB cada una, para verse del tamaño de una moneda. Abrir la
@@ -754,7 +730,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Faltas */}
           {on('usar_rating') && <Card padding="20px 24px">
-            <SectionHeader title="FALTAS" icon="📉" color="var(--amber)" />
+            <SectionHeader title="Faltas" icon="📉" color="var(--amber)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
               No inscribirse solo resta cuando ya hay racha. Cualquier señal de
               presencia la corta — jugar, quedar en espera, o una ausencia marcada
@@ -764,7 +740,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
               {FALTAS_CONFIG.map(({ key, label, desc, def }) => (
                 <div key={key} style={{ minWidth: 0 }}>
-                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
                     {label}
                     {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
                   </label>
@@ -785,7 +761,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Pulgares */}
           {on('usar_votacion') && on('usar_pulgares') && <Card padding="20px 24px">
-            <SectionHeader title="PULGARES" icon="👍" color="var(--primary)" />
+            <SectionHeader title="Pulgares" icon="👍" color="var(--primary)" />
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
               Los 👍/👎 de la evaluación mueven el rating por grupos, no de a uno.
               Los dos lados cuentan por separado: 4 👍 y 3 👎 en el mismo partido
@@ -794,7 +770,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
               {THUMBS_CONFIG.map(({ key, label, desc, def }) => (
                 <div key={key} style={{ minWidth: 0 }}>
-                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                  <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
                     {label}
                     {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
                   </label>
@@ -816,14 +792,14 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
           {/* Configuración de juego — superadmin only */}
           {isSuperAdmin && (
             <Card padding="20px 24px">
-              <SectionHeader title="CONFIGURACIÓN DE JUEGO" icon="🎮" color="var(--mini)" />
+              <SectionHeader title="Configuración de juego" icon="🎮" color="var(--mini)" />
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
                 Cómo se arman y juegan los equipos de este club. Solo superadmin.
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
                 {GAME_CONFIG.map(({ key, label, desc, def }) => (
                   <div key={key} style={{ minWidth: 0 }}>
-                    <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 6 }}>
+                    <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
                       {label}
                       {savingText === key && <span style={{ marginLeft: 8, color: 'var(--text-dim)' }}>guardando...</span>}
                     </label>
@@ -849,7 +825,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Test email */}
           <Card padding="20px 24px">
-            <SectionHeader title="ENVIAR EMAIL DE PRUEBA" icon="📧" color="var(--text-muted)" />
+            <SectionHeader title="Enviar email de prueba" icon="📧" color="var(--text-muted)" />
             <ButtonGroup gap={8}>
               <input
                 type="email"
@@ -881,7 +857,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Diagnóstico de notificaciones */}
           <Card padding="20px 24px">
-            <SectionHeader title="DIAGNÓSTICO DE NOTIFICACIONES" icon="🔬" color="var(--text-muted)" />
+            <SectionHeader title="Diagnóstico de notificaciones" icon="🔬" color="var(--text-muted)" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
                 <button
@@ -928,7 +904,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
           {/* Cron info */}
           <Card padding="16px 24px">
-            <SectionHeader title="CRON SCHEDULE" icon="⏱" color="var(--text-muted)" />
+            <SectionHeader title="Cron schedule" icon="⏱" color="var(--text-muted)" />
             <div className="mono" style={{ fontSize: 13 }}>
               <span style={{ color: 'var(--primary)' }}>0 15 * * *</span>
               <span style={{ color: 'var(--text-muted)', marginLeft: 12 }}>→ 10:00 AM Colombia (15:00 UTC)</span>

@@ -32,7 +32,7 @@ export function DroppableZone({ equipo, children, isConfirmado }: Props) {
         minHeight: 160,
         background: isOver ? bgOver : 'transparent',
         border: `2px dashed ${isOver ? color : 'var(--border)'}`,
-        borderRadius: 6,
+        borderRadius: 14,
         padding: 8,
         transition: 'background 0.15s, border-color 0.15s',
       }}

@@ -28,9 +28,21 @@ export async function GET(req: NextRequest) {
   const admin = createAdminClient()
   if (!(await moduloActivoClub(admin, clubId, 'usar_rating'))) return moduloApagado()
 
-  const { data: perfil } = await admin
-    .from('profiles').select('habilidad').eq('id', yo.id).single()
-  const p = perfil as { habilidad?: number | null } | null
+  // La tabla del club y mis últimos diez movimientos (del más viejo al más nuevo).
+  const [{ data: perfiles }, { data: eventos }] = await Promise.all([
+    admin.from('profiles').select('id, username, avatar_url, habilidad')
+      .eq('club_id', clubId).eq('aprobado', true).eq('baneado', false)
+      .order('habilidad', { ascending: false }).order('username'),
+    admin.from('rating_events').select('delta, rating_after')
+      .eq('club_id', clubId).eq('player_id', yo.id)
+      .order('created_at', { ascending: false }).limit(10),
+  ])
+  const filas = ((perfiles ?? []) as { id: string; username: string; avatar_url: string | null; habilidad: number | null }[])
+    .map(p => ({ id: p.id, username: p.username, avatar_url: p.avatar_url, puntaje: p.habilidad ?? BASE_RATING }))
+  // Quien va empatado comparte puesto: 1, 2, 2, 4.
+  const tabla = filas.map(f => ({ ...f, puesto: 1 + filas.filter(o => o.puntaje > f.puntaje).length }))
+  const mios = ((eventos ?? []) as { delta: number | string; rating_after: number | string }[])
+    .map(e => ({ delta: Number(e.delta), puntaje: Number(e.rating_after) })).reverse()
 
   const [badges, thumbsPaso, faltasGap, castigo, quorum] = await Promise.all([
     getClubBadges(admin, clubId),
@@ -57,6 +69,9 @@ export async function GET(req: NextRequest) {
     // Solo los que mueven el puntaje: un reconocimiento neutral no entra en la
     // cuenta y ponerlo en el simulador haría creer que sí.
     badges: badges.filter(b => b.signo !== 'neutral'),
-    mi_puntaje: typeof p?.habilidad === 'number' ? p.habilidad : BASE_RATING,
+    mi_puntaje: filas.find(f => f.id === yo.id)?.puntaje ?? BASE_RATING,
+    mi_id: yo.id,
+    tabla,
+    mios,
   })
 }

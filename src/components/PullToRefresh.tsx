@@ -66,12 +66,12 @@ export function PullToRefresh({ children }: { children: React.ReactNode }) {
             style={{
               fontSize: 12,
               color: pullY >= PULL_THRESHOLD ? 'var(--primary)' : 'var(--text-muted)',
-              letterSpacing: '0.1em',
+
               opacity: Math.min(pullY / PULL_THRESHOLD, 1),
               transition: 'color 0.15s',
             }}
           >
-            {pullY >= PULL_THRESHOLD ? '↻ SOLTAR PARA ACTUALIZAR' : '↓ BAJAR PARA ACTUALIZAR'}
+            {pullY >= PULL_THRESHOLD ? '↻ Soltar para actualizar' : '↓ Bajar para actualizar'}
           </span>
         </div>
       )}

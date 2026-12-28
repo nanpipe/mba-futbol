@@ -71,9 +71,9 @@ function ProgresoVotacion({ progreso, cerrada }: {
 }
 
 const EQUIPO_LABEL: Record<string, { titulo: string; color: string }> = {
-  blanco: { titulo: '🤍 BLANCOS', color: '#e5e5e5' },
-  negro: { titulo: '🖤 NEGROS', color: 'var(--text-muted)' },
-  morado: { titulo: '💜 MORADOS', color: 'var(--mini)' },
+  blanco: { titulo: '🤍 Blancos', color: '#e5e5e5' },
+  negro: { titulo: '🖤 Negros', color: 'var(--text-muted)' },
+  morado: { titulo: '💜 Morados', color: 'var(--mini)' },
 }
 
 /**
@@ -107,11 +107,11 @@ function ListaJugadores({ inscripciones, equipoDe }: {
       {claves.map(clave => {
         const lista = grupos.get(clave)!
         const meta = EQUIPO_LABEL[clave]
-        const titulo = meta?.titulo ?? (clave === 'espera' ? '⏳ EN ESPERA' : 'SIN EQUIPO')
+        const titulo = meta?.titulo ?? (clave === 'espera' ? '⏳ En espera' : 'Sin equipo')
         const color = meta?.color ?? (clave === 'espera' ? 'var(--amber)' : 'var(--text-dim)')
         return (
           <div key={clave}>
-            <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color, marginBottom: 6 }}>
+            <div className="mono" style={{ fontSize: 12, color, marginBottom: 6 }}>
               {titulo} · {lista.length}
             </div>
             {/* `flex` y no `grid`: con una rejilla de columnas iguales, en
@@ -526,8 +526,8 @@ export function TabHistorial({ active, clubId }: Props) {
       )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)' }}>
-          HISTORIAL — {historial.length} partidos pasados
+        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          Historial — {historial.length} partidos pasados
         </div>
         <button onClick={cargar} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px' }}>↻ Refrescar</button>
       </div>
@@ -570,7 +570,7 @@ export function TabHistorial({ active, clubId }: Props) {
                     {/* En verde: es lo que separa un partido del siguiente en
                         una lista larga, y en gris se perdía entre el resto. */}
                     <div className="display" style={{ fontSize: 20, color: 'var(--primary)' }}>
-                      {p.dia_semana.toUpperCase()}
+                      {p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)}
                       {esMinitorneo && <span style={{ fontSize: 12, marginLeft: 6, verticalAlign: 'middle' }}>🟣</span>}
                       <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 10 }}>
                         {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}
@@ -586,13 +586,13 @@ export function TabHistorial({ active, clubId }: Props) {
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
                     {p.jugado === true && (
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', border: '1px solid var(--pos-line)', padding: '2px 8px', borderRadius: 6 }}>JUGADO</span>
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', border: '1px solid var(--pos-line)', padding: '2px 8px', borderRadius: 14 }}>Jugado</span>
                     )}
                     {p.jugado === false && (
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', border: '1px solid var(--border)', padding: '2px 8px', borderRadius: 6 }}>NO JUGADO</span>
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', border: '1px solid var(--border)', padding: '2px 8px', borderRadius: 14 }}>No jugado</span>
                     )}
                     {conVotacion && p.evaluaciones_abiertas && (
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--mini)', border: '1px solid var(--mini-line)', padding: '2px 8px', borderRadius: 6 }}>EVAL ✓</span>
+                      <span className="mono" style={{ fontSize: 12, color: 'var(--mini)', border: '1px solid var(--mini-line)', padding: '2px 8px', borderRadius: 14 }}>Eval ✓</span>
                     )}
                     <span className="mono" style={{ fontSize: 14, color: 'var(--text-dim)' }}>{isExpanded ? '▲' : '▼'}</span>
                   </div>
@@ -607,7 +607,7 @@ export function TabHistorial({ active, clubId }: Props) {
                         const quitando = quitandoBadge === key
                         const etiqueta = `${b.badge_nombre}${b.profiles ? ` · ${b.profiles.username}` : ''}`
                         return (
-                          <div key={i} className="mono" style={{ fontSize: 12, background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 6, padding: '3px 4px 3px 8px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, opacity: quitando ? 0.5 : 1 }}>
+                          <div key={i} className="mono" style={{ fontSize: 12, background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 14, padding: '3px 4px 3px 8px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, opacity: quitando ? 0.5 : 1 }}>
                             <span>
                               {b.badge_emoji} {b.badge_nombre}
                               {b.profiles && <span style={{ color: 'var(--text-muted)', marginLeft: 4 }}>· {b.profiles.username}</span>}
@@ -639,13 +639,12 @@ export function TabHistorial({ active, clubId }: Props) {
                 {/* Expandable management panel */}
                 {isExpanded && (
                   <div style={{ borderTop: '1px solid var(--border)', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-
                     {/* La foto va PRIMERO: es lo que el admin quiere ver al
                         abrir un partido, y estaba de últimas, debajo de los
                         nombres y del marcador. */}
                     {/* ── Foto del partido ── */}
                     <div>
-                      <SectionHeader title="FOTO DEL PARTIDO" color="var(--text-muted)" />
+                      <SectionHeader title="Foto del partido" color="var(--text-muted)" />
                       {p.foto_url && (
                         // Se muestra con la misma caja 16:9 que el home, para
                         // que el admin vea aquí mismo si esta foto necesita
@@ -667,7 +666,7 @@ export function TabHistorial({ active, clubId }: Props) {
                         display: 'inline-block', padding: '8px 16px', fontSize: 12, cursor: uploadingFoto ? 'wait' : 'pointer',
                         border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card)',
                         color: uploadingFoto ? 'var(--text-dim)' : 'var(--text)',
-                        fontFamily: 'var(--font-ui)', letterSpacing: '0.05em',
+                        fontFamily: 'var(--font-ui)',
                       }}>
                         {uploadingFoto ? 'Subiendo...' : p.foto_url ? '📷 Cambiar foto' : '📷 Subir foto'}
                         <input
@@ -692,7 +691,7 @@ export function TabHistorial({ active, clubId }: Props) {
                             border: '1px solid var(--border)', borderRadius: 10,
                             background: 'var(--bg-card)',
                             color: uploadingFoto ? 'var(--text-dim)' : 'var(--text)',
-                            fontFamily: 'var(--font-ui)', letterSpacing: '0.05em',
+                            fontFamily: 'var(--font-ui)',
                           }}
                         >
                           ✂️ Reencuadrar
@@ -707,7 +706,7 @@ export function TabHistorial({ active, clubId }: Props) {
                     {/* ── Player list ── */}
                     <div>
                       <SectionHeader
-                        title={`JUGADORES — ${inscripciones.filter(i => i.estado === 'confirmado').length} confirmados${inscripciones.some(i => i.estado === 'espera') ? ` · ${inscripciones.filter(i => i.estado === 'espera').length} espera` : ''}`}
+                        title={`Jugadores — ${inscripciones.filter(i => i.estado === 'confirmado').length} confirmados${inscripciones.some(i => i.estado === 'espera') ? ` · ${inscripciones.filter(i => i.estado === 'espera').length} espera` : ''}`}
                         color="var(--text-muted)"
                       />
                       {loadingIns ? (
@@ -735,7 +734,7 @@ export function TabHistorial({ active, clubId }: Props) {
                                 borderColor: modo === m ? (m === 'agregar' ? 'var(--pos-line)' : m === 'remover' ? 'var(--neg-line)' : 'var(--primary-line)') : 'var(--border-light)',
                                 background: modo === m ? (m === 'agregar' ? 'var(--pos-soft)' : m === 'remover' ? '#2a0f0f' : 'var(--primary-soft)') : 'none',
                                 color: modo === m ? (m === 'agregar' ? 'var(--pos)' : m === 'remover' ? 'var(--red)' : 'var(--primary)') : 'var(--text-muted)',
-                                borderRadius: 10, cursor: 'pointer', letterSpacing: '0.06em', textTransform: 'uppercase',
+                                borderRadius: 10, cursor: 'pointer', 
                               }}
                             >
                               {m === 'agregar' ? '+ Agregar' : m === 'remover' ? '− Remover' : '⇄ Equipo'}
@@ -779,7 +778,7 @@ export function TabHistorial({ active, clubId }: Props) {
                                     borderColor: addEstado === e ? (e === 'confirmado' ? 'var(--pos-line)' : 'var(--warn-line)') : 'var(--border)',
                                     background: addEstado === e ? (e === 'confirmado' ? 'var(--pos-soft)' : 'var(--warn-bg)') : 'none',
                                     color: addEstado === e ? (e === 'confirmado' ? 'var(--pos)' : 'var(--amber)') : 'var(--text-muted)',
-                                    borderRadius: 10, cursor: 'pointer', letterSpacing: '0.05em', textTransform: 'uppercase',
+                                    borderRadius: 10, cursor: 'pointer', 
                                   }}
                                 >
                                   {e}
@@ -801,7 +800,7 @@ export function TabHistorial({ active, clubId }: Props) {
                                     borderColor: equipoDestino === e.id ? 'var(--primary-line)' : 'var(--border-light)',
                                     background: equipoDestino === e.id ? 'var(--primary-soft)' : 'none',
                                     color: equipoDestino === e.id ? 'var(--primary)' : 'var(--text-muted)',
-                                    borderRadius: 10, cursor: 'pointer', letterSpacing: '0.05em', textTransform: 'uppercase',
+                                    borderRadius: 10, cursor: 'pointer', 
                                   }}
                                 >
                                   {e.label}
@@ -854,7 +853,7 @@ export function TabHistorial({ active, clubId }: Props) {
                     {/* ── Confirm match happened ── */}
                     {p.jugado !== true && (
                       <div>
-                        <SectionHeader title="CONFIRMAR PARTIDO" color="var(--text-muted)" />
+                        <SectionHeader title="Confirmar partido" color="var(--text-muted)" />
                         <button
                           onClick={() => handleConfirmar(p.id)}
                           disabled={savingConfirmar}
@@ -879,8 +878,8 @@ export function TabHistorial({ active, clubId }: Props) {
                     <div>
                       {score && editandoResultado !== p.id ? (
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-                          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
-                            RESULTADO
+                          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', }}>
+                            Resultado
                           </div>
                           <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                             {esMinitorneo
@@ -893,7 +892,7 @@ export function TabHistorial({ active, clubId }: Props) {
                             style={{
                               fontSize: 12, color: 'var(--text-dim)', background: 'none',
                               border: 'none', cursor: 'pointer', textDecoration: 'underline',
-                              padding: 0, letterSpacing: '0.06em',
+                              padding: 0,
                             }}
                           >
                             editar
@@ -901,7 +900,7 @@ export function TabHistorial({ active, clubId }: Props) {
                         </div>
                       ) : (
                       <>
-                      <SectionHeader title={score ? 'EDITAR RESULTADO' : 'REGISTRAR RESULTADO'} color="var(--text-muted)" />
+                      <SectionHeader title={score ? 'Editar resultado' : 'Registrar resultado'} color="var(--text-muted)" />
                       {esMinitorneo ? (
                         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                           {([
@@ -963,7 +962,7 @@ export function TabHistorial({ active, clubId }: Props) {
 
                     {/* ── Evaluaciones ── */}
                     {conVotacion && <div>
-                      <SectionHeader title="EVALUACIONES" color="var(--text-muted)" />
+                      <SectionHeader title="Evaluaciones" color="var(--text-muted)" />
                       {p.evaluaciones_abiertas ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                           <div className="mono" style={{ fontSize: 12, color: 'var(--mini)' }}>📊 Votación abierta — jugadores pueden evaluar.</div>

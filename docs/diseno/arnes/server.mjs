@@ -76,9 +76,9 @@ function rating_events() {
     if (u === 'hernan14') mot.push('reconocimiento− ×1')
     if (i % 4 === 1) mot.push('pulgares +1')
     let d = (gano ? 0.02 : -0.02) + (u === 'juli9' ? 0.02 : 0) + (u === 'hernan14' ? -0.02 : 0) + (i % 4 === 1 ? 0.02 : 0)
-    rows.push({ id: uid(6000 + i), club_id: CLUB, partido_id: ULT, player_id: P(u).id, delta: d.toFixed(3), motivos: mot, created_at: '2026-10-28T05:00:00Z', profiles: { username: u }, partidos: pRef(ULT) })
+    rows.push({ id: uid(6000 + i), club_id: CLUB, partido_id: ULT, player_id: P(u).id, delta: d.toFixed(3), rating_after: '3.420', motivos: mot, created_at: '2026-10-28T05:00:00Z', profiles: { username: u }, partidos: pRef(ULT) })
   })
-  nombres.slice(1, 15).forEach((u, i) => rows.push({ id: uid(6100 + i), club_id: CLUB, partido_id: ANT, player_id: P(u).id, delta: (i % 2 ? 0.02 : -0.02).toFixed(3), motivos: ['jugó', i % 2 ? 'ganó' : 'perdió'], created_at: '2026-10-21T05:00:00Z', profiles: { username: u }, partidos: pRef(ANT) }))
+  nombres.slice(1, 15).forEach((u, i) => rows.push({ id: uid(6100 + i), club_id: CLUB, partido_id: ANT, player_id: P(u).id, delta: (i % 2 ? 0.02 : -0.02).toFixed(3), rating_after: '3.400', motivos: ['jugó', i % 2 ? 'ganó' : 'perdió'], created_at: '2026-10-21T05:00:00Z', profiles: { username: u }, partidos: pRef(ANT) }))
   rows.push({ id: uid(6200), club_id: CLUB, partido_id: ULT, player_id: P('camilo10').id, delta: '-0.020', motivos: ['inactivo'], created_at: '2026-10-28T05:00:00Z', profiles: { username: 'camilo10' }, partidos: pRef(ULT) })
   return rows
 }

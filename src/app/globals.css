@@ -387,8 +387,45 @@ input[type="checkbox"], input[type="radio"] {
   padding: 4px 8px max(8px, env(safe-area-inset-bottom));
   background: var(--nav);
 }
-.menu-inferior a {
+.menu-inferior a, .menu-inferior button {
+  padding: 0; border: 0; background: transparent; cursor: pointer;
   min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   font-size: 13px; font-weight: 700; color: var(--text-muted); text-decoration: none;
 }
-.menu-inferior a[aria-current] { color: var(--primary); }
+.menu-inferior [aria-current] { color: var(--primary); }
+
+/* ── Piezas del rediseño 2027 ─────────────────────────────────────────────── */
+.titulo { font-size: 34px; line-height: 1.05; font-weight: 800; font-stretch: 125%; letter-spacing: -0.02em; }
+.subtitulo { font-size: 19px; line-height: 1.2; font-weight: 800; font-stretch: 115%; }
+
+/* Selector de dos o tres vistas. */
+.segmentado { display: flex; padding: 4px; border-radius: 26px; background: var(--bg-card); }
+.segmentado button {
+  flex: 1; min-width: 0; min-height: var(--tap); padding: 0 8px; border: 0; border-radius: 22px; cursor: pointer;
+  background: transparent; color: var(--text); font-size: 15px; font-weight: 700;
+}
+.segmentado button[aria-pressed="true"] { background: var(--text); color: var(--nav); }
+
+/* Tiquete del partido: el color del club de fondo y la línea de corte. */
+.tiquete { background: var(--primary); color: var(--on-primary); border-radius: 26px; overflow: hidden; }
+.tiquete-corte { display: flex; align-items: center; height: 24px; }
+.tiquete-corte::before, .tiquete-corte::after { content: ''; width: 12px; height: 24px; background: var(--bg); }
+.tiquete-corte::before { border-radius: 0 12px 12px 0; }
+.tiquete-corte::after { border-radius: 12px 0 0 12px; }
+.tiquete-corte span { flex: 1; margin: 0 8px; border-top: 2px dashed currentColor; opacity: 0.4; }
+.tiquete .btn { min-height: 52px; }
+.tiquete .btn-primary { background: var(--on-primary); color: var(--primary); font-size: 17px; }
+.tiquete .btn-primary:disabled { opacity: 0.6; box-shadow: none; }
+.tiquete .btn-ghost { background: transparent; color: inherit; border: 2px solid currentColor; padding: 0 18px; }
+
+/* Fila de una lista: separada por una línea, sin caja. */
+.fila {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 0;
+  border: 0; border-bottom: 1px solid var(--border); background: transparent;
+  color: inherit; font-size: 16px; text-align: left; text-decoration: none; cursor: default;
+}
+a.fila, button.fila, summary.fila { cursor: pointer; }
+summary.fila { list-style: none; font-weight: 600; }
+summary.fila::-webkit-details-marker { display: none; }
+summary.fila::after { content: '+'; margin-left: auto; font-size: 22px; color: var(--text-dim); }
+details[open] > summary.fila::after { content: '−'; }

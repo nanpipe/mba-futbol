@@ -54,7 +54,7 @@ export function ThumbsRater({
             style={{
               display: 'flex', alignItems: 'center', gap: 8,
               padding: '8px 10px 8px 14px', background: 'var(--bg-card)',
-              border: '1px solid var(--border)', borderRadius: 6,
+              border: '1px solid var(--border)', borderRadius: 14,
             }}
           >
             <PlayerAvatar url={t.avatar_url} username={t.username} size={28} borderColor="rgba(255,255,255,0.1)" />

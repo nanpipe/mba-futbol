@@ -3,6 +3,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { Segmentado } from '@/components/Segmentado'
 import { formatRating } from '@/lib/tier'
 import {
   calcularPuntaje, clampRating, round3, formatDelta, explicarMotivo,
@@ -31,6 +33,9 @@ interface Datos {
   quorum: { minVotos: number; minVotantes: number; minGanador: number }
   badges: Badge[]
   mi_puntaje: number
+  mi_id: string
+  tabla: { id: string; username: string; avatar_url: string | null; puntaje: number; puesto: number }[]
+  mios: { delta: number; puntaje: number }[]
 }
 
 const VERDE = 'var(--pos)'
@@ -50,7 +55,7 @@ function Chip({ activo, onClick, color, children, flex }: {
       className="mono"
       style={{
         minHeight: 44, padding: '8px 14px', fontSize: 13, cursor: 'pointer', borderRadius: 10,
-        letterSpacing: '0.06em', whiteSpace: 'nowrap', flex: flex ? 1 : undefined,
+        whiteSpace: 'nowrap', flex: flex ? 1 : undefined,
         border: `1px solid ${activo ? (color ?? VERDE) : 'var(--border)'}`,
         background: activo ? 'var(--bg-elevated)' : 'transparent',
         color: activo ? (color ?? VERDE) : 'var(--text-dim)',
@@ -82,9 +87,7 @@ function Contador({ valor, set, max, label }: {
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: 26 }}>
-      <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', marginBottom: 10 }}>
-        {titulo}
-      </div>
+      <h2 className="subtitulo" style={{ marginBottom: 12 }}>{titulo}</h2>
       {children}
     </div>
   )
@@ -93,6 +96,7 @@ function Seccion({ titulo, children }: { titulo: string; children: React.ReactNo
 export default function PuntajePage() {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState('')
+  const [vista, setVista] = useState<'tabla' | 'reglas'>('tabla')
 
   // ── Estado del simulador ──
   const [esMini, setEsMini] = useState(false)
@@ -105,6 +109,7 @@ export default function PuntajePage() {
   const [racha, setRacha] = useState(1)
 
   useEffect(() => {
+    if (window.location.hash === '#reglas') setVista('reglas')
     fetch('/api/puntaje')
       .then(async r => {
         const d = await r.json().catch(() => ({}))
@@ -153,8 +158,7 @@ export default function PuntajePage() {
       </div>
     )
   }
-  if (!datos || !calculo) return <div style={{ paddingTop: 60 }}><LoadingSpinner text="CARGANDO..." /></div>
-
+  if (!datos || !calculo) return <div style={{ paddingTop: 60 }}><LoadingSpinner text="Cargando..." /></div>
   const { reglas, castigo, badges } = datos
   const positivos = badges.filter(b => b.signo === 'positivo')
   const negativos = badges.filter(b => b.signo === 'negativo')
@@ -163,18 +167,56 @@ export default function PuntajePage() {
   const despues = clampRating(round3(antes + calculo.delta))
   const tope = esMini ? CAP_MINI : CAP_NORMAL
   const castigoActivo = castigo.activo && castigo.desde !== null
+  const yo = datos.tabla.find(f => f.id === datos.mi_id)
+  const ultimo = datos.mios.at(-1)
   return (
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0', position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 30 }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <h1 className="display" style={{ fontSize: 26, lineHeight: 1.2 }}>Tu puntaje</h1>
+          <h1 className="display" style={{ fontSize: 26, lineHeight: 1.2 }}>Puntaje</h1>
         </div>
       </nav>
 
       <div className="container" style={{ paddingTop: 20, maxWidth: 560 }}>
+        <div style={{ marginBottom: 24 }}>
+          <Segmentado label="Qué ver" opciones={[['tabla', 'Tabla'], ['reglas', 'Cómo se calcula']]} valor={vista} onChange={setVista} />
+        </div>
 
+        {vista === 'tabla' ? (
+          <>
+            {yo && (
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginBottom: 24 }}>
+                <div>
+                  <div style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Tu puesto</div>
+                  <div style={{ fontSize: yo.puesto > 9 ? 88 : 112, lineHeight: 0.86, marginTop: 8, fontWeight: 800, fontStretch: '125%', letterSpacing: '-0.05em', color: 'var(--primary)' }}>{yo.puesto}.º</div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div className="titulo mono">{formatRating(yo.puntaje)}</div>
+                  {ultimo && (
+                    <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>
+                      {ultimo.delta === 0 ? 'Sin cambio' : `${ultimo.delta > 0 ? 'Subiste' : 'Bajaste'} ${formatDelta(Math.abs(ultimo.delta)).replace('+', '')}`}
+                      <br />en el último partido
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            {datos.tabla.map(f => {
+              const mio = f.id === datos.mi_id
+              return (
+                <div key={f.id} className="fila" style={mio ? { background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 16, border: 0, padding: '8px 12px', margin: '0 -12px', width: 'calc(100% + 24px)', fontWeight: 700 } : undefined}>
+                  <span className="mono" style={{ width: 28, fontWeight: 700, flexShrink: 0 }}>{f.puesto}</span>
+                  <PlayerAvatar url={f.avatar_url} username={f.username} size={34} />
+                  <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.username}</span>
+                  <span className="mono" style={{ fontWeight: 700 }}>{formatRating(f.puntaje)}</span>
+                </div>
+              )
+            })}
+          </>
+        ) : (
+        <>
         {/* ── Cómo funciona, en cuatro líneas ── */}
-        <div style={{ padding: '14px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6, marginBottom: 24, lineHeight: 1.7 }}>
+        <div style={{ padding: '14px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 14, marginBottom: 24, lineHeight: 1.7 }}>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Todos arrancan en <strong style={{ color: 'var(--text)' }}>{BASE_RATING.toFixed(2)}</strong> y el número se mueve
             de a poquito: cada señal de un partido vale <strong style={{ color: 'var(--text)' }}>{paso}</strong>.
@@ -193,12 +235,10 @@ export default function PuntajePage() {
             Un `sticky` solo se pega dentro de su padre, así que al terminar el
             simulador se despega solo y la tabla de abajo queda libre. */}
         <div style={{ marginBottom: 32 }}>
-          <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', marginBottom: 10 }}>
-            SIMULA TU PRÓXIMO PARTIDO
-          </div>
+          <h2 className="subtitulo" style={{ marginBottom: 12 }}>Simula tu próximo partido</h2>
 
           <div style={{
-            padding: 16, background: 'var(--bg-card)', borderRadius: 6, marginBottom: 14,
+            padding: 16, background: 'var(--bg-card)', borderRadius: 14, marginBottom: 14,
             border: `1px solid ${calculo.delta === 0 ? 'var(--border)' : colorDelta(calculo.delta)}`,
             position: 'sticky', top: ALTO_NAV, zIndex: 20,
           }}>
@@ -241,21 +281,21 @@ export default function PuntajePage() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', gap: 6 }}>
-              <Chip flex activo={!esMini} onClick={() => setEsMini(false)}>PARTIDO NORMAL</Chip>
-              <Chip flex activo={esMini} color="var(--mini)" onClick={() => setEsMini(true)}>🏆 MINITORNEO</Chip>
+              <Chip flex activo={!esMini} onClick={() => setEsMini(false)}>Partido normal</Chip>
+              <Chip flex activo={esMini} color="var(--mini)" onClick={() => setEsMini(true)}>🏆 Minitorneo</Chip>
             </div>
 
             <div style={{ display: 'flex', gap: 6 }}>
-              <Chip flex activo={jugo} onClick={() => setJugo(true)}>JUGUÉ</Chip>
-              <Chip flex activo={!jugo} color="var(--amber)" onClick={() => setJugo(false)}>NO ME INSCRIBÍ</Chip>
+              <Chip flex activo={jugo} onClick={() => setJugo(true)}>Jugué</Chip>
+              <Chip flex activo={!jugo} color="var(--amber)" onClick={() => setJugo(false)}>No me inscribí</Chip>
             </div>
 
             {jugo ? (
               <>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <Chip flex activo={resultado === 'ganó'} onClick={() => setResultado('ganó')}>GANÉ</Chip>
-                  <Chip flex activo={resultado === 'empató'} color="var(--amber)" onClick={() => setResultado('empató')}>EMPATÉ</Chip>
-                  <Chip flex activo={resultado === 'perdió'} color={ROJO} onClick={() => setResultado('perdió')}>PERDÍ</Chip>
+                  <Chip flex activo={resultado === 'ganó'} onClick={() => setResultado('ganó')}>Gané</Chip>
+                  <Chip flex activo={resultado === 'empató'} color="var(--amber)" onClick={() => setResultado('empató')}>Empaté</Chip>
+                  <Chip flex activo={resultado === 'perdió'} color={ROJO} onClick={() => setResultado('perdió')}>Perdí</Chip>
                 </div>
 
                 <div>
@@ -304,7 +344,7 @@ export default function PuntajePage() {
         </div>
 
         {/* ── La tabla de reglas ── */}
-        <Seccion titulo="QUÉ MUEVE EL PUNTAJE">
+        <Seccion titulo="Qué mueve el puntaje">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Regla valor={0} texto="Jugar" detalle="Presentarse no suma por sí solo: el número mide cómo juegas, no cuántas veces apareciste." />
             <Regla valor={+STEP} texto="Ganar" detalle="El empate no mueve nada." />
@@ -339,6 +379,8 @@ export default function PuntajePage() {
           <br />
           Si acá dice {formatDelta(calculo.delta)}, eso es lo que te va a quedar.
         </div>
+        </>
+        )}
       </div>
     </div>
   )
@@ -350,7 +392,7 @@ function Regla({ valor, texto, detalle }: { valor: number; texto: string; detall
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>{texto}</div>
         {detalle && (
-          <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.6 }}>{detalle}</div>
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.6 }}>{detalle}</div>
         )}
       </div>
       <div className="mono" style={{ fontSize: 13, color: colorDelta(valor), flexShrink: 0 }}>

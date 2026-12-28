@@ -1,5 +1,6 @@
 'use client'
 
+import { formatHora12 } from '@/lib/hora'
 import { moduloActivo } from '@/lib/modulos'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -18,6 +19,8 @@ import { esHoraDePartido, fechaColombia } from '@/lib/promoHora'
 import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
 import { AvisoFoto } from '@/components/AvisoFoto'
 import { BannerWrapped } from '@/components/BannerWrapped'
+import { Tiquete } from '@/components/Tiquete'
+import { Segmentado } from '@/components/Segmentado'
 
 interface Partido {
   id: string
@@ -70,7 +73,7 @@ interface Inscripcion {
   player_id: string
   estado: 'confirmado' | 'espera'
   posicion_espera: number | null
-  profiles: { username: string }
+  profiles: { username: string; avatar_url?: string | null }
 }
 
 interface Invitado {
@@ -94,20 +97,11 @@ interface VentanaInfo {
   partido: Partido | null
   abreEn: string | null
   msHastaAbre: number
-  proximoPartido?: { dia_semana: string; fecha: string } | null
+  proximoPartido?: Partido | null
   abreEnDate?: string | null  // ISO string of when inscriptions open
 }
 
 // ── Schedule display derived from REAL match data (never free-text settings) ──
-function formatHora12(hora?: string | null): string {
-  if (!hora) return ''
-  const [h, m] = hora.split(':').map(Number)
-  if (isNaN(h)) return ''
-  const ampm = h >= 12 ? 'PM' : 'AM'
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${h12}:${String(m || 0).padStart(2, '0')} ${ampm}`
-}
-
 export default function HomePage() {
   const supabase = createClient()
   const club = useClub()
@@ -124,6 +118,7 @@ export default function HomePage() {
   const [todosInvitados, setTodosInvitados] = useState<InvitadoPublico[]>([])
   const [countdown, setCountdown] = useState('')
   const [ultimoPartido, setUltimoPartido] = useState<{ partido: Partido; inscripciones: Inscripcion[]; badges: Badge[]; movimientos: MovimientoPuntaje[] } | null>(null)
+  const [vista, setVista] = useState<'convocatoria' | 'equipos'>('convocatoria')
   const [misEquipos, setMisEquipos] = useState<{ equipos: Equipo[]; miEquipo: Equipo | null; partido_id: string } | null>(null)
   const [partidosAbiertos, setPartidosAbiertos] = useState<Partido[]>([])
   const [partidosJugados, setPartidosJugados] = useState(0)
@@ -210,7 +205,7 @@ export default function HomePage() {
   const cargarDatosPartido = useCallback(async (partido: Partido, m: MiembroCliente) => {
     const { data: ins } = await supabase
       .from('inscripciones')
-      .select('id, player_id, estado, posicion_espera, profiles!player_id(username)')
+      .select('id, player_id, estado, posicion_espera, profiles!player_id(username, avatar_url)')
       .eq('club_id', m.club.id)
       .eq('partido_id', partido.id)
       .order('estado', { ascending: true })
@@ -387,7 +382,7 @@ export default function HomePage() {
         partido: null,
         abreEn: null,
         msHastaAbre: abreEn.getTime() - now.getTime(),
-        proximoPartido: { dia_semana: siguiente.dia_semana, fecha: siguiente.fecha },
+        proximoPartido: siguiente,
         abreEnDate: abreEn.toISOString(),
       })
       setLoading(false)
@@ -563,7 +558,7 @@ export default function HomePage() {
     return (
       <div style={{ marginTop: 40 }}>
         <MatchResultCard
-          titulo={`ÚLTIMO PARTIDO — ${p.dia_semana.toUpperCase()}`}
+          titulo={`Último partido — ${p.dia_semana}`}
           partido={p}
           badges={ultimoPartido.badges}
           movimientos={ultimoPartido.movimientos}
@@ -588,6 +583,7 @@ export default function HomePage() {
     ? enEspera.findIndex(i => i.id === miInscripcion.id) + 1
     : null
   const cuposLibres = cuposTotal - totalConfirmados
+  const verEquipos = vista === 'equipos' && !!misEquipos
   // Between kickoff and kickoff + 1h: the list and lineups stay up, but there
   // is nothing left to sign up for, cancel, or invite.
   const enJuego = !!ventana?.partido && Date.now() >= calcularVentanaPartido(ventana.partido).cierra.getTime()
@@ -597,8 +593,8 @@ export default function HomePage() {
   if (loading) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
-        <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, letterSpacing: '0.1em' }}>
-          CARGANDO...
+        <div className="mono pulsing" style={{ color: 'var(--text-muted)', fontSize: 13, }}>
+          Cargando...
         </div>
       </div>
     )
@@ -638,8 +634,8 @@ export default function HomePage() {
               Perfil e historial viven en el menú de abajo (MenuInferior). */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
             {(profile?.role === 'admin' || profile?.role === 'superadmin') && (
-              <Link href="/admin" className="mono" style={{ fontSize: 12, color: 'var(--accent)', letterSpacing: '0.08em', textDecoration: 'none', minHeight: 44, padding: '0 8px', display: 'flex', alignItems: 'center' }}>
-                ADMIN
+              <Link href="/admin" className="mono" style={{ fontSize: 12, color: 'var(--accent)', textDecoration: 'none', minHeight: 44, padding: '0 8px', display: 'flex', alignItems: 'center' }}>
+                Panel
               </Link>
             )}
             {pushPermission !== 'granted' && pushPermission !== null && 'PushManager' in window && (
@@ -673,7 +669,6 @@ export default function HomePage() {
             pantalla y repetía el nombre de la barra. Sin él, el partido y tu
             estado entran sin desplazar. */}
         <div style={{ height: 8 }} />
-
         {/* Admins land here — ask "¿Se jugó?" where they'll actually see it. */}
         {(profile?.role === 'admin' || profile?.role === 'superadmin') && (
           <CierrePartidoCard onDone={() => cargarDatos(yo)} />
@@ -682,33 +677,22 @@ export default function HomePage() {
         {/* Estado ventana */}
         {!ventana?.abierta ? (
           <>
-            <div className="card fade-in" style={{ textAlign: 'center', padding: '48px 24px' }}>
-              <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', marginBottom: 16 }}>
-                INSCRIPCIONES CERRADAS
-              </div>
-              {ventana?.proximoPartido && ventana?.abreEnDate ? (() => {
-                const abre = new Date(ventana.abreEnDate)
-                const diaApertura = abre.toLocaleDateString('es-CO', { weekday: 'long' })
-                const fechaApertura = abre.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
-                const horaApertura = abre.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
-                const diaPartido = ventana.proximoPartido.dia_semana
-                const fechaPartido = new Date(ventana.proximoPartido.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
-                return (
-                  <p style={{ color: 'var(--text-muted)', fontSize: 15, lineHeight: 1.6, marginBottom: 8 }}>
+            <div className="fade-in">
+              {ventana?.proximoPartido && ventana?.abreEnDate ? (
+                <Tiquete arriba={<DatosPartido partido={ventana.proximoPartido} etiqueta="Próximo partido" />}>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>
                     Las inscripciones abren el{' '}
-                    <strong style={{ color: 'var(--text)' }}>{diaApertura} {fechaApertura} a las {horaApertura}</strong>
-                    {' '}para el partido del{' '}
-                    <strong style={{ color: 'var(--text)' }}>{diaPartido} {fechaPartido}</strong>.
+                    {new Date(ventana.abreEnDate).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}
+                    {' '}a las {new Date(ventana.abreEnDate).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}.
+                  </div>
+                  {countdown && <div className="titulo mono" style={{ marginTop: 10 }}>{countdown}</div>}
+                </Tiquete>
+              ) : (
+                <div className="card" style={{ lineHeight: 1.6 }}>
+                  <h1 className="subtitulo" style={{ marginBottom: 8 }}>Inscripciones cerradas</h1>
+                  <p style={{ color: 'var(--text-muted)' }}>
+                    Abren unos días antes de cada partido. Te avisaremos cuando estén disponibles.
                   </p>
-                )
-              })() : (
-                <p style={{ color: 'var(--text-muted)', fontSize: 15, lineHeight: 1.6, marginBottom: 8 }}>
-                  Las inscripciones abren unos días antes de cada partido. Te avisaremos cuando estén disponibles.
-                </p>
-              )}
-              {countdown && (
-                <div className="display" style={{ fontSize: 36, color: 'var(--primary)', marginTop: 24, fontFamily: 'var(--font-ui)' }}>
-                  {countdown}
                 </div>
               )}
             </div>
@@ -729,146 +713,88 @@ export default function HomePage() {
                       onClick={() => seleccionarPartido(p)}
                       className="btn btn-ghost mono"
                       style={{
-                        fontSize: 12, padding: '8px 16px', letterSpacing: '0.06em',
+                        fontSize: 12, padding: '8px 16px',
                         borderColor: sel ? (esMiniP ? 'var(--mini-line)' : 'var(--primary)') : undefined,
                         color: sel ? (esMiniP ? 'var(--mini)' : 'var(--primary)') : 'var(--text-muted)',
                       }}
                     >
                       {esMiniP && '🏆 '}
-                      {p.dia_semana.slice(0, 3).toUpperCase()} {new Date(p.fecha + 'T12:00:00').getDate()}
+                      {p.dia_semana.slice(0, 3)} {new Date(p.fecha + 'T12:00:00').getDate()}
                     </button>
                   )
                 })}
               </div>
             )}
 
-            {/* Partido info */}
-            <div style={{ marginBottom: 24 }}>
-              {ventana.partido?.tipo === 'minitorneo' ? (
-                <>
-                  <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--mini)', marginBottom: 8 }}>
-                    PRÓXIMO EVENTO
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 48, lineHeight: 1 }}>🏆</span>
-                    <h2 className="display" style={{ fontSize: 46, lineHeight: 1, color: 'var(--mini)' }}>
-                      MINITORNEO
-                    </h2>
-                  </div>
-                  <div className="mono" style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 10 }}>
-                    {ventana.partido?.dia_semana}{ventana.partido?.fecha
-                      ? ` · ${new Date(ventana.partido.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}`
-                      : ''}{formatHora12(ventana.partido?.hora) && ` · ${formatHora12(ventana.partido?.hora)}`}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: enJuego ? 'var(--primary)' : 'var(--text-muted)', marginBottom: 8 }}>
-                    {enJuego ? '🟢 EN JUEGO' : 'PRÓXIMO PARTIDO'}
-                  </div>
-                  {/* Día arriba, fecha y hora en una línea abajo: al lado del
-                      día la hora se partía en dos ("7:00 / PM"). */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <h2 className="display" style={{ fontSize: 52, lineHeight: 1 }}>
-                      {ventana.partido?.dia_semana?.toUpperCase()}
-                    </h2>
-                    <span className="mono" style={{ fontSize: 16, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                      {ventana.partido?.fecha
-                        ? new Date(ventana.partido.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
-                        : ''}{formatHora12(ventana.partido?.hora) && ` · ${formatHora12(ventana.partido?.hora)}`}
-                    </span>
-                  </div>
-                </>
-              )}
-              {ventana.partido?.lugar && (
-                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8 }}>
-                  📍 {ventana.partido.lugar}
-                </div>
-              )}
-            </div>
-
-            {/* Barra de cupos. Tocarla baja a la lista de quiénes van: es lo
-                primero que uno quiere saber al ver "13/14". */}
-            <div
-              className="card"
-              role="button"
-              tabIndex={0}
-              aria-label="Ver la lista de jugadores del partido"
-              onClick={() => document.getElementById('lista-jugadores')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); document.getElementById('lista-jugadores')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }}
-              style={{ marginBottom: 24, cursor: 'pointer' }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                <span className="mono" style={{ fontSize: 12, letterSpacing: '0.08em', color: 'var(--text-muted)' }}>CUPOS</span>
-                <span className="mono" style={{ fontSize: 13 }}>
-                  <strong style={{ color: totalConfirmados >= cuposTotal ? 'var(--red)' : 'var(--primary)' }}>{totalConfirmados}</strong>
-                  <span style={{ color: 'var(--text-dim)' }}>/{cuposTotal}</span>
-                </span>
+            {misEquipos && (
+              <div style={{ marginBottom: 20 }}>
+                <Segmentado
+                  label="Qué ver del partido"
+                  opciones={[['convocatoria', 'Convocatoria'], ['equipos', 'Equipos']]}
+                  valor={vista}
+                  onChange={setVista}
+                />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cuposTotal}, 1fr)`, gap: 4 }}>
-                {Array.from({ length: cuposTotal }, (_, i) => (
-                  <div key={i} style={{
-                    height: 8, borderRadius: 6,
-                    background: i < totalConfirmados ? 'var(--primary)' : 'var(--border)'
-                  }} />
-                ))}
-              </div>
-              <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, marginTop: 12, letterSpacing: '0.05em' }}>
-                <span style={{ color: 'var(--amber)' }}>{enEspera.length > 0 ? `${enEspera.length} en lista de espera` : ''}</span>
-                {inscripciones.length > 0 && <span style={{ color: 'var(--text-muted)' }}>Ver quiénes van ↓</span>}
-              </div>
-            </div>
+            )}
 
             {/* Mensaje */}
             {mensaje && (
-              <div style={{
-                padding: '12px 16px', borderRadius: 10, marginBottom: 20,
+              <div role="status" style={{
+                padding: '12px 16px', borderRadius: 14, marginBottom: 20, fontSize: 15,
                 background: mensaje.tipo === 'ok' ? 'var(--pos-soft)' : 'var(--neg-soft)',
                 border: `1px solid ${mensaje.tipo === 'ok' ? 'var(--pos-line)' : 'var(--neg-line)'}`,
                 color: mensaje.tipo === 'ok' ? 'var(--pos)' : 'var(--red)',
-                fontFamily: 'var(--font-ui)', fontSize: 13
               }}>
                 {mensaje.texto}
               </div>
             )}
 
-            {/* Acción del usuario */}
-            {profile?.baneado ? (
-              <div className="card" style={{ borderColor: 'var(--neg-deep)', textAlign: 'center', padding: '24px' }}>
-                <span className="badge badge-red" style={{ marginBottom: 8 }}>SUSPENDIDO</span>
-                <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
-                  Contacta al admin para regularizar tu situación.
-                </p>
-              </div>
-            ) : miInscripcion ? (
-              <div className="card" style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                borderColor: miInscripcion.estado === 'confirmado' ? 'var(--pos-line)' : 'var(--warn-line)'
-              }}>
-                <div>
-                  <span className={`badge ${miInscripcion.estado === 'confirmado' ? 'badge-green' : 'badge-amber'}`}>
-                    {miInscripcion.estado === 'confirmado' ? '✓ CONFIRMADO' : `ESPERA #${miPosicionEspera}`}
+            {!verEquipos && ventana.partido && (
+              <Tiquete arriba={
+                <DatosPartido
+                  partido={ventana.partido}
+                  etiqueta={enJuego ? 'En juego' : ventana.partido.tipo === 'minitorneo' ? '🏆 Minitorneo' : 'Próximo partido'}
+                />
+              }>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <span style={{ fontSize: 26, fontWeight: 800, fontStretch: '115%' }}>{totalConfirmados} de {cuposTotal}</span>
+                  <span style={{ fontWeight: 600, fontSize: 15 }}>
+                    {cuposLibres > 1 ? `Quedan ${cuposLibres} cupos` : cuposLibres === 1 ? 'Queda 1 cupo' : enEspera.length > 0 ? `Lleno, ${enEspera.length} en espera` : 'Lleno'}
                   </span>
-                  <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
-                    {miInscripcion.estado === 'confirmado'
-                      ? 'Estás dentro. Nos vemos en la cancha.'
-                      : 'Te notificamos por email si entra un cupo.'}
-                  </p>
                 </div>
-                {!enJuego && (
-                  <button onClick={cancelar} className="btn btn-danger" style={{ flexShrink: 0 }}>
-                    Cancelar
+                <div aria-hidden style={{ display: 'flex', gap: cuposTotal > 20 ? 2 : 4, margin: '10px 0 18px' }}>
+                  {Array.from({ length: cuposTotal }, (_, i) => (
+                    <div key={i} style={{ flex: 1, height: 14, borderRadius: 4, background: 'currentColor', opacity: i < totalConfirmados ? 1 : 0.2 }} />
+                  ))}
+                </div>
+
+                {profile?.baneado ? (
+                  <div style={{ fontWeight: 600 }}>
+                    <div style={{ fontWeight: 800, fontSize: 20 }}>Estás suspendido</div>
+                    Habla con un admin para regularizar tu situación.
+                  </div>
+                ) : miInscripcion ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <span style={{ fontWeight: 800, fontSize: 20, fontStretch: '112%' }}>
+                        {miInscripcion.estado === 'confirmado' ? 'Estás adentro' : `Vas ${miPosicionEspera}.º en la espera`}
+                      </span>
+                      {!enJuego && <button onClick={cancelar} className="btn btn-ghost" style={{ flexShrink: 0 }}>{miInscripcion.estado === 'confirmado' ? 'Soltar cupo' : 'Salir'}</button>}
+                    </div>
+                    {miInscripcion.estado !== 'confirmado' && (
+                      <div style={{ fontWeight: 500, fontSize: 15, marginTop: 8 }}>Te avisamos si entra un cupo.</div>
+                    )}
+                  </>
+                ) : enJuego ? null : (
+                  <button onClick={inscribirse} disabled={inscribiendose} className="btn btn-primary" style={{ width: '100%' }}>
+                    {inscribiendose ? 'Inscribiendo…' : cuposLibres > 0 ? 'Inscribirme' : 'Entrar a la lista de espera'}
                   </button>
                 )}
-              </div>
-            ) : enJuego ? null : (
-              <button onClick={inscribirse} disabled={inscribiendose} className="btn btn-primary" style={{ width: '100%', padding: '16px', fontSize: 14 }}>
-                {inscribiendose ? 'Inscribiendo...' : cuposLibres > 0 ? 'Inscribirse al partido' : 'Entrar a lista de espera'}
-              </button>
+              </Tiquete>
             )}
 
             {/* Mis invitados */}
-            {conInvitados && !enJuego && miInscripcion && ventana?.partido && (
+            {conInvitados && !verEquipos && !enJuego && miInscripcion && ventana?.partido && (
               <MisInvitados
                 partidoId={ventana.partido.id}
                 misInvitados={misInvitados}
@@ -880,7 +806,7 @@ export default function HomePage() {
             )}
 
             {/* Teams display when confirmed */}
-            {misEquipos && (() => {
+            {verEquipos && misEquipos && (() => {
               const myUsername = profile?.username ?? ''
               // Teams exist but the admin hasn't locked them in yet.
               const esBorrador = !ventana?.partido?.equipos_confirmados
@@ -912,19 +838,19 @@ export default function HomePage() {
               }
 
               return (
-                <div style={{ marginTop: 40 }}>
+                <div>
                   {esBorrador ? (
                     <>
-                      <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--amber)', marginBottom: 6 }}>
-                        🧩 ALINEACIÓN SUGERIDA
+                      <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 6 }}>
+                        🧩 Alineación sugerida
                       </div>
                       <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
                         Todavía no es definitiva — el admin la revisa y confirma.
                       </div>
                     </>
                   ) : (
-                    <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--primary)', marginBottom: 20 }}>
-                      ⚽ EQUIPOS CONFIRMADOS
+                    <div className="mono" style={{ fontSize: 12, color: 'var(--primary)', marginBottom: 20 }}>
+                      ⚽ Equipos confirmados
                     </div>
                   )}
 
@@ -936,19 +862,19 @@ export default function HomePage() {
                     const bg = colorBg(eq)
 
                     return (
-                      <div key={eq.id} style={{ marginBottom: 24, border: `1px solid ${isMyTeam ? border : 'var(--border)'}`, borderRadius: 6, overflow: 'hidden' }}>
+                      <div key={eq.id} style={{ marginBottom: 24, border: `1px solid ${isMyTeam ? border : 'var(--border)'}`, borderRadius: 14, overflow: 'hidden' }}>
                         {/* Team header */}
                         <div style={{ background: isMyTeam ? bg : 'var(--bg-card)', padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: `1px solid ${isMyTeam ? border : 'var(--border)'}` }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: accent, letterSpacing: '0.05em' }}>
-                              EQUIPO {eq.nombre}
+                            <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: accent, }}>
+                              Equipo {eq.nombre}
                             </span>
                             <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', background: 'var(--bg)', padding: '2px 8px', borderRadius: 10, border: '1px solid var(--border)' }}>
                               {colorLabel(eq.color)}
                             </span>
                           </div>
                           {isMyTeam && (
-                            <span className="mono" style={{ fontSize: 12, color: accent, letterSpacing: '0.1em' }}>TU EQUIPO</span>
+                            <span className="mono" style={{ fontSize: 12, color: accent, }}>Tu equipo</span>
                           )}
                         </div>
 
@@ -963,7 +889,7 @@ export default function HomePage() {
                         {/* Goalkeeper info */}
                         {eq.portero_fijo && eq.portero_fijo_id && (
                           <div style={{ padding: '8px 16px', background: '#0d0d1a', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--portero)', letterSpacing: '0.1em' }}>🧤 PORTERO FIJO</span>
+                            <span className="mono" style={{ fontSize: 12, color: 'var(--portero)', }}>🧤 Portero fijo</span>
                             <span className="mono" style={{ fontSize: 12, color: 'var(--text)' }}>{eq.portero_fijo_id}</span>
                             <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>— no rota</span>
                           </div>
@@ -983,7 +909,7 @@ export default function HomePage() {
                                 <PlayerAvatar url={j.avatar_url} username={j.username} size={28} borderColor={isMe ? border : 'var(--border)'} />
                                 <span style={{ fontSize: 14, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: isMe ? 'var(--text)' : 'var(--text-muted)' }}>{j.username}</span>
                                 {isPorteroFijo && <span style={{ fontSize: 13 }}>🧤</span>}
-                                {isMe && <span className="mono" style={{ fontSize: 12, color: accent, letterSpacing: '0.1em' }}>TÚ</span>}
+                                {isMe && <span className="mono" style={{ fontSize: 12, color: accent, }}>TÚ</span>}
                               </div>
                             )
                           })}
@@ -994,7 +920,7 @@ export default function HomePage() {
                           <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', background: 'var(--bg-card)', display: 'flex', gap: 24, flexWrap: 'wrap' }}>
                             {(eq.rotacion_banca ?? []).length > 0 && (
                               <div>
-                                <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: 'var(--text-dim)', marginBottom: 6 }}>ROTACIÓN BANCA</div>
+                                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación banca</div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                                   {(eq.rotacion_banca ?? []).map((u, i) => (
                                     <div key={u} className="mono" style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -1008,7 +934,7 @@ export default function HomePage() {
                             )}
                             {!eq.portero_fijo && (eq.rotacion_portero ?? []).length > 0 && (
                               <div>
-                                <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: 'var(--text-dim)', marginBottom: 6 }}>ROTACIÓN PORTERO</div>
+                                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>Rotación portero</div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                                   {(eq.rotacion_portero ?? []).map((u, i) => (
                                     <div key={u} className="mono" style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -1039,70 +965,28 @@ export default function HomePage() {
               <div style={{ marginTop: 32 }}>
                 <EvaluationCTA
                   partidoId={ventana.partido.id}
-                  title="Evalúa a tus compañeros"
-                  subtitle="Anónimo · Solo toma 2 minutos · Reconoce a tus compañeros"
+                  title="Vota por tus compañeros"
+                  subtitle="Es anónimo y toma dos minutos."
                 />
               </div>
             )}
 
 
             {/* Lista de jugadores */}
-            {inscripciones.length > 0 && (
-              // scrollMarginTop: que la barra fija de arriba no tape el título.
-              <div id="lista-jugadores" style={{ marginTop: 40, scrollMarginTop: 72 }}>
-                <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', marginBottom: 8 }}>
-                  JUGADORES — {totalConfirmados} CONFIRMADOS
-                </div>
-                {/* La frase estaba sola y era justo lo que nadie entendía:
-                    "sube si ganas" no dice cuánto, ni por qué el número se
-                    movió distinto que el del vecino. Ahora lleva a /puntaje,
-                    donde están las reglas y el simulador. */}
-                {moduloActivo(club.settings, 'usar_rating') && (
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
-                  ⭐ Tu puntaje se gana en la cancha: sube si juegas y ganas, baja si faltas o pierdes.{' '}
-                  <Link href="/puntaje" style={{ color: 'var(--primary)', textDecoration: 'none', whiteSpace: 'nowrap' }}>
-                    Ver las reglas y simular →
-                  </Link>
-                </div>
-                )}
+            {!verEquipos && inscripciones.length > 0 && (
+              <div style={{ marginTop: 32 }}>
+                <h2 className="subtitulo" style={{ marginBottom: 8 }}>Van {totalConfirmados}</h2>
                 {/* Dos columnas: catorce nombres en una sola eran 14 filas de
                     desplazamiento. Los usuarios son cortos y caben. */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4 }}>
-                  {confirmados.map((ins, idx) => (
-                    <div key={ins.id} style={{
-                      display: 'flex', alignItems: 'center', gap: 8, minWidth: 0,
-                      padding: '10px 12px', background: 'var(--bg-card)', borderRadius: 10,
-                      border: ins.player_id === yo.perfil.id ? '1px solid var(--primary-line)' : '1px solid transparent'
-                    }}>
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', width: 18, flexShrink: 0 }}>{idx + 1}</span>
-                      <span style={{ fontSize: 15, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ins.profiles.username}</span>
-                      {ins.player_id === yo.perfil.id && (
-                        <span className="mono" style={{ fontSize: 12, color: 'var(--primary)', letterSpacing: '0.1em', flexShrink: 0 }}>TÚ</span>
-                      )}
-                    </div>
-                  ))}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 16 }}>
+                  {confirmados.map(ins => <FilaInscrito key={ins.id} ins={ins} yo={ins.player_id === yo.perfil.id} />)}
                 </div>
 
                 {enEspera.length > 0 && (
                   <>
-                    <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', margin: '24px 0 12px' }}>
-                      EN ESPERA
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 4 }}>
-                      {enEspera.map((ins, idx) => (
-                        <div key={ins.id} style={{
-                          display: 'flex', alignItems: 'center', gap: 8, minWidth: 0,
-                          padding: '10px 12px', background: 'var(--bg-card)', borderRadius: 10,
-                          border: ins.player_id === yo.perfil.id ? '1px solid var(--warn-line)' : '1px solid transparent',
-                          opacity: 0.7
-                        }}>
-                          <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', width: 22, flexShrink: 0 }}>#{idx + 1}</span>
-                          <span style={{ fontSize: 15, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ins.profiles.username}</span>
-                          {ins.player_id === yo.perfil.id && (
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', letterSpacing: '0.1em', flexShrink: 0 }}>TÚ</span>
-                          )}
-                        </div>
-                      ))}
+                    <h2 className="subtitulo" style={{ margin: '28px 0 8px' }}>En espera</h2>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 16 }}>
+                      {enEspera.map((ins, idx) => <FilaInscrito key={ins.id} ins={ins} yo={ins.player_id === yo.perfil.id} puesto={idx + 1} />)}
                     </div>
                   </>
                 )}
@@ -1110,33 +994,18 @@ export default function HomePage() {
                 {/* Invitados waiting list — visible to everyone */}
                 {invitadosVisibles.length > 0 && (
                   <>
-                    <div className="mono" style={{ fontSize: 12, letterSpacing: '0.15em', color: 'var(--text-muted)', margin: '24px 0 12px' }}>
-                      {conInvitados ? `LISTA DE ESPERA — INVITADOS (${invitadosEspera.length})` : 'INVITADOS'}
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      {invitadosVisibles.map((inv) => (
-                        <div key={inv.id} style={{
-                          display: 'flex', alignItems: 'center', gap: 12,
-                          padding: '10px 16px', background: 'var(--bg-card)', borderRadius: 10,
-                          border: inv.estado === 'confirmado' ? '1px solid var(--pos-line)' : '1px solid transparent',
-                          opacity: inv.estado === 'espera' ? 0.7 : 1,
-                        }}>
-                          <span className="mono" style={{
-                            fontSize: 12, width: 20,
-                            color: inv.estado === 'confirmado' ? 'var(--pos)' : 'var(--amber)',
-                          }}>
-                            {inv.estado === 'confirmado' ? '✓' : `#${invitadosEspera.findIndex(i => i.id === inv.id) + 1}`}
-                          </span>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <span style={{ fontSize: 15 }}>{inv.nombre}</span>
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 8 }}>
-                              inv. de {inv.profiles.username}
-                            </span>
-                          </div>
-                          <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em', flexShrink: 0 }}>INVITADO</span>
-                        </div>
-                      ))}
-                    </div>
+                    <h2 className="subtitulo" style={{ margin: '28px 0 8px' }}>Invitados</h2>
+                    {invitadosVisibles.map(inv => (
+                      <div key={inv.id} className="fila">
+                        <span style={{ flex: 1, minWidth: 0 }}>
+                          <span style={{ fontWeight: 600 }}>{inv.nombre}</span>
+                          <span style={{ color: 'var(--text-dim)', fontSize: 14 }}> de {inv.profiles.username}</span>
+                        </span>
+                        <span style={{ flexShrink: 0, fontSize: 14, color: inv.estado === 'confirmado' ? 'var(--pos)' : 'var(--amber)' }}>
+                          {inv.estado === 'confirmado' ? 'Va' : `Espera ${invitadosEspera.findIndex(i => i.id === inv.id) + 1}.º`}
+                        </span>
+                      </div>
+                    ))}
                   </>
                 )}
               </div>
@@ -1153,19 +1022,50 @@ export default function HomePage() {
           <div style={{ marginTop: 32 }} className="fade-in">
             <EvaluationCTA
               partidoId={ultimoPartido.partido.id}
-              title="Evalúa el último partido"
-              subtitle={`${ultimoPartido.partido.dia_semana} · Anónimo · Solo toma 2 minutos`}
+              title={`Falta tu voto del ${ultimoPartido.partido.dia_semana}`}
+              subtitle="Es anónimo y toma dos minutos."
             />
           </div>
         )}
       </div>
 
       <div style={{ textAlign: 'center', padding: '32px 0 16px' }}>
-        <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.08em', opacity: 0.5 }}>
+        <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', opacity: 0.5 }}>
           v{process.env.NEXT_PUBLIC_APP_VERSION}
         </span>
       </div>
 
+    </div>
+  )
+}
+
+/** Encabezado del tiquete: día y fecha en grande, hora y cancha abajo. */
+function DatosPartido({ partido: p, etiqueta }: { partido: Partido; etiqueta: string }) {
+  const hora = formatHora12(p.hora)
+  return (
+    <>
+      <div style={{ fontWeight: 600, fontSize: 15 }}>{etiqueta}</div>
+      <h1 style={{ margin: '6px 0 0', fontSize: 'clamp(34px, 11vw, 44px)', lineHeight: 0.98, fontWeight: 800, fontStretch: '125%', letterSpacing: '-0.03em' }}>
+        <span style={{ display: 'block' }}>{p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)}</span>
+        <span style={{ fontSize: '0.8em', lineHeight: 1.1 }}>{new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}</span>
+      </h1>
+      {(hora || p.lugar) && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 16px', marginTop: 18, fontWeight: 600 }}>
+          <span>{hora}</span><span>{p.lugar}</span>
+        </div>
+      )}
+    </>
+  )
+}
+
+function FilaInscrito({ ins, yo, puesto }: { ins: Inscripcion; yo: boolean; puesto?: number }) {
+  return (
+    <div className="fila" style={{ gap: 10, minHeight: 52 }}>
+      {puesto ? <span style={{ color: 'var(--amber)', fontWeight: 700, width: 24 }}>{puesto}.º</span>
+        : <PlayerAvatar url={ins.profiles.avatar_url ?? null} username={ins.profiles.username} size={34} />}
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600, color: yo ? 'var(--primary)' : undefined }}>
+        {ins.profiles.username}
+      </span>
     </div>
   )
 }

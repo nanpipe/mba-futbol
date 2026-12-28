@@ -12,8 +12,8 @@ export function LoadingSpinner({ text = 'Cargando...', padding = 48 }: Props) {
       color: 'var(--text-muted)',
       textAlign: 'center',
       padding,
-      letterSpacing: '0.05em',
-      textTransform: 'uppercase',
+
+      
     }}>
       {text}
     </div>

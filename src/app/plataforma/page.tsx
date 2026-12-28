@@ -140,7 +140,6 @@ export default function PlataformaPage() {
   return (
     <div className="container" style={{ ...columna, gap: 16, paddingTop: 32, paddingBottom: 48 }}>
       <div className="display" style={{ fontSize: 40, lineHeight: 1 }}>Plataforma</div>
-
       <form onSubmit={crear} className="card" style={{ ...columna, padding: 16 }}>
         <div className="display" style={{ fontSize: 24 }}>Crear club</div>
         <div>
@@ -170,7 +169,7 @@ export default function PlataformaPage() {
         </button>
       </form>
 
-      {!clubes && <div className="mono pulsing" style={{ ...nota, textAlign: 'center' }}>CARGANDO...</div>}
+      {!clubes && <div className="mono pulsing" style={{ ...nota, textAlign: 'center' }}>Cargando...</div>}
       {clubes?.map(c => <TarjetaClub key={c.id} club={c} recargar={cargar} />)}
     </div>
   )

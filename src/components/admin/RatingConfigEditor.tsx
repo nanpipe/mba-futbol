@@ -85,7 +85,7 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
 
   return (
     <Card padding="20px 24px">
-      <SectionHeader title="INSIGNIAS" icon="🏅" color="var(--amber)" />
+      <SectionHeader title="Insignias" icon="🏅" color="var(--amber)" />
       <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
         Reconocimientos que los jugadores votan después del partido. Las positivas suben
         el puntaje, las negativas lo bajan y las neutrales solo decoran.
@@ -96,7 +96,7 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
           <div key={i} style={{
             display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
             padding: '10px 12px', background: 'var(--bg-card)',
-            border: '1px solid var(--border)', borderRadius: 6,
+            border: '1px solid var(--border)', borderRadius: 14,
           }}>
             <input
               type="text"
@@ -216,7 +216,7 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
 
   return (
     <Card padding="20px 24px">
-      <SectionHeader title="RANGOS DE PUNTAJE" icon="⭐" color="var(--mini)" />
+      <SectionHeader title="Rangos de puntaje" icon="⭐" color="var(--mini)" />
       <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
         Nombre que recibe cada jugador según su puntaje (1.0 a 5.0). El &quot;desde&quot; es el mínimo
         para entrar al rango; el más bajo siempre arranca en 1.0.
@@ -231,7 +231,7 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
             <div key={i} style={{
               display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
               padding: '10px 12px', background: 'var(--bg-card)',
-              border: '1px solid var(--border)', borderRadius: 6,
+              border: '1px solid var(--border)', borderRadius: 14,
             }}>
               {/* Look swatch */}
               <div style={{

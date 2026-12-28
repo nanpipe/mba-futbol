@@ -10,7 +10,6 @@ import { ThumbsRater } from '@/components/ThumbsRater'
 import { FormCenterLayout } from '@/components/FormCenterLayout'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
-import { Card } from '@/components/Card'
 
 interface Compañero {
   id: string
@@ -54,12 +53,12 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
         <div key={r.categoria} style={{
           display: 'flex', alignItems: 'center', gap: 16,
           padding: '14px 18px', background: 'var(--bg-card)',
-          border: '1px solid var(--border)', borderRadius: 6,
+          border: '1px solid var(--border)', borderRadius: 14,
         }}>
           <span style={{ fontSize: 28, flexShrink: 0 }}>{r.emoji}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', marginBottom: 2 }}>
-              {r.nombre}{r.empate && ' · EMPATE'}
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 2 }}>
+              {r.nombre}{r.empate && ' · Empate'}
             </div>
             <div style={{ fontSize: 16, fontWeight: 600 }}>{r.ganador}</div>
           </div>
@@ -75,20 +74,20 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
       {sinDueño.length > 0 && (
         <>
           <div className="mono" style={{
-            fontSize: 12, letterSpacing: '0.1em', color: 'var(--text-dim)',
+            fontSize: 12, color: 'var(--text-dim)',
             marginTop: 12, marginBottom: 2,
           }}>
-            SIN ASIGNAR
+            Sin asignar
           </div>
           {sinDueño.map(r => (
             <div key={r.categoria} style={{
               display: 'flex', alignItems: 'center', gap: 16,
               padding: '12px 18px', background: 'transparent',
-              border: '1px dashed var(--border)', borderRadius: 6, opacity: 0.75,
+              border: '1px dashed var(--border)', borderRadius: 14, opacity: 0.75,
             }}>
               <span style={{ fontSize: 22, flexShrink: 0, filter: 'grayscale(1)' }}>{r.emoji}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', marginBottom: 2 }}>{r.nombre}</div>
+                <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 2 }}>{r.nombre}</div>
                 <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
                   {r.ganadores.some(g => g.revocado)
                     ? 'Quitado por un admin'
@@ -103,42 +102,6 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
 
       <Link href="/" className="btn btn-ghost" style={{ display: 'block', textAlign: 'center', marginTop: 8 }}>← Volver al inicio</Link>
     </div>
-  )
-}
-
-function PlayerChip({
-  p,
-  selected,
-  onSelect,
-}: {
-  p: Compañero
-  selected: boolean
-  onSelect: () => void
-}) {
-  return (
-    <button
-      onClick={onSelect}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        // 44 px: el mínimo para el pulgar. El borde sin elegir es el de los
-        // controles (3:1) para que el chip se lea como botón y no como texto.
-        minHeight: 44,
-        padding: '6px 14px 6px 8px',
-        borderRadius: 22,
-        background: selected ? 'var(--primary)' : 'var(--bg-card)',
-        border: `1px solid ${selected ? 'var(--primary)' : 'var(--border-light)'}`,
-        color: selected ? '#000' : 'var(--text)',
-        cursor: 'pointer',
-        fontSize: 14,
-        fontWeight: selected ? 600 : 400,
-        transition: 'all 0.15s',
-      }}
-    >
-      <PlayerAvatar url={p.avatar_url} username={p.username} size={28} borderColor="rgba(255,255,255,0.1)" />
-      {p.username}
-    </button>
   )
 }
 
@@ -171,6 +134,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   const NO_APLICA = '__no_aplica__'
   const [partido, setPartido] = useState<{ fecha: string; dia_semana: string } | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [paso, setPaso] = useState(0)
   const [mensaje, setMensaje] = useState('')
   const [fallo, setFallo] = useState(false)
   const [votosFinales, setVotosFinales] = useState(0)
@@ -279,7 +243,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
 
   if (estado === 'loading') return (
     <FormCenterLayout>
-      <LoadingSpinner text="CARGANDO..." />
+      <LoadingSpinner text="Cargando..." />
     </FormCenterLayout>
   )
 
@@ -313,8 +277,8 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-          <span className="display" style={{ fontSize: 18 }}>RECONOCIMIENTOS</span>
+          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← Inicio</Link>
+          <span className="display" style={{ fontSize: 18 }}>Reconocimientos</span>
           {partido && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
         </div>
       </nav>
@@ -340,8 +304,8 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-          <span className="display" style={{ fontSize: 18 }}>RECONOCIMIENTOS</span>
+          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← Inicio</Link>
+          <span className="display" style={{ fontSize: 18 }}>Reconocimientos</span>
           {partido && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
         </div>
       </nav>
@@ -362,168 +326,86 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
     </div>
   )
 
+  // Una pregunta por pantalla y, al final, los pulgares.
+  const totalPasos = badges.length + (conPulgares ? 1 : 0)
+  const cat = badges[paso] as Badge | undefined
+  const ultimo = paso >= totalPasos - 1
+  const nada = votosCount + thumbsCount === 0
+  const ir = (n: number) => { setPaso(n); window.scrollTo(0, 0) }
+
   return (
-    <div style={{ minHeight: '100vh', paddingBottom: 100 }}>
-      {/* Nav */}
-      <nav style={{
-        borderBottom: '1px solid var(--border)', padding: '16px 0',
-        position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 10,
-      }}>
-        <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-            <span className="display" style={{ fontSize: 18 }}>RECONOCIMIENTOS</span>
+    <div style={{ minHeight: '100vh', paddingBottom: 'calc(110px + env(safe-area-inset-bottom))' }}>
+      <div className="container" style={{ paddingTop: 16, maxWidth: 560 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
+          {paso === 0
+            ? <Link href="/" aria-label="Volver al inicio" style={botonAtras}>{flechaAtras}</Link>
+            : <button onClick={() => ir(paso - 1)} aria-label="Pregunta anterior" style={botonAtras}>{flechaAtras}</button>}
+          <div aria-hidden style={{ flex: 1, display: 'flex', gap: 5 }}>
+            {Array.from({ length: totalPasos }, (_, i) => (
+              <div key={i} style={{ flex: 1, height: 6, borderRadius: 3, background: i <= paso ? 'var(--primary)' : 'var(--border)' }} />
+            ))}
           </div>
-          {partido && (
-            <div className="mono nav-hide-sm" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0, whiteSpace: 'nowrap' }}>
-              {partido.dia_semana} {new Date(partido.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })}
-            </div>
-          )}
-        </div>
-      </nav>
-
-      <div className="container" style={{ paddingTop: 32, maxWidth: 560 }}>
-
-        {/* Subtitle + progress */}
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 28, lineHeight: 1.7 }}>
-          Vota por un compañero en cada categoría. Es anónimo y opcional.{' '}
-          <span style={{ color: votosCount > 0 ? 'var(--primary)' : 'var(--text-dim)' }}>
-            {votosCount}/{badges.length} votadas.
-          </span>
-          {progreso && (
-            <span style={{ color: 'var(--text-muted)', marginLeft: 8 }}>
-              · {progreso.votaron}/{progreso.total} jugadores votaron
-            </span>
-          )}
+          <span style={{ fontWeight: 600, fontSize: 15 }}>{paso + 1} de {totalPasos}</span>
         </div>
 
-        {/* Cuándo cierra. Antes no se decía en ninguna parte: el jugador abría
-            la pantalla sin saber que tenía horas, no días, y que no votar le
-            cuesta puntaje si la votación se queda corta. */}
-        {partido && (
-          <div className="mono" style={{
-            fontSize: 12, lineHeight: 1.7, marginBottom: 24,
-            padding: '12px 14px', borderRadius: 10,
-            background: 'var(--bg-card)', border: '1px solid var(--border)',
-          }}>
-            <span style={{ color: 'var(--amber)' }}>⏰ Las votaciones cierran esta noche a medianoche</span>
-            <span style={{ color: 'var(--text-dim)' }}> ({cierreLegible(partido.fecha)}).</span>
-            <br />
-            <span style={{ color: 'var(--text-dim)' }}>
-              Si votan todos antes, se cierran en ese momento.
-            </span>
+        {mensaje && <div style={{ marginBottom: 20 }}><ErrorAlert message={mensaje} /></div>}
+
+        {/* Cuándo cierra: sin esto nadie sabe que tiene horas y no días. */}
+        {paso === 0 && partido && (
+          <div style={{ fontSize: 15, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.5 }}>
+            Es anónimo. Cierra a la medianoche, {cierreLegible(partido.fecha)}, o antes, si votan todos
+            {progreso && <> ({progreso.votaron} de {progreso.total} ya votaron)</>}.
           </div>
         )}
 
-        {mensaje && (
-          <div style={{ marginBottom: 20 }}>
-            <ErrorAlert message={mensaje} />
-          </div>
-        )}
-
-        {/* Category cards */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {badges.map(cat => {
-            const noAplica = votos[cat.id] === NO_APLICA
-            const winner = votos[cat.id] && !noAplica
-              ? compañeros.find(c => c.id === votos[cat.id])
-              : null
-
-            return (
-              <Card
-                key={cat.id}
-                padding="16px 20px"
-                style={{
-                  border: winner ? '1px solid var(--primary-line)' : noAplica ? '1px solid var(--border-light)' : '1px solid var(--border)',
-                  transition: 'border-color 0.15s',
-                }}
-              >
-                {/* Category header */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                  <span style={{ fontSize: 26, lineHeight: 1 }}>{cat.emoji}</span>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 15, fontWeight: 500 }}>{cat.nombre}</div>
-                    {winner && (
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--primary)', letterSpacing: '0.08em', marginTop: 2 }}>
-                        ✓ {winner.username}
-                      </div>
-                    )}
-                  </div>
-                  {winner && <span style={{ color: 'var(--primary)', fontSize: 18 }}>✓</span>}
-                  {noAplica && <span className="mono" style={{ color: 'var(--text-dim)', fontSize: 12, letterSpacing: '0.08em' }}>SIN VOTO</span>}
-                </div>
-
-                {/* Player chips */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {compañeros.map(c => (
-                    <PlayerChip
-                      key={c.id}
-                      p={c}
-                      selected={votos[cat.id] === c.id}
-                      onSelect={() => toggleVoto(cat.id, c.id)}
-                    />
-                  ))}
-                  {/* Real abstention: marks the category as answered and sends no vote. */}
-                  <button
-                    onClick={() => toggleVoto(cat.id, NO_APLICA)}
-                    className="mono"
-                    style={{
-                      fontSize: 12, minHeight: 44, padding: '8px 16px', borderRadius: 999, cursor: 'pointer',
-                      background: noAplica ? 'var(--bg-elevated)' : 'none',
-                      border: `1px solid ${noAplica ? 'var(--text-dim)' : 'var(--border-light)'}`,
-                      color: noAplica ? 'var(--text-muted)' : 'var(--text-dim)',
-                    }}
-                  >
-                    No aplica
+        {cat ? (
+          <>
+            <h1 className="titulo" style={{ marginBottom: 20 }}>{cat.emoji} {cat.nombre}</h1>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+              {compañeros.map(c => {
+                const sel = votos[cat.id] === c.id
+                return (
+                  <button key={c.id} onClick={() => toggleVoto(cat.id, c.id)} aria-pressed={sel} style={{
+                    minHeight: 72, padding: 12, border: 0, borderRadius: 22, cursor: 'pointer', textAlign: 'left',
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    background: sel ? 'var(--primary)' : 'var(--bg-card)', color: sel ? 'var(--on-primary)' : 'var(--text)',
+                  }}>
+                    <PlayerAvatar url={c.avatar_url} username={c.username} size={40} />
+                    <span style={{ minWidth: 0, fontWeight: 700, fontSize: 15, overflowWrap: 'anywhere' }}>{c.username}</span>
                   </button>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-
-        {/* Thumbs: rate every teammate */}
-        {conPulgares && <div style={{ marginTop: 28 }}>
-          <div className="mono" style={{ fontSize: 12, letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 6 }}>
-            ¿CÓMO JUGARON?
-          </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 14, lineHeight: 1.6 }}>
-            Pulgar arriba o abajo a cada compañero. Anónimo y opcional.
-            {conRating && ` Cada ${thumbsPaso} 👍 le suben un escalón de rating, y cada ${thumbsPaso} 👎 se lo bajan: un pulgar suelto no mueve a nadie.`}
-          </div>
-          <ThumbsRater teammates={compañeros} values={thumbs} onSet={setThumb} />
-        </div>}
+                )
+              })}
+            </div>
+            <button onClick={() => { toggleVoto(cat.id, NO_APLICA) }} aria-pressed={votos[cat.id] === NO_APLICA} className="btn btn-ghost"
+              style={{ width: '100%', marginTop: 14, ...(votos[cat.id] === NO_APLICA ? { background: 'var(--text)', color: 'var(--nav)' } : {}) }}>
+              Nadie se lo ganó
+            </button>
+          </>
+        ) : (
+          <>
+            <h1 className="titulo" style={{ marginBottom: 10 }}>¿Cómo jugaron?</h1>
+            <div style={{ fontSize: 15, color: 'var(--text-muted)', marginBottom: 18, lineHeight: 1.5 }}>
+              Es anónimo y opcional.
+              {conRating && ` Cada ${thumbsPaso} 👍 suben un escalón el puntaje y cada ${thumbsPaso} 👎 lo bajan.`}
+            </div>
+            <ThumbsRater teammates={compañeros} values={thumbs} onSet={setThumb} />
+          </>
+        )}
       </div>
 
-      {/* Sticky send button */}
-      <div style={{
-        position: 'fixed', bottom: 0, left: 0, right: 0,
-        background: 'var(--bg)', borderTop: '1px solid var(--border)',
-        padding: '16px 24px', zIndex: 20,
-      }}>
+      <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 20, background: 'var(--nav)', padding: '12px 0 max(12px, env(safe-area-inset-bottom))' }}>
         <div className="container" style={{ maxWidth: 560 }}>
-          {(() => {
-            const total = votosCount + thumbsCount
-            return (
-              <button
-                onClick={enviar}
-                disabled={total === 0 || enviando}
-                className="btn btn-primary"
-                style={{
-                  width: '100%', justifyContent: 'center',
-                  padding: '14px', fontSize: 14,
-                }}
-              >
-                {enviando
-                  ? 'Enviando...'
-                  : total === 0
-                    ? (conPulgares ? 'Vota o califica al menos a un compañero' : 'Vota al menos en una categoría')
-                    : `Enviar evaluación (${votosCount} 🏅${conPulgares ? ` · ${thumbsCount} 👍👎` : ''})`}
-              </button>
-            )
-          })()}
+          <button onClick={ultimo ? enviar : () => ir(paso + 1)} disabled={enviando || (ultimo && nada)} className="btn btn-primary" style={{ width: '100%', minHeight: 56, fontSize: 17 }}>
+            {enviando ? 'Enviando…' : !ultimo ? (cat && !votos[cat.id] ? 'Saltar' : 'Siguiente') : nada ? 'Vota al menos por alguien' : 'Enviar mis votos'}
+          </button>
         </div>
       </div>
     </div>
   )
 }
+
+const botonAtras: React.CSSProperties = {
+  width: 44, height: 44, flexShrink: 0, border: 0, borderRadius: 22, cursor: 'pointer',
+  background: 'var(--bg-card)', color: 'var(--text)', display: 'grid', placeItems: 'center', fontSize: 20, textDecoration: 'none',
+}
+const flechaAtras = <span aria-hidden>←</span>

@@ -152,14 +152,14 @@ export default function RegistroPage() {
           <div className="display" style={{ fontSize: 48, lineHeight: 1 }}>
             {clubNombre || 'Fútbol Club'}
           </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.15em', marginTop: 8 }}>
-            CREAR CUENTA
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+            Crear cuenta
           </div>
         </div>
 
         <form onSubmit={handleRegistro} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <FormLabel label="USUARIO" />
+            <FormLabel label="Usuario" />
             <input
               type="text"
               value={username}
@@ -174,7 +174,7 @@ export default function RegistroPage() {
           </div>
 
           <div>
-            <FormLabel label="EMAIL" />
+            <FormLabel label="Email" />
             <input
               type="email"
               value={email}
@@ -189,7 +189,7 @@ export default function RegistroPage() {
           </div>
 
           <div>
-            <FormLabel label="CONTRASEÑA" />
+            <FormLabel label="Contraseña" />
             <input
               type="password"
               value={password}
@@ -201,7 +201,7 @@ export default function RegistroPage() {
           </div>
 
           <div>
-            <FormLabel label="CONFIRMAR CONTRASEÑA" />
+            <FormLabel label="Confirmar contraseña" />
             <input
               type="password"
               value={confirm}

@@ -28,8 +28,8 @@ function ChipFiltro({ activo, onClick, color, children }: {
       onClick={onClick}
       className="mono"
       style={{
-        padding: '6px 12px', fontSize: 12, cursor: 'pointer', borderRadius: 10,
-        letterSpacing: '0.06em', whiteSpace: 'nowrap',
+        minHeight: 44, padding: '6px 14px', fontSize: 14, cursor: 'pointer', borderRadius: 22,
+        whiteSpace: 'nowrap',
         border: `1px solid ${activo ? (color ?? 'var(--primary)') : 'var(--border)'}`,
         background: activo ? 'var(--bg-elevated)' : 'transparent',
         color: activo ? (color ?? 'var(--primary)') : 'var(--text-dim)',
@@ -169,7 +169,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
         {/* SUSPENDIDOS */}
         {baneados.length > 0 && (
           <div style={{ marginBottom: 40 }}>
-            <SectionHeader title="SUSPENDIDOS" count={baneados.length} color="var(--red)" />
+            <SectionHeader title="Suspendidos" count={baneados.length} color="var(--red)" />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {baneados.map(p => (
                 <div key={p.id} style={{
@@ -181,7 +181,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                       <span style={{ fontSize: 15 }}>{p.username}</span>
-                      <span className="badge badge-red">BANEADO</span>
+                      <span className="badge badge-red">Baneado</span>
                     </div>
                     <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {p.razon_ban}
@@ -208,20 +208,20 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
 
         {/* ACTIVOS */}
         <div>
-          <SectionHeader title="MIEMBROS ACTIVOS" count={activos.length} color="var(--text-muted)" />
+          <SectionHeader title="Miembros activos" count={activos.length} color="var(--text-muted)" />
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
             {usarUniforme && (
               <ChipFiltro activo={filtros.has('uniforme')} onClick={() => alternarFiltro('uniforme')}>
-                👕 UNIFORME {conUniforme}
+                👕 Uniforme {conUniforme}
               </ChipFiltro>
             )}
             <ChipFiltro activo={filtros.has('push')} color="var(--amber)" onClick={() => alternarFiltro('push')}>
-              🔔 AVISOS {conPush}
+              🔔 Avisos {conPush}
             </ChipFiltro>
             {conRating && (
               <ChipFiltro activo={porPuntaje} color="var(--mini)" onClick={() => setPorPuntaje(v => !v)}>
-                ★ MAYOR PUNTAJE
+                ★ Mayor puntaje
               </ChipFiltro>
             )}
             {(filtros.size > 0 || porPuntaje) && (
@@ -248,10 +248,8 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               const abierto = abiertoId === p.id
               return (
                 <div key={p.id} style={{
-                  background: c.fondo, borderStyle: 'solid', borderWidth: '1px 1px 1px 4px',
-                  // Un solo atajo de color: mezclar `border` y `borderLeft` hace que React los pise al abrir.
-                  borderColor: `${abierto ? c.acento : c.borde} ${abierto ? c.acento : c.borde} ${abierto ? c.acento : c.borde} ${c.acento}`,
-                  borderRadius: 10, overflow: 'hidden',
+                  background: 'var(--bg-card)', border: `1px solid ${abierto ? 'var(--primary)' : 'var(--border)'}`,
+                  borderRadius: 14, overflow: 'hidden',
                 }}>
                   {/* La fila entera es el botón: sin "Ver" y "Editar" en cada
                       renglón cabe un avatar del doble de tamaño, que es lo que
@@ -268,6 +266,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                     <PlayerAvatar url={p.avatar_url} username={p.username} size={52} />
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        {p.role !== 'player' && <span style={{ order: 1, fontSize: 13, fontWeight: 600, color: c.acento }}>{p.role === 'superadmin' ? 'Superadmin' : 'Admin'}</span>}
                         <span style={{ fontSize: 16, fontWeight: 500 }}>{p.username}</span>
                         {/* La campana solo cuando SÍ tiene avisos. El 🔕 en
                             treinta y siete filas era ruido: lo normal no
@@ -282,11 +281,11 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                       </div>}
                       {ausenteActiva(p) && (
                         <div className="mono" style={{
-                          fontSize: 12, color: 'var(--info)', letterSpacing: '0.1em', marginTop: 5,
+                          fontSize: 12, color: 'var(--info)', marginTop: 5,
                           background: 'var(--info-soft)', border: '1px solid var(--info-line)',
-                          padding: '2px 5px', borderRadius: 6, display: 'inline-block',
+                          padding: '2px 5px', borderRadius: 14, display: 'inline-block',
                         }}>
-                          ✈️ AUSENTE · {fechaCorta(p.ausente_hasta!)}
+                          ✈️ Ausente · {fechaCorta(p.ausente_hasta!)}
                         </div>
                       )}
                     </div>
@@ -332,8 +331,8 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               marginBottom: 20, padding: '14px 16px',
               background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 10,
             }}>
-              <div className="mono" style={{ fontSize: 12, letterSpacing: '0.1em', color: 'var(--text-muted)', marginBottom: 8 }}>
-                ✈️ AUSENCIA
+              <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+                ✈️ Ausencia
               </div>
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.7, marginBottom: 14 }}>
                 Para viajes o lesiones. Mientras esté ausente:<br />
@@ -349,7 +348,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                 </div>
               )}
 
-              <FormLabel label="AUSENTE HASTA" />
+              <FormLabel label="Ausente hasta" />
               <input type="date" value={ausenciaHasta} min={hoy} max={maxAusencia} onChange={e => setAusenciaHasta(e.target.value)} />
               <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
                 Empieza hoy. Máximo {AUSENCIA_MAX_DIAS} días.
@@ -385,7 +384,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                   <span style={{ fontSize: 16, lineHeight: 1 }}>👕</span>
                   {editModal.uniform ? (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', letterSpacing: '0.1em', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 6 }}>UNIFORME</span>
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 14 }}>Uniforme</span>
                   ) : (
                     <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Sin uniforme</span>
                   )}
@@ -406,12 +405,11 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               </button>
             )}
             <button onClick={cerrarEdit} className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center' }}>Cerrar</button>
-
             {/* Danger zone — no aplica a admins: el API rechaza suspenderlos y
                 eliminarlos, así que mostrar los botones sería mentir. */}
             {!isPrivileged(editModal.role) && (
             <div style={{ marginTop: 28, borderTop: '1px solid var(--neg-deep)', paddingTop: 20 }}>
-              <SectionHeader title="ZONA DE RIESGO" color="var(--red)" />
+              <SectionHeader title="Zona de riesgo" color="var(--red)" />
 
               {!editModal.baneado && (
                 <div style={{ marginBottom: 14 }}>
@@ -425,7 +423,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                   {editSuspenderOpen && (
                     <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--neg-bg)', border: '1px solid var(--neg-deep)', borderRadius: 10, padding: 14 }}>
                       <div>
-                        <FormLabel label="RAZÓN" />
+                        <FormLabel label="Razón" />
                         <input type="text" value={editBanRazon} onChange={e => setEditBanRazon(e.target.value)} placeholder="Multa pendiente, no asistió..." />
                       </div>
                       <div>
@@ -445,7 +443,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                 <button
                   onClick={() => { setEditDeleteOpen(o => !o); setEditSuspenderOpen(false); setEditDeleteConfirm('') }}
                   className="mono"
-                  style={{ fontSize: 12, padding: '8px 16px', width: '100%', textAlign: 'center', background: 'none', border: '1px solid var(--neg-line)', borderRadius: 10, color: 'var(--red)', cursor: 'pointer', letterSpacing: '0.08em' }}
+                  style={{ fontSize: 12, padding: '8px 16px', width: '100%', textAlign: 'center', background: 'none', border: '1px solid var(--neg-line)', borderRadius: 10, color: 'var(--red)', cursor: 'pointer', }}
                 >
                   {editDeleteOpen ? '↑ Cancelar' : 'Eliminar jugador permanentemente'}
                 </button>
@@ -454,7 +452,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                     <p className="mono" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 12, lineHeight: 1.5 }}>
                       Esta acción es <strong>irreversible</strong>. Se eliminará la cuenta y todas sus inscripciones históricas.
                     </p>
-                    <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>
+                    <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
                       Escribe <strong style={{ color: 'var(--red)' }}>{editModal.username}</strong> para confirmar
                     </label>
                     <input

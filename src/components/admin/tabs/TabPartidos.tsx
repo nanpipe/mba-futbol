@@ -427,7 +427,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                     <div style={{ fontSize: 15, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       {ins.profiles.username}
                       {ins.added_by_profile && (
-                        <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', background: 'var(--warn-soft)', border: '1px solid #78350f', borderRadius: 6, padding: '1px 5px', letterSpacing: '0.05em' }}>
+                        <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', background: 'var(--warn-soft)', border: '1px solid #78350f', borderRadius: 14, padding: '1px 5px', }}>
                           por {ins.added_by_profile.username}
                         </span>
                       )}
@@ -447,9 +447,9 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                         accionAdminLocal('mover_espera', { player_id: ins.profiles.id, partido_id: ins.partido_id })
                       }}
                       className="mono"
-                      style={{ fontSize: 12, color: 'var(--amber)', background: 'none', border: 'none', cursor: 'pointer', letterSpacing: '0.05em' }}
+                      style={{ fontSize: 12, color: 'var(--amber)', background: 'none', border: 'none', cursor: 'pointer', }}
                     >
-                      EN ESPERA
+                      En espera
                     </button>
                   )}
                   {ins.estado === 'espera' && (
@@ -468,9 +468,9 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                         }
                       }}
                       className="mono"
-                      style={{ fontSize: 12, color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer', letterSpacing: '0.05em' }}
+                      style={{ fontSize: 12, color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer', }}
                     >
-                      PROMOVER
+                      Promover
                     </button>
                   )}
                   <button
@@ -479,9 +479,9 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                       accionAdminLocal('remover_partido', { player_id: ins.profiles.id, partido_id: ins.partido_id })
                     }}
                     className="mono"
-                    style={{ fontSize: 12, color: 'var(--red)', background: 'none', border: 'none', cursor: 'pointer', letterSpacing: '0.05em' }}
+                    style={{ fontSize: 12, color: 'var(--red)', background: 'none', border: 'none', cursor: 'pointer', }}
                   >
-                    REMOVER
+                    Remover
                   </button>
                 </div>
               </div>
@@ -504,9 +504,9 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                 <button
                   onClick={() => confirmarInvitado(inv.id, true)}
                   className="mono"
-                  style={{ fontSize: 12, color: 'var(--red)', background: 'none', border: 'none', cursor: 'pointer', letterSpacing: '0.05em' }}
+                  style={{ fontSize: 12, color: 'var(--red)', background: 'none', border: 'none', cursor: 'pointer', }}
                 >
-                  REMOVER
+                  Remover
                 </button>
               </div>
             ))}
@@ -567,7 +567,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
       <div id="tab-partidos" className="fade-in">
         <div style={{ maxWidth: 720 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <SectionHeader title="Próximos Partidos" />
+            <SectionHeader title="Próximos partidos" />
             <button
               onClick={() => {
                 // Seed form with this club's game-config defaults
@@ -628,7 +628,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="display" style={{ fontSize: 18, color: abierto ? 'var(--primary)' : 'var(--text)' }}>
-                        {p.dia_semana.toUpperCase()}
+                        {p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)}
                         {p.tipo === 'minitorneo' && <span style={{ fontSize: 12, marginLeft: 6, verticalAlign: 'middle' }}>🟣</span>}
                         {/* Este día se repite solo: el siguiente ya está (o va
                             a estar) creado sin que nadie lo toque. */}
@@ -731,7 +731,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                             recordatorio {fechaHoraCO(programaRecordatorio(p).cuando)}.
                           </div>
                           <div>
-                            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>NOTIF. APERTURA</label>
+                            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Notif. apertura</label>
                             <input
                               type="datetime-local"
                               value={editNotifAperturaAt}
@@ -740,7 +740,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                             />
                           </div>
                           <div>
-                            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>NOTIF. RECORDATORIO</label>
+                            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Notif. recordatorio</label>
                             <input
                               type="datetime-local"
                               value={editNotifRecordatorioAt}
@@ -855,7 +855,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                       borderRadius: 10,
                       background: agregarEstado === e ? (e === 'confirmado' ? 'var(--pos-soft)' : 'var(--warn-bg)') : 'none',
                       color: agregarEstado === e ? (e === 'confirmado' ? 'var(--pos)' : 'var(--amber)') : 'var(--text-muted)',
-                      cursor: 'pointer', fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase',
+                      cursor: 'pointer', fontSize: 12, 
                     }}
                   >
                     {e}
@@ -942,8 +942,8 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                 </div>
               </div>
               <div>
-                <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', display: 'block', marginBottom: 8 }}>
-                  CUPOS {nuevoTipo === 'minitorneo' && <span style={{ color: 'var(--mini)' }}>(3 × 7)</span>}
+                <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
+                  Cupos {nuevoTipo === 'minitorneo' && <span style={{ color: 'var(--mini)' }}>(3 × 7)</span>}
                 </label>
                 <input type="number" min="1" max="30" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
               </div>
@@ -994,7 +994,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
           <Card style={{ width: '100%', maxWidth: 400, maxHeight: '90vh', overflowY: 'auto' }} padding={24}>
             <h3 className="display" style={{ fontSize: 24, marginBottom: 8 }}>Editar partido</h3>
             <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 24 }}>
-              {editPartidoModal.dia_semana.toUpperCase()} · {editPartidoModal.fecha}
+              {editPartidoModal.dia_semana} · {editPartidoModal.fecha}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>

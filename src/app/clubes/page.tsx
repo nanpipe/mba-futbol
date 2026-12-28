@@ -60,7 +60,7 @@ export default function ClubesPage() {
         </div>
 
         {!datos && !error && (
-          <div className="mono pulsing" style={{ ...nota, textAlign: 'center' }}>CARGANDO...</div>
+          <div className="mono pulsing" style={{ ...nota, textAlign: 'center' }}>Cargando...</div>
         )}
 
         {datos?.estado === 'pendiente' && datos.club && (

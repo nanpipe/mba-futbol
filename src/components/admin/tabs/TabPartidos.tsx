@@ -627,7 +627,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                     }}
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="display" style={{ fontSize: 18, letterSpacing: '0.05em', color: abierto ? 'var(--primary)' : 'var(--text)' }}>
+                      <div className="display" style={{ fontSize: 18, color: abierto ? 'var(--primary)' : 'var(--text)' }}>
                         {p.dia_semana.toUpperCase()}
                         {p.tipo === 'minitorneo' && <span style={{ fontSize: 12, marginLeft: 6, verticalAlign: 'middle' }}>🟣</span>}
                         {/* Este día se repite solo: el siguiente ya está (o va

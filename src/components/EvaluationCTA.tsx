@@ -8,7 +8,7 @@ export function EvaluationCTA({ partidoId, title, subtitle }: { partidoId: strin
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
           <span style={{ fontSize: 20 }}>📊</span>
-          <span className="display" style={{ fontSize: 18, letterSpacing: '0.05em' }}>{title}</span>
+          <span className="display" style={{ fontSize: 18 }}>{title}</span>
         </div>
         <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
           {subtitle}

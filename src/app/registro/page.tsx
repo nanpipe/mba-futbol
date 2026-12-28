@@ -149,7 +149,7 @@ export default function RegistroPage() {
     <FormCenterLayout>
       <div style={{ padding: '40px 0' }}>
         <div style={{ marginBottom: 48, textAlign: 'center' }}>
-          <div className="display" style={{ fontSize: 48, letterSpacing: '0.05em', lineHeight: 1 }}>
+          <div className="display" style={{ fontSize: 48, lineHeight: 1 }}>
             {clubNombre || 'Fútbol Club'}
           </div>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.15em', marginTop: 8 }}>

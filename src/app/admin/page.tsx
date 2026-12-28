@@ -144,7 +144,7 @@ export default function AdminPage() {
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, whiteSpace: 'nowrap' }}>
             <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-            <span className="display" style={{ fontSize: 20, letterSpacing: '0.1em', color: 'var(--amber)' }}>ADMIN</span>
+            <span className="display" style={{ fontSize: 20, color: 'var(--amber)' }}>ADMIN</span>
           </div>
           <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.08em', minWidth: 0, textAlign: 'right' }}>{(club?.nombre ?? 'FÚTBOL CLUB').toUpperCase()}</span>
         </div>

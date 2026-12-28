@@ -12,7 +12,7 @@ const nombres = ['pipes22','alexis16','guerrero44','juli9','jbravo30','marin5','
 const roles = { 'pipes22':'superadmin', 'juli9':'admin', 'jbravo30':'admin' }
 const hab = [3.42,3.18,2.96,3.61,3.05,2.88,3.27,3.12,2.74,3.33,3.0,2.91,3.08,2.82,2.69,3.5,3.0,3.15]
 const profiles = nombres.map((u, i) => ({
-  id: uid(i + 1), club_id: CLUB, username: u, email: `${u}@ejemplo.co`,
+  id: uid(i + 1), user_id: uid(i + 1), club_id: CLUB, clubs: { slug: 'mba', nombre: 'MBA FC' }, username: u, email: `${u}@ejemplo.co`,
   role: roles[u] ?? 'player', baneado: false, aprobado: i !== 17, uniform: i % 3 !== 0,
   fecha_liberacion: null, razon_ban: null, ip_registro: '1.1.1.1', created_at: `2026-0${(i % 8) + 1}-10T12:00:00Z`,
   avatar_url: null, habilidad: hab[i], posicion: i === 5 ? 'portero' : ['defensa','medio','delantero'][i % 3],
@@ -84,7 +84,7 @@ function rating_events() {
 }
 const activity_log = () => Array.from({ length: 12 }, (_, i) => ({ id: uid(4000 + i), club_id: CLUB, user_id: profiles[i % 5].id, username: profiles[i % 5].username, accion: ['inscripcion','cancelar_inscripcion','guardar_setting','login','voto'][i % 5], detalles: { partido: '2026-11-03' }, ip: '1.1.1.1', created_at: `2026-11-01T1${i % 10}:0${i % 6}:00Z` }))
 const push_subscriptions = () => profiles.slice(0, 10).map(p => ({ id: p.id, player_id: p.id, club_id: CLUB, endpoint: 'x' }))
-const clubs = () => [{ id: CLUB, nombre: 'MBA FC', slug: 'mbafc', timezone: 'America/Bogota', plan: 'free', subscription_status: 'active', ciudad: 'Bogotá', logo_url: null, color_primary: '#22c55e', dias_juego: ['martes'], hora_default: '19:00', hora_apertura_default: '10:00', dias_antes_apertura_default: 2 }]
+const clubs = () => [{ id: CLUB, nombre: 'MBA FC', slug: 'mba', timezone: 'America/Bogota', plan: 'free', subscription_status: 'active', ciudad: 'Bogotá', logo_url: null, color_primary: '#22c55e', dias_juego: ['martes'], hora_default: '19:00', hora_apertura_default: '10:00', dias_antes_apertura_default: 2 }]
 
 // ── Escenario 'wrapped': una temporada entera inventada ──────────────────────
 // 24 partidos de agosto a diciembre, resultados al azar pero siempre los mismos
@@ -138,7 +138,7 @@ function TEMPORADA() {
   return t
 }
 
-const TABLES = { profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], alineacion_votos: () => [], invitados_guardados: () => [], player_knowledge: () => [], balancer_feedback: () => [] }
+const TABLES = { profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], alineacion_votos: () => [], invitados_guardados: () => [], player_knowledge: () => [], balancer_feedback: () => [] }
 
 function parseVal(v) {
   if (v === 'null') return null; if (v === 'true') return true; if (v === 'false') return false

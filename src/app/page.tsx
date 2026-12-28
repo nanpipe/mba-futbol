@@ -619,7 +619,7 @@ export default function HomePage() {
 
   const nombreBarra = (
     <span className="display" style={{
-      fontSize: 24, letterSpacing: '0.08em',
+      fontSize: 20,
       minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
     }}><NombreClub nombre={club.nombre} /></span>
   )
@@ -635,9 +635,8 @@ export default function HomePage() {
             </Link>
           ) : nombreBarra}
           {/* Todo lo de la derecha mide 44 px de alto: es el mínimo para el
-              pulgar. Antes eran 28 px uno al lado del otro, y "Salir" quedaba
-              pegado al avatar (ahora vive en Mi perfil). La campana va sin
-              texto para que el nombre del club no se corte a "M". */}
+              pulgar. La campana va sin texto para que quepa el nombre del club.
+              Perfil e historial viven en el menú de abajo (MenuInferior). */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
             {(profile?.role === 'admin' || profile?.role === 'superadmin') && (
               <Link href="/admin" className="mono" style={{ fontSize: 12, color: 'var(--accent)', letterSpacing: '0.08em', textDecoration: 'none', minHeight: 44, padding: '0 8px', display: 'flex', alignItems: 'center' }}>
@@ -649,14 +648,6 @@ export default function HomePage() {
                 🔔
               </button>
             )}
-            {/* Profile avatar + username → /perfil */}
-            <Link href="/perfil" aria-label="Mi perfil" style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none', minHeight: 44, minWidth: 44, justifyContent: 'center' }}>
-              {/* Era una tercera copia a mano del avatar, con su propio
-                  respaldo por inicial y sin manejo de error. Se usa el
-                  componente, que ya pinta el dorsal y aguanta una foto rota. */}
-              <PlayerAvatar url={profile?.avatar_url ?? null} username={profile?.username ?? ''} size={34} />
-              <span className="mono nav-hide-sm" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{profile?.username}</span>
-            </Link>
           </div>
         </div>
       </nav>
@@ -1173,16 +1164,7 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* Pie: historial + versión.
-          El historial va aquí y no dentro del bloque del último partido, que
-          es donde estaba: ese bloque no se pinta si no hay partido reciente
-          con foto o reconocimientos, ni el día del partido pasada la hora
-          promo, así que en esos días la pantalla era inalcanzable. El pie se
-          pinta siempre. */}
-      <div style={{ textAlign: 'center', padding: '32px 0 16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-        <Link href="/historial" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.08em', textDecoration: 'none' }}>
-          📋 VER HISTORIAL →
-        </Link>
+      <div style={{ textAlign: 'center', padding: '32px 0 16px' }}>
         <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.08em', opacity: 0.5 }}>
           v{process.env.NEXT_PUBLIC_APP_VERSION}
         </span>
@@ -1205,7 +1187,7 @@ function Header({ club }: { club?: import('@/hooks/useClub').ClubInfo }) {
   const lines = nombre.split(' ')
   return (
     <div>
-      <div className="display" style={{ fontSize: 64, lineHeight: 0.9, letterSpacing: '0.03em' }}>
+      <div className="display" style={{ fontSize: 64, lineHeight: 0.9 }}>
         {lines.map((line, i) => (
           <span key={i}>
             {i === 1 ? <span style={{ color: 'var(--primary)' }}>{line}</span> : line}

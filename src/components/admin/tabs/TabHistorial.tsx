@@ -569,7 +569,7 @@ export function TabHistorial({ active, clubId }: Props) {
                   <div>
                     {/* En verde: es lo que separa un partido del siguiente en
                         una lista larga, y en gris se perdía entre el resto. */}
-                    <div className="display" style={{ fontSize: 20, letterSpacing: '0.05em', color: 'var(--primary)' }}>
+                    <div className="display" style={{ fontSize: 20, color: 'var(--primary)' }}>
                       {p.dia_semana.toUpperCase()}
                       {esMinitorneo && <span style={{ fontSize: 12, marginLeft: 6, verticalAlign: 'middle' }}>🟣</span>}
                       <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 10 }}>

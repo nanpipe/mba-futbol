@@ -55,7 +55,7 @@ export default function ClubesPage() {
   return (
     <FormCenterLayout>
       <div style={{ padding: '40px 0', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div className="display" style={{ fontSize: 40, letterSpacing: '0.05em', lineHeight: 1, textAlign: 'center', marginBottom: 16 }}>
+        <div className="display" style={{ fontSize: 40, lineHeight: 1, textAlign: 'center', marginBottom: 16 }}>
           Tus clubes
         </div>
 

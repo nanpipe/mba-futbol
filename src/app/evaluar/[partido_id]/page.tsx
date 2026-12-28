@@ -314,7 +314,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-          <span className="display" style={{ fontSize: 18, letterSpacing: '0.08em' }}>RECONOCIMIENTOS</span>
+          <span className="display" style={{ fontSize: 18 }}>RECONOCIMIENTOS</span>
           {partido && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
         </div>
       </nav>
@@ -341,7 +341,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-          <span className="display" style={{ fontSize: 18, letterSpacing: '0.08em' }}>RECONOCIMIENTOS</span>
+          <span className="display" style={{ fontSize: 18 }}>RECONOCIMIENTOS</span>
           {partido && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
         </div>
       </nav>
@@ -372,7 +372,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
         <div className="container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-            <span className="display" style={{ fontSize: 18, letterSpacing: '0.08em' }}>RECONOCIMIENTOS</span>
+            <span className="display" style={{ fontSize: 18 }}>RECONOCIMIENTOS</span>
           </div>
           {partido && (
             <div className="mono nav-hide-sm" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0, whiteSpace: 'nowrap' }}>

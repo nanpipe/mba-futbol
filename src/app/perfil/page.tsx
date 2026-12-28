@@ -352,8 +352,7 @@ export default function PerfilPage() {
     <div style={{ minHeight: '100vh', paddingBottom: 80 }}>
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none', minHeight: 44, display: 'flex', alignItems: 'center' }}>← INICIO</Link>
-          <span className="display" style={{ fontSize: 20, letterSpacing: '0.1em' }}>MI PERFIL</span>
+          <h1 className="display" style={{ fontSize: 26, lineHeight: 1.2 }}>Yo</h1>
         </div>
       </nav>
 
@@ -385,7 +384,7 @@ export default function PerfilPage() {
           />
 
           <div style={{ textAlign: 'center' }}>
-            <div className="display" style={{ fontSize: 22, letterSpacing: '0.05em' }}>{profile?.username}</div>
+            <div className="display" style={{ fontSize: 22 }}>{profile?.username}</div>
             <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
               {(profile?.posiciones?.length ? profile.posiciones : [profile?.posicion ?? 'cualquiera'])
                 .map(p => `${posicionEmoji(p)} ${p}`).join('  ·  ')}
@@ -422,15 +421,15 @@ export default function PerfilPage() {
         <Card padding="16px 20px" style={{ marginBottom: 28, display: 'flex', gap: 0 }}>
           <div style={{ flex: 1, textAlign: 'center', borderRight: '1px solid var(--border)' }}>
             <div className="display" style={{ fontSize: 28, color: 'var(--primary)' }}>{totalMatches}</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>PARTIDOS</div>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Partidos</div>
           </div>
           {moduloActivo(club.settings, 'usar_votacion') && <div style={{ flex: 1, textAlign: 'center', borderRight: '1px solid var(--border)' }}>
             <div className="display" style={{ fontSize: 28, color: 'var(--amber)' }}>{badges.length}</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>RECONOCIMIENTOS</div>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Reconocimientos</div>
           </div>}
           {moduloActivo(club.settings, 'usar_rating') && <div style={{ flex: 1, textAlign: 'center' }}>
             <div className="display" style={{ fontSize: 28 }}>★{formatRating(profile?.habilidad)}</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', letterSpacing: '0.1em' }}>
+            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
               {ratingTierStyle(profile?.habilidad ?? 3, club?.tiers).label}
             </div>
           </div>}

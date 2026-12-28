@@ -12,7 +12,7 @@ const ME = '00000000-0000-4000-8000-000000000001'
 const JWT = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: ME, exp: 4102444800, role: 'authenticated', aud: 'authenticated' })}.sig`
 const session = { access_token: JWT, refresh_token: 'r', expires_in: 31536000, expires_at: 4102444800, token_type: 'bearer', user: { id: ME, aud: 'authenticated', role: 'authenticated', email: 'pipes22@ejemplo.co', app_metadata: {}, user_metadata: {} } }
 
-const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' })
+const b = await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/pw-browsers/chromium' })
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'es-CO', timezoneId: 'America/Bogota' })
 await ctx.addCookies([{ name: 'sb-localhost-auth-token', value: 'base64-' + b64(session), domain: 'localhost', path: '/' }])
 await ctx.addInitScript(() => { Object.defineProperty(window.navigator, 'standalone', { get: () => true }) })
@@ -23,7 +23,10 @@ const p = await ctx.newPage()
 const errs = []
 p.on('pageerror', e => errs.push(String(e)))
 p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)) })
-await p.goto('http://localhost:3000' + ruta, { waitUntil: 'networkidle', timeout: 90000 })
+await p.goto('http://localhost:3000' + ruta, { waitUntil: 'load', timeout: 60000 })
+// Con tope: un antivirus puede dejar una conexión abierta y la red nunca queda quieta.
+await p.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {})
+await p.evaluate(() => document.fonts.ready.then(() => {}))
 await p.waitForTimeout(1500)
 if (acciones) { await eval(`(async () => { ${acciones} })()`); await p.waitForTimeout(1500) }
 await p.screenshot({ path: OUT + out, fullPage: true })

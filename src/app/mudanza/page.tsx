@@ -48,7 +48,7 @@ export default function MudanzaPage() {
   return (
     <FormCenterLayout>
       <div style={{ padding: '32px 0' }}>
-        <h1 className="display" style={{ fontSize: 36, letterSpacing: '0.05em', lineHeight: 1.1, textAlign: 'center', margin: 0 }}>
+        <h1 className="display" style={{ fontSize: 36, lineHeight: 1.1, textAlign: 'center', margin: 0 }}>
           Nos mudamos a <span style={{ color: 'var(--primary)', whiteSpace: 'nowrap' }}>futbolmba.com</span>
         </h1>
         <p style={{ textAlign: 'center', color: 'var(--text-dim)', margin: '16px 0 24px' }}>

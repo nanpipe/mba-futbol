@@ -175,8 +175,7 @@ export default function HistorialPage() {
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0', position: 'sticky', top: 0, background: 'var(--bg)', zIndex: 30 }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← INICIO</Link>
-          <span className="display" style={{ fontSize: 18, letterSpacing: '0.08em' }}>HISTORIAL</span>
+          <h1 className="display" style={{ fontSize: 26, lineHeight: 1.2 }}>Historia</h1>
         </div>
       </nav>
 

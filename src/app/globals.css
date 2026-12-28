@@ -1,44 +1,42 @@
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap');
-
 :root {
-  /* ── Tipografía ("Cancha nocturna", docs/diseno/INFORME.md §4) ──────────
-     Texto e interfaz en la letra del sistema (SF Pro en iPhone): pesa cero
-     bytes y es la más legible a 15–17 px. Bebas solo para titulares. DM Mono
-     queda para cifras que tienen que alinearse (clase .num). */
-  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Bebas Neue', var(--font-ui);
+  /* ── Tipografía (rediseño 2027) ─────────────────────────────────────────
+     Archivo para todo; los titulares, la misma letra ancha y gruesa
+     (.display). Bebas queda solo en el Wrapped (.bebas) y DM Mono en .num. */
+  --font-ui: Archivo, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: var(--font-ui);
   --font-num: 'DM Mono', ui-monospace, monospace;
   /* Radios: cuatro, no nueve. */
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 14px;
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
   --r-pill: 999px;
   /* Mínimo para el pulgar. */
   --tap: 44px;
 
-  --bg: #080808;
-  --bg-card: #111111;
-  --bg-elevated: #1a1a1a;
+  --bg: #0c2a18;
+  --bg-card: #1f3b2a;
+  --bg-elevated: #2c4636;
+  --nav: #06150c;
   /* --border solo separa tarjetas (decorativo). --border-light es el contorno
      de inputs y controles: necesita 3:1 contra su fondo para que un campo se
      vea como campo (antes #2a2a2a, 1.2:1 — al sol no se veía). */
-  --border: #2e2e2e;
-  --border-light: #6b6b6b;
+  --border: #3e5648;
+  --border-light: #7f8f85;
   --text: #ffffff;
-  --text-muted: #a0a0a0;
+  --text-muted: #c2cac5;
   /* 5.5:1 sobre --bg-card. Era #666 (3.3:1) y es el gris más usado de la
      app, casi siempre en letra chica: explicaciones, motivos del puntaje. */
-  --text-dim: #8a8a8a;
+  --text-dim: #a3aea7;
   /* ── Marca del club (configurable: ver lib/tema.ts) ──────────────────────
      Botones principales, selección, barra de cupos, nombre del club, tu fila.
      Los valores de acá son los de MBA; el tema del club los pisa desde el
      servidor con un <style> en <head> (layout.tsx). */
-  --primary: #4ade80;
-  --primary-hover: #22c55e;
-  --on-primary: #080808;     /* texto sobre el botón principal */
-  --primary-line: #16a34a;   /* borde de algo seleccionado o de marca */
-  --primary-deep: #166534;
-  --primary-soft: #0f2d1a;   /* fondo tenue: tu fila, chip elegido */
+  --primary: #5ee596;
+  --primary-hover: #50c380;
+  --on-primary: #0c2a18;     /* texto sobre el botón principal */
+  --primary-line: #3d9562;   /* borde de algo seleccionado o de marca */
+  --primary-deep: #265c3c;
+  --primary-soft: #285339;   /* fondo tenue: tu fila, chip elegido */
   --accent: #fbbf24;         /* segundo color de marca (ADMIN, títulos del panel) */
 
   /* ── Semánticos (FIJOS, no los cambia el tema) ───────────────────────────
@@ -90,7 +88,10 @@ body {
 }
 
 /* Typography */
-.display { font-family: var(--font-display); letter-spacing: 0.05em; }
+.display { font-family: var(--font-display); font-weight: 800; font-stretch: 118%; letter-spacing: -0.02em; }
+/* El Wrapped se diagramó con la letra del sistema: con Archivo el texto pisa los botones. */
+.bebas { --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-family: var(--font-ui); }
+.bebas .display { font-family: 'Bebas Neue', var(--font-ui); font-weight: 400; font-stretch: 100%; letter-spacing: 0.05em; }
 /* .mono era la voz de toda la interfaz (430 elementos en mayúsculas mono de
    9–11 px). Ahora es la letra del sistema con cifras tabulares: etiquetas y
    números siguen alineando, pero se leen. Para mono de verdad: .num. */
@@ -131,6 +132,7 @@ input, select, textarea {
      partido, que es el que más campos tiene. Bajar de acá lo revive. */
   font-size: 16px;
   padding: 12px 16px;
+  min-height: var(--tap);
   border-radius: var(--r-md);
   width: 100%;
   max-width: 100%;
@@ -152,26 +154,23 @@ input::placeholder { color: var(--text-dim); }
   min-height: var(--tap);
   padding: 12px 24px;
   border: none;
-  border-radius: var(--r-md);
+  border-radius: var(--r-pill);
   cursor: pointer;
   font-family: var(--font-ui);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 15px;
+  font-weight: 700;
   transition: all 0.15s;
   text-decoration: none;
 }
 .btn-primary {
   background: var(--primary);
   color: var(--on-primary);
-  font-weight: 500;
 }
 .btn-primary:hover { background: var(--primary-hover); }
 .btn-ghost {
   background: transparent;
   color: var(--text-muted);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-light);
 }
 .btn-ghost:hover { border-color: var(--text-muted); color: var(--text); }
 .btn-danger {
@@ -207,7 +206,7 @@ input::placeholder { color: var(--text-dim); }
 .badge-green { background: var(--pos-soft); color: var(--pos); }
 .badge-amber { background: #2d1f0a; color: var(--amber); }
 .badge-red { background: var(--neg-soft); color: var(--red); }
-.badge-gray { background: #1a1a1a; color: var(--text-muted); }
+.badge-gray { background: var(--bg-elevated); color: var(--text-muted); }
 
 /* Dividers */
 hr { border: none; border-top: 1px solid var(--border); }
@@ -373,6 +372,23 @@ input[type="checkbox"], input[type="radio"] {
   width: auto;
   max-width: none;
   padding: 0;
+  min-height: 0;
   flex-shrink: 0;
   accent-color: var(--primary);
 }
+
+/* ── Menú de abajo (MenuInferior) ─────────────────────────────────────────
+   El hueco va aparte del menú: así ninguna página tiene que acordarse de dejar
+   espacio al final. El relleno de abajo es para la raya de inicio del iPhone. */
+.menu-inferior-hueco { height: calc(64px + max(8px, env(safe-area-inset-bottom))); }
+.menu-inferior {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  padding: 4px 8px max(8px, env(safe-area-inset-bottom));
+  background: var(--nav);
+}
+.menu-inferior a {
+  min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 13px; font-weight: 700; color: var(--text-muted); text-decoration: none;
+}
+.menu-inferior a[aria-current] { color: var(--primary); }

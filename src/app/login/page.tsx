@@ -66,7 +66,7 @@ export default function LoginPage() {
     <FormCenterLayout>
       {/* Logo */}
       <div style={{ marginBottom: 48, textAlign: 'center' }}>
-        <div className="display" style={{ fontSize: 48, letterSpacing: '0.05em', lineHeight: 1 }}>
+        <div className="display" style={{ fontSize: 48, lineHeight: 1 }}>
           {nombreLines.map((line, i) => (
             <span key={i}>
               {i === 1 ? <span style={{ color: 'var(--primary)' }}>{line}</span> : line}

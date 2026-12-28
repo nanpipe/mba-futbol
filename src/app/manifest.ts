@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
 import { headers } from 'next/headers'
 import { getTemaClub } from '@/lib/temaServidor'
-import { derivarTokens } from '@/lib/tema'
+import { derivarTokens, TEMA_DEFAULT } from '@/lib/tema'
 import { decodificarNombre } from '@/lib/club'
 
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
@@ -9,7 +9,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const nombre = decodificarNombre(h.get('x-club-nombre')) ?? 'MBA FC'
   // Android solo relee esto al reinstalar la app; el editor de colores lo avisa.
   const tema = await getTemaClub(h.get('x-club-id'))
-  const fondo = tema ? derivarTokens(tema)['--bg'] : '#0a0a0a'
+  const fondo = derivarTokens(tema ?? TEMA_DEFAULT)['--bg']
 
   return {
     name: `${nombre} — Fútbol Club`,

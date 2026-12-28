@@ -2,6 +2,8 @@
 
 Varias sesiones de Claude trabajan este repo (local en Windows y cloud). **GitHub `main` es lo único que comparten.** Esta conversación, `.env.local`, las ramas locales y la memoria de cada sesión no viajan. Si algo importa, va aquí.
 
+**Rediseño 2027 en la rama `staging`, NO en `main`.** Parte 1 hecha (2026-12-27): letra Archivo por `<link>` en el layout, fondo derivado del color del club (`fondo: 'club'` en `lib/tema.ts`), menú de abajo (`MenuInferior`). Si se tocan colores en `globals.css` o `tema.ts`, correr `npm run check:tema`. Siguen: 2) Partido y Equipos con formación y banca (necesita migración), 3) Puntaje, Historia, votación y Yo, 4) panel de admin. No pasa a `main` sin OK del usuario.
+
 Última actualización: 2026-12-26 (local — **multi-club y mudanza a `futbolmba.com`: PUBLICADO en `main` (2026-12-26 17:32 Colombia)**. `20261227` corrida; de `20261228` solo falta borrar las suscripciones push viejas, ver §5.10. No hay partidos hasta el 2027-01-07). Antes, 2026-12-09 (cloud — MBA Wrapped en `/wrapped` con mascotas animadas, cerrado: solo admins y superadmin hasta que se prenda `wrapped_publico`; sin migraciones). Antes, 2026-11-12 (local — Fondo MBA real: libro de movimientos, aportes por partido y gastos. **Las dos cosas corridas y verificadas**: la migración y la carga de los 10 meses (saldo 627.000, 7 partidos sin registrar). Antes, 2026-11-10 (cloud): la prioridad por uniforme ya no saca a nadie con equipos confirmados; 2026-11-04: rediseño y colores por club (§5.9), corrección de equipos y recálculo por partido desde el historial, modal del recorte que quedaba tapado; **sin migraciones pendientes**).
 
 ---

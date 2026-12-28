@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import './globals.css'
 import { ServiceWorkerRegistration } from '@/components/ServiceWorkerRegistration'
 import { PullToRefresh } from '@/components/PullToRefresh'
+import { MenuInferior } from '@/components/MenuInferior'
 import { getTemaClub } from '@/lib/temaServidor'
-import { cssDelTema, derivarTokens } from '@/lib/tema'
+import { cssDelTema, derivarTokens, TEMA_DEFAULT } from '@/lib/tema'
 import { decodificarNombre } from '@/lib/club'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,11 +23,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Colores del club. Viene en el HTML del servidor, así que el primer pintado
   // ya sale con ellos: sin parpadeo, incluso sin JS. Ver lib/tema.ts.
   const tema = await getTemaClub(h.get('x-club-id'))
-  const themeColor = tema ? derivarTokens(tema)['--bg'] : '#0a0a0a'
+  const themeColor = derivarTokens(tema ?? TEMA_DEFAULT)['--bg']
+
+  // Solo decide si se pinta el menú; los permisos los revisa cada ruta.
+  const conSesion = (await cookies()).getAll().some(c => /^sb-.+-auth-token/.test(c.name))
 
   return (
     <html lang="es">
       <head>
+        {/* La letra va aquí y no con @import en globals.css: el dev server lo borraba. */}
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="theme-color" content={themeColor} />
         {tema && <style id="tema-club" dangerouslySetInnerHTML={{ __html: cssDelTema(tema) }} />}
@@ -50,6 +57,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <ServiceWorkerRegistration />
         <PullToRefresh>{children}</PullToRefresh>
+        {conSesion && <MenuInferior />}
       </body>
     </html>
   )

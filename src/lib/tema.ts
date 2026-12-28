@@ -19,7 +19,7 @@
 
 export const TEMA_KEY = 'tema'
 
-export type FondoTema = 'carbon' | 'noche' | 'cancha'
+export type FondoTema = 'club' | 'carbon' | 'noche' | 'cancha'
 
 export interface Tema {
   primario: string
@@ -27,20 +27,23 @@ export interface Tema {
   fondo: FondoTema
 }
 
-/** El de MBA hoy. Con este tema no se inyecta nada: manda globals.css. */
-export const TEMA_DEFAULT: Tema = { primario: '#4ade80', acento: '#fbbf24', fondo: 'carbon' }
+/** El de MBA hoy. Con este tema no se inyecta nada: manda globals.css, que tiene
+ *  que decir lo mismo que derivarTokens(). Lo comprueba `npm run check:tema`. */
+export const TEMA_DEFAULT: Tema = { primario: '#5ee596', acento: '#fbbf24', fondo: 'club' }
 
 export const esTemaDefault = (t: Tema) =>
   t.primario === TEMA_DEFAULT.primario && t.acento === TEMA_DEFAULT.acento && t.fondo === TEMA_DEFAULT.fondo
 
+/** `club` sale del color principal: ver superficies(). Estos son los del tema por defecto. */
 export const FONDOS: Record<FondoTema, { nombre: string; bg: string; card: string; elevated: string }> = {
+  club:   { nombre: 'Color del club', bg: '#0c2a18', card: '#1f3b2a', elevated: '#2c4636' },
   carbon: { nombre: 'Carbón',       bg: '#080808', card: '#111111', elevated: '#1a1a1a' },
   noche:  { nombre: 'Azul noche',   bg: '#070b14', card: '#0f1522', elevated: '#172033' },
   cancha: { nombre: 'Verde cancha', bg: '#06100a', card: '#0d1a12', elevated: '#14251a' },
 }
 
 /** Muestras que ofrece el editor (además de "otro color"). */
-export const MUESTRAS_PRIMARIO = ['#4ade80', '#22d3ee', '#60a5fa', '#f43f5e', '#f97316', '#facc15', '#a78bfa', '#ffffff']
+export const MUESTRAS_PRIMARIO = ['#5ee596', '#22d3ee', '#60a5fa', '#f43f5e', '#f97316', '#facc15', '#a78bfa', '#ffffff']
 export const MUESTRAS_ACENTO = ['#fbbf24', '#f97316', '#f472b6', '#38bdf8', '#a3e635', '#e5e5e5']
 
 const HEX = /^#[0-9a-f]{6}$/
@@ -53,7 +56,7 @@ export function parseTema(value: unknown): Tema | null {
   const acento = typeof v.acento === 'string' ? v.acento.trim().toLowerCase() : ''
   const fondo = v.fondo
   if (!HEX.test(primario) || !HEX.test(acento)) return null
-  if (fondo !== 'carbon' && fondo !== 'noche' && fondo !== 'cancha') return null
+  if (fondo !== 'club' && fondo !== 'carbon' && fondo !== 'noche' && fondo !== 'cancha') return null
   return { primario, acento, fondo }
 }
 
@@ -114,6 +117,23 @@ export function distanciaTono(a: string, b: string): number {
   return Math.min(d, 360 - d)
 }
 
+/** hsl (tono en grados, s y l de 0 a 1) a hex. */
+function hslHex(h: number, s: number, l: number): string {
+  const a = s * Math.min(l, 1 - l)
+  return hex([0, 8, 4].map(n => {
+    const k = (n + h / 30) % 12
+    return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))
+  }))
+}
+
+/** Los tres planos del tema. Con fondo `club`, el color principal muy oscuro. */
+export function superficies(tema: Tema): { bg: string; card: string; elevated: string } {
+  if (tema.fondo !== 'club') return FONDOS[tema.fondo]
+  const { h, s } = tono(tema.primario)
+  const bg = hslHex(h, Math.min(s, 0.55), 0.105)
+  return { bg, card: mezclar(bg, '#ffffff', 0.08), elevated: mezclar(bg, '#ffffff', 0.13) }
+}
+
 // ── Tokens ──────────────────────────────────────────────────────────────────
 
 /**
@@ -121,7 +141,7 @@ export function distanciaTono(a: string, b: string): number {
  * semánticos (--pos, --red, --amber, …) no aparecen a propósito.
  */
 export function derivarTokens(tema: Tema): Record<string, string> {
-  const F = FONDOS[tema.fondo]
+  const F = superficies(tema)
   // El principal se usa como fondo de botón Y como texto (nombre del club,
   // enlaces, "TÚ"). Un solo valor para los dos: se aclara lo justo para leerse
   // como texto sobre la superficie más clara. Un azul marino sube a un azul
@@ -137,12 +157,12 @@ export function derivarTokens(tema: Tema): Record<string, string> {
     '--bg': F.bg,
     '--bg-card': F.card,
     '--bg-elevated': F.elevated,
-    // En carbón, los valores de globals.css tal cual: el fondo por defecto no
-    // debe mover un píxel. En los otros, derivados del tinte del fondo.
+    '--nav': mezclar(F.bg, '#000000', 0.5),
+    // En carbón, grises neutros. En los otros, derivados del tinte del fondo.
     '--border': carbon ? '#2e2e2e' : mezclar(F.card, '#ffffff', 0.14),
     '--border-light': carbon ? '#6b6b6b' : legible(mezclar(F.card, '#ffffff', 0.32), F.elevated, 3),
-    '--text-muted': carbon ? '#a0a0a0' : legible('#a0a0a0', F.elevated, 6),
-    '--text-dim': carbon ? '#8a8a8a' : legible('#8a8a8a', F.elevated, 4.5),
+    '--text-muted': carbon ? '#a0a0a0' : legible(mezclar(F.elevated, '#ffffff', 0.62), F.elevated, 6),
+    '--text-dim': carbon ? '#8a8a8a' : legible(mezclar(F.elevated, '#ffffff', 0.5), F.elevated, 4.5),
 
     '--primary': primary,
     '--primary-hover': mezclar(primary, '#000000', 0.15),
@@ -170,7 +190,7 @@ export interface ChequeoTema {
 
 /** Lo que el editor le muestra al superadmin. Avisan, no bloquean. */
 export function chequeosTema(tema: Tema): ChequeoTema[] {
-  const F = FONDOS[tema.fondo]
+  const F = superficies(tema)
   const t = derivarTokens(tema)
   const out: ChequeoTema[] = []
   const r = contraste(t['--on-primary'], t['--primary'])

@@ -5,7 +5,7 @@ import { Card } from '@/components/Card'
 import { SectionHeader } from '@/components/SectionHeader'
 import {
   FONDOS, MUESTRAS_ACENTO, MUESTRAS_PRIMARIO, TEMA_DEFAULT,
-  chequeosTema, derivarTokens, esTemaDefault, type FondoTema, type Tema,
+  chequeosTema, derivarTokens, esTemaDefault, superficies, type FondoTema, type Tema,
 } from '@/lib/tema'
 
 /**
@@ -80,7 +80,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
                 color: sel ? 'var(--text)' : 'var(--text-muted)',
               }}
             >
-              <span aria-hidden style={{ width: 14, height: 14, borderRadius: 7, background: FONDOS[f].card, border: '1px solid var(--border-light)' }} />
+              <span aria-hidden style={{ width: 14, height: 14, borderRadius: 7, background: superficies({ ...tema, fondo: f }).card, border: '1px solid var(--border-light)' }} />
               {FONDOS[f].nombre}
             </button>
           )
@@ -91,7 +91,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
       <Etiqueta>ASÍ SE VE</Etiqueta>
       <div style={{ ...(tokens as React.CSSProperties), background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderBottom: '1px solid var(--border)' }}>
-          <span className="display" style={{ fontSize: 20, letterSpacing: '0.1em', color: 'var(--text)' }}>
+          <span className="display" style={{ fontSize: 20, color: 'var(--text)' }}>
             {partes.join(' ')}{ultima && <> <span style={{ color: 'var(--primary)' }}>{ultima}</span></>}
           </span>
           <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', letterSpacing: '0.08em' }}>ADMIN</span>

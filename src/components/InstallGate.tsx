@@ -283,7 +283,7 @@ export function InstallInterstitial({ state }: { state: InstallState }) {
         <div style={{ fontSize: 52, lineHeight: 1 }}>📲</div>
 
         <div>
-          <div className="display" style={{ fontSize: 28, letterSpacing: '0.04em', lineHeight: 1.15 }}>
+          <div className="display" style={{ fontSize: 28, lineHeight: 1.15 }}>
             INSTALA LA APP
           </div>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', letterSpacing: '0.1em', marginTop: 8, lineHeight: 1.6 }}>
@@ -363,7 +363,7 @@ export function InstallNagModal({
         <div style={{ fontSize: 40, lineHeight: 1 }}>🔔</div>
 
         <div>
-          <div className="display" style={{ fontSize: 20, letterSpacing: '0.04em', lineHeight: 1.2 }}>
+          <div className="display" style={{ fontSize: 20, lineHeight: 1.2 }}>
             ANTES DE INSCRIBIRTE
           </div>
           <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.6 }}>

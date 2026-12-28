@@ -81,7 +81,7 @@ const ENV = {
   // Con --servir el navegador habla con Supabase, y la CSP deja pasar `localhost` pero no 127.0.0.1.
   NEXT_PUBLIC_SUPABASE_URL: SERVIR ? mock.url.replace('127.0.0.1', 'localhost') : mock.url, NEXT_PUBLIC_SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICE,
   NEXT_PUBLIC_SITE_URL: APP, NEXT_PUBLIC_APP_URL: APP, CRON_SECRET: 'cron-falso', INTERNAL_API_SECRET: 'falso',
-  RESEND_API_KEY: 're_falsa', RESEND_FROM_EMAIL: 'prueba@local.test', RESEND_BASE_URL: mock.url,
+  RESEND_API_KEY: 're_falsa', RESEND_BASE_URL: mock.url,
   NEXT_PUBLIC_PUSHER_APP_KEY: vapid.publicKey, PUSHER_APP_SECRET: vapid.privateKey, VAPID_SUBJECT: 'mailto:prueba@local.test',
 }
 { // Ninguna variable que use el código puede quedar sin valor falso.
@@ -523,6 +523,22 @@ await paso('camiseta: se guarda al crear, y editar sin mandarla no la borra', as
   assert.equal((await cual()).c, true)
   await adminA({ accion: 'editar_partido', partido_id: id, ...p, camiseta_propia: false })
   assert.equal((await cual()).c, false)
+})
+await paso('goles: no más que el marcador, solo quien jugó, y guardar reemplaza', async () => {
+  const guardar = goles => adminA({ accion: 'guardar_goles', partido_id: IA.pasado, goles })
+  await db.exec(`update partidos set goles_a=2, goles_b=1, jugado=true where id='${IA.pasado}'; delete from goles where partido_id='${IA.pasado}'`)
+  const de = async () => (await sql(`select player_id, goles from goles where partido_id='${IA.pasado}' order by goles`)).map(g => [g.player_id, g.goles])
+  assert.equal((await guardar([{ player_id: IA.jug, goles: 1 }, { player_id: IA.jug2, goles: 2 }])).status, 200)
+  assert.deepEqual(await de(), [[IA.jug, 1], [IA.jug2, 2]])
+  for (const malos of [[{ player_id: IA.jug, goles: 4 }], [{ player_id: IA.jug3, goles: 1 }], [{ player_id: IB.jug, goles: 1 }], [{ player_id: IA.jug, goles: -1 }], [{ player_id: IA.jug, goles: 1 }, { player_id: IA.jug, goles: 1 }], 'x'])
+    assert.equal((await guardar(malos)).status, 400, JSON.stringify(malos))
+  assert.deepEqual(await de(), [[IA.jug, 1], [IA.jug2, 2]])
+  assert.equal((await guardar([{ player_id: IA.jug, goles: 1 }, { player_id: IA.jug2, goles: 0 }])).status, 200)
+  assert.deepEqual(await de(), [[IA.jug, 1]])
+  assert.equal((await enA('POST', '/api/admin', { accion: 'guardar_goles', partido_id: IA.pasado, goles: [] }, 'jug')).status, 403)
+  await db.exec(`insert into app_settings (club_id, key, value) values ('${A}', 'usar_goles', 'false')`)
+  assert.equal((await enA('GET', '/api/goles', undefined, 'jug')).status, 403)
+  await db.exec(`delete from app_settings where club_id='${A}' and key='usar_goles'`)
 })
 await paso('calendario: rechaza saltos de línea y horas falsas', async () => {
   for (const q of ['fecha=2027-01-07&hora=19:00&lugar=x%0D%0AATTENDEE:y', 'fecha=2027-01-07&hora=99:00', 'fecha=ayer&hora=19:00'])

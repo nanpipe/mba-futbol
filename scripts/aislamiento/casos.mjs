@@ -28,6 +28,7 @@ export const CASOS = [
   adminGet('cierre_pendiente'),
   adminGet('perfil_jugador', I => `&player_id=${I.jug}`, { ve: 'aaa_jug' }),
   adminGet('progreso_votaciones', undefined, { ve: 'progreso' }),
+  adminGet('goles_partido', I => `&partido_id=${I.pasado}`, { ve: 'aaa_jug' }),
   adminGet('fondo', undefined, { ve: 'aaaAporte' }),
   adminGet('settings', undefined, { ve: 'aaaUbicacion' }),
 
@@ -52,6 +53,7 @@ export const CASOS = [
   adminPost('marcar_ausencia', I => ({ player_id: I.jug, hasta: fecha(5) })),
   adminPost('cerrar_partido', I => ({ partido_id: I.futuro, jugado: false })),
   adminPost('cerrar_partido', I => ({ partido_id: I.futuro, jugado: true, goles_a: 2, goles_b: 1 }), { nombre: 'POST cerrar_partido (jugado)' }),
+  adminPost('guardar_goles', I => ({ partido_id: I.pasado, goles: [{ player_id: I.jug, goles: 3 }] })),
   adminPost('registrar_resultado', I => ({ partido_id: I.pasado, goles_a: 2, goles_b: 1 })),
   adminPost('forzar_notif_apertura', I => ({ partido_id: I.futuro }), { cambia: false, espera: 409, ve: 'aviso ya salió' }),
   adminPost('abrir_evaluaciones', I => ({ partido_id: I.pasado })),
@@ -106,6 +108,7 @@ export const CASOS = [
   env('POST', 'notify', () => ({}), { q: 'super', espera: 403 }),
   env('POST', 'notify/signup', I => ({ username: I.usuario }), { q: 'jug' }),
   env('PATCH', 'perfil', () => ({ posiciones: ['defensa'] }), { q: 'jug', cambia: true }),
+  get('goles', undefined, { q: 'jug', ve: 'tabla' }),
   get('puntaje', undefined, { q: 'jug', ve: 'reglas' }),
   env('POST', 'push/subscribe', () => ({ endpoint: 'https://fcm.googleapis.com/nuevo', keys: { p256dh: 'p', auth: 'a' } }), { q: 'jug', cambia: true }),
   env('DELETE', 'push/subscribe', I => ({ endpoint: I.endpoint }), { q: 'jug', cambia: true }),

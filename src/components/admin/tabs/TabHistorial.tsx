@@ -12,6 +12,7 @@ import { ButtonGroup } from '@/components/ButtonGroup'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { fechaColombia } from '@/lib/promoHora'
 import { cierreAutomatico } from '@/lib/reconocimientos'
+import { GolesPartido } from '@/components/admin/GolesPartido'
 import { RecorteFotoModal } from '@/components/admin/RecorteFotoModal'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { CamisetaEquipo, Icono } from '@/components/Icono'
@@ -698,6 +699,11 @@ export function TabHistorial({ active, clubId }: Props) {
                         {conVotacion ? 'Sale en el inicio cuando cierra la votación.' : 'Sale en el inicio.'}
                       </div>
                     </div>
+
+                    {moduloActivo(ajustes, 'usar_goles') && !esMinitorneo && p.jugado !== false && p.goles_a != null && !loadingIns && (
+                      // La clave lo recarga si cambia el marcador o quién jugó.
+                      <GolesPartido key={`${p.goles_a}-${p.goles_b}-${inscripciones.length}`} partidoId={p.id} />
+                    )}
 
                     {/* ── Player list ── */}
                     <div>

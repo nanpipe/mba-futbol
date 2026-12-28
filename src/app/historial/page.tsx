@@ -17,6 +17,7 @@ interface PartidoHistorial extends MatchResult {
   mi_resultado: Resultado | null
   /** Cuánto subió o bajó cada quien con este partido. */
   movimientos: MovimientoPuntaje[]
+  goles: { player_id: string; username: string; goles: number }[]
 }
 
 interface Respuesta {
@@ -329,6 +330,7 @@ export default function HistorialPage() {
                   partido={p}
                   badges={p.player_badges ?? []}
                   movimientos={p.movimientos}
+                  goles={p.goles}
                   miId={miId}
                   marca={p.mi_resultado ? (
                     <span style={{ color: COLOR[p.mi_resultado] }}>

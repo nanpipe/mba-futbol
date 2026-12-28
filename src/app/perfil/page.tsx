@@ -87,6 +87,7 @@ export default function PerfilPage() {
   const [totalMatches, setTotalMatches] = useState(0)
   const [puntaje, setPuntaje] = useState<{ puesto: number; de: number; puntos: number[] } | null>(null)
   const [ganados, setGanados] = useState<number | null>(null)
+  const [goles, setGoles] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [fallo, setFallo] = useState(false)
 
@@ -199,6 +200,9 @@ export default function PerfilPage() {
     }).catch(() => {})
     fetch(`/api/historial?tam=1&jugador=${m.perfil.id}`).then(r => (r.ok ? r.json() : null))
       .then(d => setGanados(d?.ficha?.ganados ?? null)).catch(() => {})
+
+    fetch('/api/goles').then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d) setGoles(d.tabla.find((f: { id: string }) => f.id === d.mi_id)?.goles ?? 0) }).catch(() => {})
 
     setLoading(false)
   }, [supabase])
@@ -397,8 +401,8 @@ export default function PerfilPage() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 28 }}>
-          {([[totalMatches, 'Partidos'], [ganados, 'Ganados'], ...(conVotacion ? [[badges.length, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))', gap: 8, marginBottom: 28 }}>
+          {([[totalMatches, 'Partidos'], [ganados, 'Ganados'], ...(moduloActivo(club.settings, 'usar_goles') ? [[goles, 'Goles del año'] as const] : []), ...(conVotacion ? [[badges.length, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
             <div key={texto}>
               <div className="titulo">{n == null ? '—' : <Numero valor={n} />}</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>{texto}</div>

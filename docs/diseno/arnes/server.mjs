@@ -92,7 +92,8 @@ const activity_log = () => Array.from({ length: 12 }, (_, i) => ({ id: uid(4000 
 const push_subscriptions = () => profiles.slice(0, 10).map(p => ({ id: p.id, player_id: p.id, club_id: CLUB, endpoint: 'x' }))
 const clubs = () => [{ id: CLUB, nombre: 'MBA FC', slug: 'mba', timezone: 'America/Bogota', plan: 'free', subscription_status: 'active', ciudad: 'Bogotá', logo_url: null, color_primary: '#22c55e', dias_juego: ['martes'], hora_default: '19:00', hora_apertura_default: '10:00', dias_antes_apertura_default: 2 }]
 
-const TABLES = { profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], invitados_guardados: () => [] }
+const goles = () => [['juli9', 2], ['alexis16', 1], ['pipes22', 1]].map(([u, n]) => ({ club_id: CLUB, partido_id: ULT, player_id: P(u).id, goles: n, profiles: { username: u, avatar_url: null, aprobado: true, baneado: false }, partidos: { jugado: true } }))
+const TABLES = { goles, profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], invitados_guardados: () => [] }
 
 function parseVal(v) {
   if (v === 'null') return null; if (v === 'true') return true; if (v === 'false') return false

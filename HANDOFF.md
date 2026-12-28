@@ -108,7 +108,8 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261229_quitar_balanceador.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, `alineacion_votos`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
 | `20261230_formacion.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | `equipos.formacion` y `equipos.alineacion`. Va ANTES del código; el código viejo no las mira. |
 | `20261231_permisos.sql` | **staging: corrida** (2026-12-28) · **producción: pendiente** | El navegador deja de poder leer motivos de suspensión y correos de invitados; tope y tipo de las fotos; el usuario se limpia al registrarse; lo nuevo nace cerrado. Da igual antes o después del código. **No volver a correr `20261227` después.** |
-| `20270102_camiseta_por_partido.sql` | **staging: pendiente** · **producción: pendiente** | `partidos.camiseta_propia`. Va ANTES del código: el inicio pide la columna. |
+| `20270103_goles.sql` | **staging: pendiente** · **producción: pendiente** | Tabla `goles`, solo del servidor. Sin él la app funciona, pero guardar goles da error y no sale ninguno. |
+| `20270102_camiseta_por_partido.sql` | **staging: pendiente** · **producción: pendiente** | `partidos.camiseta_propia`. Sin él la app funciona, pero la casilla "Sin petos" da error al guardar. |
 | `20270101_arranque_en_3.sql` | **staging: opcional** · **producción: pendiente** | Año nuevo: en MBA, quien está bajo 3.0 sube a 3.0 (el valor viejo queda en `activity_log`). UNA vez, antes del primer partido de 2027. `recalcularRatings` ya lo respeta, pero ese cambio está en `staging`: hasta que llegue a `main`, NO usar "recalcular puntajes" en producción. |
 
 ---
@@ -231,6 +232,8 @@ Idea sin aprobar: `docs/v2-canchas.md`.
 - **Calendario** (`lib/calendario.ts`): iPhone usa `/api/calendario` (.ics, sin sesión y sin leer la base a propósito); el resto, Google Calendar.
 - **Camiseta** (`lib/camiseta.ts`): si el club exige uniforme, o el partido va "sin petos", el inicio dice qué color llevar; sin equipos confirmados, los dos. La repetición semanal no copia la casilla.
 - **Pulgares:** no mueven el puntaje si votaron menos de `reco_min_votantes` (decisión del usuario, 2026-12-28). Recalcular lo aplica también hacia atrás.
+- **Goles** (`usar_goles`, `lib/goles.ts`, `components/admin/GolesPartido.tsx`): el admin los anota tras el marcador; opcionales, sin minitorneos, sin invitados, y no mueven el puntaje. La tabla de goleadores es del año en curso.
+- **Remitente de correos:** `noreply@futbolmba.com`, fijo en `lib/email.ts`. `RESEND_FROM_EMAIL` ya no se lee y se puede borrar de Vercel. Producción sigue con el remitente viejo hasta que este código llegue a `main`: no borrar antes el dominio viejo de Resend. Supabase Auth (SMTP) tiene su propio remitente, en su panel.
 - Decidido que NO: equipos parejos automáticos. El usuario ve la app completa; el resto de `docs/investigacion-apps.md` queda sin aprobar.
 
 ## 6. Decisiones de producto vigentes

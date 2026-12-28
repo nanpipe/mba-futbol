@@ -6,7 +6,7 @@ import { moduloActivo } from '@/lib/modulos'
 import { useState } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { formatDelta, explicarMotivo } from '@/lib/puntaje'
-import { CamisetaEquipo } from '@/components/Icono'
+import { CamisetaEquipo, Icono } from '@/components/Icono'
 
 export interface MatchBadge {
   badge_id: string
@@ -154,7 +154,7 @@ export interface MatchResult {
  * Result block for a finished match: photo, winner (normal score or minitorneo
  * points) and badge winners. Used on the home page (last match) and /historial.
  */
-export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marca, movimientos: movGuardados, miId }: {
+export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marca, movimientos: movGuardados, goles, miId }: {
   titulo: string
   partido: MatchResult
   badges: MatchBadge[]
@@ -162,6 +162,8 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
   marca?: React.ReactNode
   /** Cuánto subió o bajó cada quien. Vacío mientras las votaciones no cierren. */
   movimientos?: MovimientoPuntaje[]
+  /** Goleadores del partido. */
+  goles?: { player_id: string; username: string; goles: number }[]
   /** Para resaltar la fila propia. */
   miId?: string | null
 }) {
@@ -276,6 +278,16 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
           }
           return null
         })()}
+        {!!goles?.length && !esMinitorneo && (
+          <div style={{ fontSize: 15, lineHeight: 1.5 }}>
+            <Icono n="balon" />{' '}
+            {goles.map((g, i) => (
+              <span key={g.player_id} style={g.player_id === miId ? { color: 'var(--primary)', fontWeight: 700 } : undefined}>
+                {i > 0 && ', '}{g.username}{g.goles > 1 && ` ×${g.goles}`}
+              </span>
+            ))}
+          </div>
+        )}
         {/* Los reconocimientos van en rejilla y no en una fila por categoría.
             Con cinco reconocimientos la lista medía 282 px y empujaba el resto
             del partido fuera de pantalla; así mide 126 px, medido en Chromium

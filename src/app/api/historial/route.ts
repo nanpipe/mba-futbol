@@ -123,6 +123,19 @@ async function movimientosPorPartido(
   return m
 }
 
+interface GolesDe { player_id: string; username: string; goles: number }
+
+async function golesPorPartido(admin: Admin, clubId: string, partidoIds: string[]): Promise<Map<string, GolesDe[]>> {
+  const m = new Map<string, GolesDe[]>()
+  if (partidoIds.length === 0 || !(await moduloActivoClub(admin, clubId, 'usar_goles'))) return m
+  const { data } = await admin.from('goles').select('partido_id, player_id, goles, profiles!inner(username)')
+    .eq('club_id', clubId).in('partido_id', partidoIds).order('goles', { ascending: false })
+  for (const g of (data ?? []) as unknown as { partido_id: string; player_id: string; goles: number; profiles: { username: string } }[]) {
+    m.set(g.partido_id, [...(m.get(g.partido_id) ?? []), { player_id: g.player_id, username: g.profiles.username, goles: g.goles }])
+  }
+  return m
+}
+
 export async function GET(req: NextRequest) {
   const m = await miembroActual(req); if (!m.ok) return m.res
   const { yo } = m
@@ -258,10 +271,11 @@ export async function GET(req: NextRequest) {
   const visibles = todas.slice(0, tam)
 
   const idsVisibles = visibles.map(f => f.id as string)
-  const [colores, movimientos] = await Promise.all([
+  const [colores, movimientos, goles] = await Promise.all([
     // El color de equipo de los premiados, para el punto de la tarjeta.
     coloresPorJugador(admin, clubId, idsVisibles),
     movimientosPorPartido(admin, clubId, idsVisibles),
+    golesPorPartido(admin, clubId, idsVisibles),
   ])
 
   const pagina = visibles.map(f => {
@@ -280,6 +294,7 @@ export async function GET(req: NextRequest) {
       player_badges: badges,
       mi_resultado: uno ? resultadoDeMotivos(uno.motivos) : null,
       movimientos: movimientos.get(f.id as string) ?? [],
+      goles: goles.get(f.id as string) ?? [],
     }
   })
 

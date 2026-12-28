@@ -38,7 +38,7 @@ Ojo: la frontera "eliminar jugador" se puede saltar con `rechazar_jugador` (ver 
 Entrada: botón "Panel" en el inicio (`src/app/page.tsx:613`) y fila en Yo (`src/app/perfil/page.tsx:455`). Menú inferior: **Partido, Equipos, Jugadores, Club** (con contador de pendientes en Jugadores). Arriba: "Inicio" y, dentro de Club, flecha de volver. Los mensajes de resultado duran 4 s.
 
 ### Partido (`admin/page.tsx`, `CierrePartidoCard.tsx`, `tabs/TabPartidos.tsx`)
-- Tarjeta "¿Se jugó el partido?" (también en el inicio): "Sí, se jugó", "No se jugó", marcador, foto con recorte, "Guardar resultado", "En realidad no se jugó".
+- Tarjeta "¿Se jugó el partido?" (también en el inicio): "Sí, se jugó", "No se jugó", marcador, foto con recorte, "Guardar resultado", "En realidad no se jugó". Después, "¿Quién metió los goles?" (opcional; también en Partidos jugados).
 - Fila "N personas quieren entrar" que lleva a Jugadores.
 - Etapas del próximo partido: Inscripciones (N de cupos), Equipos (lleva a Equipos), Partido (hora), Votación (si el módulo está prendido). Solo Equipos es tocable.
 - "Próximos partidos" (máximo 8, `admin/page.tsx:74`): "+ Nuevo" y una tarjeta plegable por partido con cupos, espera y hora del aviso. Abierta: Editar, Avisos, Eliminar, "Dejar de repetir" (si es de una serie), horas de apertura y recordatorio.

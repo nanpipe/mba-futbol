@@ -16,6 +16,7 @@ export const MODULOS = [
   { key: 'usar_votacion',         nombre: 'Votación',           descripcion: 'Evaluar y votar reconocimientos tras el partido',  defectoClubNuevo: true },
   { key: 'usar_pulgares',         nombre: 'Pulgares',           descripcion: 'Pulgar arriba o abajo dentro de la votación',      defectoClubNuevo: false },
   { key: 'usar_rating',           nombre: 'Puntaje',            descripcion: 'Calcular y mostrar el puntaje de cada jugador',    defectoClubNuevo: true },
+  { key: 'usar_goles',            nombre: 'Goleadores',         descripcion: 'Anotar quién metió los goles. No mueve el puntaje', defectoClubNuevo: false },
   { key: 'usar_minitorneo',       nombre: 'Minitorneo',         descripcion: 'Partidos de tres equipos',                         defectoClubNuevo: false },
   { key: 'usar_uniforme',         nombre: 'Exigir uniforme propio', descripcion: 'Quien no lo tiene va a la lista de espera. Apagado, todos entran directo y se juega con los petos de la cancha', defectoClubNuevo: false, regla: true },
   { key: 'usar_faltas',           nombre: 'Faltar baja el puntaje', descripcion: 'No inscribirse a varios partidos seguidos resta',  defectoClubNuevo: false, regla: true },

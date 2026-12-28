@@ -33,7 +33,7 @@ const PASOS: Record<Rol, Paso[]> = {
     { icono: 'mas', titulo: 'Crea el partido', texto: 'En Partido pones fecha, hora, cancha y cupos. Puedes repetirlo cada semana, y la inscripción abre sola a su hora.' },
     { icono: 'editar', titulo: 'Ajusta la lista', texto: 'Ahí mismo agregas a alguien, lo pasas a la espera o lo quitas. Si te equivocas, toca "Deshacer".' },
     { icono: 'camiseta', titulo: 'Arma los equipos', texto: 'En Equipos repartes a los inscritos, eliges la formación y tocas a dos para cambiarlos de puesto. Guarda, y confirma cuando esté listo: ahí les llega el aviso.' },
-    { icono: 'trofeo', titulo: 'Cierra el partido', texto: 'Una hora después de empezar, el panel te pregunta si se jugó. Pones el marcador y la foto, y lo demás sigue solo.' },
+    { icono: 'trofeo', titulo: 'Cierra el partido', texto: 'Una hora después de empezar, el panel te pregunta si se jugó. Pones el marcador y la foto, y lo demás sigue solo. Si quieres, anotas quién metió los goles.' },
     { icono: 'medalla', titulo: 'Sigue la votación', texto: 'En Club → Partidos jugados ves cuántos votaron y quién falta. Nunca qué votó cada quien.', si: 'usar_votacion' },
     { icono: 'reloj', titulo: 'Lesiones y viajes', texto: 'En la ficha del jugador marcas hasta cuándo está ausente: no le llegan avisos ni le cuentan las faltas.' },
     { icono: 'prohibido', titulo: 'Suspensiones', texto: 'También en la ficha, con motivo y fecha de regreso. Sale de los partidos que vienen y vuelve solo cuando se cumpla.' },

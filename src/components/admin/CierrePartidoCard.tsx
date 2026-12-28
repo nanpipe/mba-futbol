@@ -3,6 +3,7 @@
 import { moduloActivo } from '@/lib/modulos'
 import { useClub } from '@/hooks/useClub'
 import { useCallback, useEffect, useState } from 'react'
+import { GolesPartido } from '@/components/admin/GolesPartido'
 import { RecorteFotoModal } from '@/components/admin/RecorteFotoModal'
 import { CamisetaEquipo, Icono } from '@/components/Icono'
 
@@ -46,7 +47,9 @@ const scoreInput: React.CSSProperties = { width: '4rem', padding: '8px 10px', te
 const scoreLabel: React.CSSProperties = { fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }
 
 export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
-  const conVotacion = moduloActivo(useClub().settings, 'usar_votacion')
+  const ajustes = useClub().settings
+  const conVotacion = moduloActivo(ajustes, 'usar_votacion')
+  const [golesDe, setGolesDe] = useState<string | null>(null)
   const [pendiente, setPendiente] = useState<Pendiente | null>(null)
   const [golesA, setGolesA] = useState('')
   const [golesB, setGolesB] = useState('')
@@ -89,6 +92,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
         background: 'var(--pos-soft)', border: '1px solid var(--pos-line)', color: 'var(--pos)', lineHeight: 1.5,
       }}>
         {hecho}
+        {golesDe && <div style={{ color: 'var(--text)', marginTop: 16 }}><GolesPartido partidoId={golesDe} /></div>}
       </div>
     )
   }
@@ -148,6 +152,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
           : { goles_a: golesA, goles_b: golesB }),
       })
       if (!r.ok) { setError(r.error ?? 'No se pudo guardar.'); return }
+      if (!esMini && moduloActivo(ajustes, 'usar_goles')) setGolesDe(p.id)
       setHecho(r.mensaje ?? 'Resultado guardado.')
       onDone?.()
     } finally {

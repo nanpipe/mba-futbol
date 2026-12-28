@@ -14,7 +14,7 @@ const LOG_FILTERS = [
   { id: 'todos',        label: 'Todos' },
   { id: 'login',        label: 'Entradas',         match: ['login', 'registro', 'recuperar'] as const },
   { id: 'inscripcion',  label: 'Inscripción',   match: ['inscripcion', 'baja_partido', 'invitado', 'bumped_espera', 'agregar_jugador_partido'] as const },
-  { id: 'partido',      label: 'Partido',       match: ['crear_partido', 'editar_partido', 'eliminar_partido', 'registrar_resultado', 'forzar_notif_apertura', 'abrir_evaluaciones', 'guardar_equipos', 'confirmar_equipos', 'resetear_equipos', 'partido_jugado', 'partido_no_jugado', 'cierre_pendiente', 'votacion', 'cerrar_evaluaciones', 'cambiar_equipo'] as const },
+  { id: 'partido',      label: 'Partido',       match: ['crear_partido', 'editar_partido', 'eliminar_partido', 'registrar_resultado', 'guardar_goles', 'forzar_notif_apertura', 'abrir_evaluaciones', 'guardar_equipos', 'confirmar_equipos', 'resetear_equipos', 'partido_jugado', 'partido_no_jugado', 'cierre_pendiente', 'votacion', 'cerrar_evaluaciones', 'cambiar_equipo'] as const },
   { id: 'jugador',      label: 'Jugador',       match: ['aprobar_jugador', 'rechazar_jugador', 'banear', 'liberar_ban', 'eliminar_jugador', 'editar_jugador', 'cambiar_password', 'enviar_recuperacion', 'ausencia', 'badge', 'nombrar_superadmin', 'toggle_uniform', 'mover_espera', 'remover_partido', 'promover_espera_manual'] as const },
   { id: 'perfil',       label: 'Perfil',        match: ['actualizar_perfil'] as const },
   { id: 'fondo',        label: 'Fondo',         match: ['fondo_'] as const },

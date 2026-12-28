@@ -39,6 +39,7 @@ import { olvidarTemaClub } from '@/lib/temaServidor'
 import {
   RECURRENCIA_KEY, parsePlantillas, diaDeFecha, nombreDia, DIAS_SEMANA, MAX_PLANTILLAS,
 } from '@/lib/recurrencia'
+import { leerGoles } from '@/lib/goles'
 import { randomUUID } from 'crypto'
 
 export const dynamic = 'force-dynamic'
@@ -49,6 +50,7 @@ const SUPERADMIN_ONLY = new Set(['eliminar_jugador', 'enviar_recuperacion', 'rec
 const MODULO_DE_ACCION: Record<string, ModuloKey> = {
   fondo_partido: 'usar_fondo', fondo_gasto: 'usar_fondo', fondo_ajuste: 'usar_fondo', fondo_borrar: 'usar_fondo',
   abrir_evaluaciones: 'usar_votacion', quitar_badge: 'usar_votacion', restaurar_badge: 'usar_votacion',
+  guardar_goles: 'usar_goles',
   recalcular_partido: 'usar_rating', recalcular_ratings: 'usar_rating',
 }
 const PRIVILEGED_ROLES = new Set(['admin', 'superadmin'])
@@ -342,6 +344,25 @@ export async function GET(req: NextRequest) {
   // Paginado: son las inscripciones confirmadas de TODOS los partidos, que
   // pasan de 1000 filas en cuanto el club lleva unos meses, y PostgREST corta
   // ahí sin avisar.
+  if (accion === 'goles_partido') {
+    if (!(await moduloActivoClub(admin, clubId, 'usar_goles'))) return moduloApagado()
+    const partido_id = req.nextUrl.searchParams.get('partido_id')
+    if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
+    const [{ data: p }, { data: ins }, { data: gs }, { data: eq }] = await Promise.all([
+      admin.from('partidos').select('goles_a, goles_b').eq('club_id', clubId).eq('id', partido_id).maybeSingle(),
+      admin.from('inscripciones').select('player_id, profiles!player_id(username)').eq('club_id', clubId).eq('partido_id', partido_id).eq('estado', 'confirmado'),
+      admin.from('goles').select('player_id, goles').eq('club_id', clubId).eq('partido_id', partido_id),
+      admin.from('equipo_jugadores').select('player_id, equipos!inner(partido_id, color)').eq('club_id', clubId).eq('equipos.partido_id', partido_id),
+    ])
+    if (!p) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+    const goles = new Map(((gs ?? []) as { player_id: string; goles: number }[]).map(g => [g.player_id, g.goles]))
+    const color = new Map(((eq ?? []) as unknown as { player_id: string; equipos: { color: string | null } }[]).map(e => [e.player_id, e.equipos.color]))
+    const jugadores = ((ins ?? []) as unknown as { player_id: string; profiles: { username: string } | null }[])
+      .map(i => ({ id: i.player_id, username: i.profiles?.username ?? '?', color: color.get(i.player_id) ?? null, goles: goles.get(i.player_id) ?? 0 }))
+      .sort((a, b) => (a.color ?? 'z').localeCompare(b.color ?? 'z') || a.username.localeCompare(b.username))
+    return NextResponse.json({ ok: true, total: (p.goles_a ?? 0) + (p.goles_b ?? 0), jugadores })
+  }
+
   if (accion === 'fondo') {
     if (!(await moduloActivoClub(admin, clubId, 'usar_fondo'))) return moduloApagado()
     const hoy = fechaColombia()
@@ -626,6 +647,7 @@ export async function POST(req: NextRequest) {
     if (!ins) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
 
     await admin.from('inscripciones').delete().eq('id', ins.id)
+    await admin.from('goles').delete().eq('club_id', clubId).eq('partido_id', partido_id).eq('player_id', player_id)
 
     // Sus invitados salen con él, igual que cuando se baja solo.
     const invCancelados = await cancelarInvitadosDe(admin, partido_id as string, player_id as string)
@@ -941,7 +963,7 @@ export async function POST(req: NextRequest) {
         dias_antes_apertura: parseInt(String(dias_antes_apertura), 10),
         inscripcion_abierta: false,
         tipo: tipoPartido,
-        camiseta_propia: camiseta_propia === true,
+        ...(camiseta_propia === true ? { camiseta_propia } : {}),
         ...(lugarFinal ? { lugar: lugarFinal } : {}),
         ...(notif_apertura_at ? { notif_apertura_at } : {}),
         ...(notif_recordatorio_at ? { notif_recordatorio_at } : {}),
@@ -1263,6 +1285,38 @@ export async function POST(req: NextRequest) {
     if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status })
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'registrar_resultado', detalles: { partido_id, ...res.detalles }, ip })
     return NextResponse.json({ ok: true, mensaje: res.mensaje })
+  }
+
+  // ── Goles por jugador ─────────────────────────────────────────────────────
+  if (accion === 'guardar_goles') {
+    const { partido_id } = body
+    if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
+    const goles = leerGoles(body.goles)
+    if (!goles) return NextResponse.json({ error: 'Goles inválidos' }, { status: 400 })
+    const [{ data: p }, { data: ins }] = await Promise.all([
+      admin.from('partidos').select('tipo, jugado, goles_a, goles_b').eq('id', partido_id).eq('club_id', clubId).maybeSingle(),
+      admin.from('inscripciones').select('player_id').eq('club_id', clubId).eq('partido_id', partido_id).eq('estado', 'confirmado'),
+    ])
+    if (!p) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+    if (p.tipo === 'minitorneo' || p.jugado === false || p.goles_a == null || p.goles_b == null) {
+      return NextResponse.json({ error: 'Primero guarda el marcador del partido.' }, { status: 400 })
+    }
+    const jugaron = new Set(((ins ?? []) as { player_id: string }[]).map(i => i.player_id))
+    if (goles.some(g => !jugaron.has(g.player_id))) return NextResponse.json({ error: 'Ese jugador no estuvo en el partido.' }, { status: 400 })
+    const suma = goles.reduce((s, g) => s + g.goles, 0)
+    if (suma > p.goles_a + p.goles_b) return NextResponse.json({ error: `El marcador solo tiene ${p.goles_a + p.goles_b} goles.` }, { status: 400 })
+
+    // Primero se escribe y después se borra lo que sobra: si algo falla, no se pierde lo anotado.
+    if (goles.length) {
+      const { error } = await admin.from('goles').upsert(goles.map(g => ({ ...g, partido_id, club_id: clubId })), { onConflict: 'partido_id,player_id' })
+      if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+    }
+    let sobran = admin.from('goles').delete().eq('club_id', clubId).eq('partido_id', partido_id)
+    if (goles.length) sobran = sobran.not('player_id', 'in', `(${goles.map(g => g.player_id).join(',')})`)
+    const { error } = await sobran
+    if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_goles', detalles: { partido_id, goles }, ip })
+    return NextResponse.json({ ok: true, mensaje: 'Goles guardados.' })
   }
 
   // ── Forzar notif apertura (debug) ────────────────────────────────────────

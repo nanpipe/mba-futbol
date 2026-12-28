@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { Numero } from '@/components/Numero'
+import { Contador } from '@/components/Contador'
+import { useClub } from '@/hooks/useClub'
+import { moduloActivo } from '@/lib/modulos'
 import { Segmentado } from '@/components/Segmentado'
 import { formatRating } from '@/lib/tier'
 import {
@@ -40,6 +43,44 @@ interface Datos {
   mios: { delta: number; puntaje: number }[]
 }
 
+interface Goleadores {
+  anio: string
+  mi_id: string
+  tabla: { id: string; username: string; avatar_url: string | null; goles: number; puesto: number }[]
+}
+
+function TablaGoleadores() {
+  const [d, setD] = useState<Goleadores | null>(null)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    fetch('/api/goles').then(r => (r.ok ? r.json() : Promise.reject())).then(setD).catch(() => setError(true))
+  }, [])
+  if (error) return <div style={{ color: 'var(--amber)' }}>No se pudieron cargar los goleadores.</div>
+  if (!d) return <LoadingSpinner text="Cargando..." />
+  return (
+    <div className="entra-der">
+      <h2 className="subtitulo" style={{ marginBottom: 12 }}>Goleadores {d.anio}</h2>
+      {d.tabla.length === 0 && <div style={{ color: 'var(--text-muted)' }}>Aún no hay goles anotados este año.</div>}
+      <div className="cascada">
+        {d.tabla.map(f => (
+          <Fila key={f.id} mio={f.id === d.mi_id} puesto={f.puesto} url={f.avatar_url} username={f.username} valor={String(f.goles)} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Fila({ mio, puesto, url, username, valor }: { mio: boolean; puesto: number; url: string | null; username: string; valor: string }) {
+  return (
+    <div className="fila" style={mio ? { background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 16, border: 0, padding: '8px 12px', margin: '0 -12px', width: 'calc(100% + 24px)', fontWeight: 700 } : undefined}>
+      <span className="mono" style={{ width: 28, fontWeight: 700, flexShrink: 0 }}>{puesto}</span>
+      <PlayerAvatar url={url} username={username} size={34} />
+      <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{username}</span>
+      <span className="mono" style={{ fontWeight: 700 }}>{valor}</span>
+    </div>
+  )
+}
+
 const VERDE = 'var(--pos)'
 const ROJO = 'var(--red)'
 // Alto de la barra de arriba, que también está pegada: el resultado se pega
@@ -68,24 +109,6 @@ function Chip({ activo, onClick, color, children, flex }: {
   )
 }
 
-/** −/+ para contar pulgares o faltas sin teclado: esto se usa en el celular. */
-function Contador({ valor, set, max, label }: {
-  valor: number; set: (n: number) => void; max: number; label: React.ReactNode
-}) {
-  const btn: React.CSSProperties = {
-    width: 44, height: 44, borderRadius: 10, cursor: 'pointer', fontSize: 18,
-    border: '1px solid var(--border-light)', background: 'var(--bg-card)', color: 'var(--text)',
-  }
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', flex: 1, minWidth: 0 }}>{label}</span>
-      <button style={btn} onClick={() => set(Math.max(0, valor - 1))} aria-label="menos">−</button>
-      <span className="display" style={{ fontSize: 18, width: 26, textAlign: 'center' }}>{valor}</span>
-      <button style={btn} onClick={() => set(Math.min(max, valor + 1))} aria-label="más">+</button>
-    </div>
-  )
-}
-
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: 26 }}>
@@ -98,7 +121,8 @@ function Seccion({ titulo, children }: { titulo: string; children: React.ReactNo
 export default function PuntajePage() {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState('')
-  const [vista, setVista] = useState<'tabla' | 'reglas'>('tabla')
+  const [vista, setVista] = useState<'tabla' | 'goles' | 'reglas'>('tabla')
+  const conGoles = moduloActivo(useClub().settings, 'usar_goles')
 
   // ── Estado del simulador ──
   const [esMini, setEsMini] = useState(false)
@@ -181,10 +205,10 @@ export default function PuntajePage() {
 
       <div className="container" style={{ paddingTop: 20, maxWidth: 560 }}>
         <div style={{ marginBottom: 24 }}>
-          <Segmentado label="Qué ver" opciones={[['tabla', 'Tabla'], ['reglas', 'Cómo se calcula']]} valor={vista} onChange={setVista} />
+          <Segmentado label="Qué ver" opciones={conGoles ? [['tabla', 'Tabla'], ['goles', 'Goleadores'], ['reglas', 'Reglas']] : [['tabla', 'Tabla'], ['reglas', 'Cómo se calcula']]} valor={vista} onChange={setVista} />
         </div>
 
-        {vista === 'tabla' ? (
+        {vista === 'goles' ? <TablaGoleadores /> : vista === 'tabla' ? (
           <>
             {yo && (
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, marginBottom: 24 }}>
@@ -204,17 +228,9 @@ export default function PuntajePage() {
               </div>
             )}
             <div className="cascada">
-            {datos.tabla.map(f => {
-              const mio = f.id === datos.mi_id
-              return (
-                <div key={f.id} className="fila" style={mio ? { background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 16, border: 0, padding: '8px 12px', margin: '0 -12px', width: 'calc(100% + 24px)', fontWeight: 700 } : undefined}>
-                  <span className="mono" style={{ width: 28, fontWeight: 700, flexShrink: 0 }}>{f.puesto}</span>
-                  <PlayerAvatar url={f.avatar_url} username={f.username} size={34} />
-                  <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.username}</span>
-                  <span className="mono" style={{ fontWeight: 700 }}>{formatRating(f.puntaje)}</span>
-                </div>
-              )
-            })}
+            {datos.tabla.map(f => (
+              <Fila key={f.id} mio={f.id === datos.mi_id} puesto={f.puesto} url={f.avatar_url} username={f.username} valor={formatRating(f.puntaje)} />
+            ))}
             </div>
           </>
         ) : (

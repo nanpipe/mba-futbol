@@ -372,7 +372,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
       hora_apertura: nuevaHoraApertura + ':00',
       dias_antes_apertura: nuevosDiasAntes,
       lugar: nuevoLugar.trim(),
-      camiseta_propia: camisetaPropia,
+      ...(camisetaPropia !== (editPartidoModal.camiseta_propia ?? false) ? { camiseta_propia: camisetaPropia } : {}),
     })
     if (ok) {
       setEditPartidoModal(null)

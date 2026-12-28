@@ -317,7 +317,8 @@ export default function HomePage() {
     // (e.g. Monday opens 1 day before, Tuesday 2 days before).
     const { data: proximos } = await supabase
       .from('partidos')
-      .select('id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, cupos_total, equipos_confirmados, evaluaciones_abiertas, tipo, lugar, camiseta_propia')
+      // `*`: así una columna nueva que falte en la base no deja el inicio sin partidos.
+      .select('*')
       .eq('club_id', clubId)
       .gte('fecha', hoy)
       .order('fecha', { ascending: true })

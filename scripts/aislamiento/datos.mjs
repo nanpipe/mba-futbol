@@ -92,6 +92,7 @@ function deClub(k) {
       { id: uid(k, 901), ...pie, votante_id: I.jug, votado_id: I.jug2, categoria: 'mvp' }]),
     inserta('player_thumbs', [{ id: uid(k, 910), ...pie, votante_id: I.jug, votado_id: I.jug2, value: 1 }]),
     inserta('player_badges', [{ id: uid(k, 920), ...pie, player_id: I.jug2, badge_id: 'mvp', badge_emoji: '*', badge_nombre: `${m}Badge`, votos: 3 }]),
+    inserta('goles', [{ ...pie, player_id: I.jug2, goles: 2 }]),
     inserta('badges_revocados', [{ id: uid(k, 930), ...pie, player_id: I.jug, badge_id: 'goleador', motivo: `${m}Motivo` }]),
     inserta('rating_events', [I.jug, I.jug2].map((player_id, n) => ({ id: uid(k, 940 + n), ...pie, player_id, delta: 0.02, motivos: json(['jugó', 'ganó']), rating_after: k === 'a' ? 3.111 : 4.444 }))),
     inserta('fondo_movimientos', [

@@ -31,12 +31,12 @@ const SECCIONES: { id: Tab | 'club'; texto: string; icono: string }[] = [
   { id: 'club',      texto: 'Club',      icono: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z' },
 ]
 
-const DEL_CLUB: { id: Tab; texto: string; detalle: string }[] = [
-  { id: 'fondo',     texto: 'Fondo',            detalle: 'Lo que entra y lo que se gasta' },
-  { id: 'notifs',    texto: 'Mandar un aviso',  detalle: 'A todos, a un partido o a una persona' },
-  { id: 'historial', texto: 'Partidos jugados', detalle: 'Corregir marcador, foto, equipos y votos' },
-  { id: 'ajustes',   texto: 'Configuración',    detalle: 'Reglas, colores, funciones y lugares' },
-  { id: 'log',       texto: 'Actividad',        detalle: 'Quién hizo qué y cuándo' },
+const DEL_CLUB: { id: Tab; texto: string; detalle: string; icono: string }[] = [
+  { id: 'fondo',     texto: 'Fondo',            detalle: 'Lo que entra y lo que se gasta', icono: 'M4 8h16v12H4zM4 8l12-4v4M15.5 14h.01' },
+  { id: 'notifs',    texto: 'Mandar un aviso',  detalle: 'A todos, a un partido o a una persona', icono: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4' },
+  { id: 'historial', texto: 'Partidos jugados', detalle: 'Corregir marcador, foto, equipos y votos', icono: 'M8 4h8v6a4 4 0 0 1-8 0zM8 6H4a4 4 0 0 0 4 4M16 6h4a4 4 0 0 1-4 4M12 14v6M8 20h8' },
+  { id: 'ajustes',   texto: 'Configuración',    detalle: 'Reglas, colores, funciones y lugares', icono: 'M4 7h8M16 7h4M14 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4M4 17h4M12 17h8M10 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4' },
+  { id: 'log',       texto: 'Actividad',        detalle: 'Quién hizo qué y cuándo', icono: 'M3 12h4l3-7 4 14 3-7h4' },
 ]
 
 export default function AdminPage() {
@@ -144,8 +144,8 @@ export default function AdminPage() {
           {deClub && (
             <button onClick={() => ir('club')} aria-label="Volver a Club" style={{ width: 44, height: 44, flexShrink: 0, border: 0, borderRadius: 22, background: 'var(--bg-card)', color: 'var(--text)', fontSize: 20, cursor: 'pointer' }}>←</button>
           )}
-          <h1 key={titulo} className="display entra-der" style={{ flex: 1, minWidth: 0, fontSize: 24, lineHeight: 1.1 }}>{titulo}</h1>
-          <Link href="/" className="btn btn-ghost" style={{ padding: '0 18px' }}>Salir</Link>
+          <h1 key={titulo} className="display entra-der" style={{ flex: 1, minWidth: 0, fontSize: deClub ? 20 : 24, lineHeight: 1.1 }}>{titulo}</h1>
+          <Link href="/" className="btn btn-ghost" style={{ padding: '0 16px', color: 'var(--text)' }}><Icono d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" size={20} />Inicio</Link>
         </div>
       </nav>
 
@@ -205,6 +205,7 @@ export default function AdminPage() {
 
         {tab === 'club' && <div className="cascada">{DEL_CLUB.filter(s => s.id !== 'fondo' || conFondo).map(s => (
           <button key={s.id} className="fila" onClick={() => ir(s.id)} style={{ minHeight: 68 }}>
+            <span style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 14, background: 'var(--bg-card)', color: 'var(--primary)', display: 'grid', placeItems: 'center' }}><Icono d={s.icono} /></span>
             <span style={{ flex: 1 }}>
               <span style={{ display: 'block', fontWeight: 700 }}>{s.texto}</span>
               <span style={{ fontSize: 15, color: 'var(--text-muted)' }}>{s.detalle}</span>
@@ -261,13 +262,17 @@ export default function AdminPage() {
       <nav className="menu-inferior" aria-label="Secciones del panel">
         {SECCIONES.map(s => (
           <button key={s.id} onClick={() => ir(s.id)} aria-current={s.id === tab || (s.id === 'club' && deClub) ? 'page' : undefined}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={s.icono} /></svg>
+            <Icono d={s.icono} />
             {s.texto}{s.id === 'jugadores' && pendientes.length > 0 && ` (${pendientes.length})`}
           </button>
         ))}
       </nav>
     </div>
   )
+}
+
+function Icono({ d, size = 24 }: { d: string; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 }
 
 /** En qué va el próximo partido, de la inscripción a la votación. */

@@ -111,7 +111,6 @@ function deClub(k) {
       { club_id, key: 'partidos_recurrentes', value: [
         { id: uid(k, 660), dia: 2, hora: '19:00', hora_apertura: '10:00', dias_antes: 2, cupos: 14, tipo: 'normal', lugar: `${m}Cancha`, desde: dia(0), creado_hasta: dia(60) },
       ] },
-      { club_id, key: 'wrapped_publico', value: 'true' },
       { club_id, key: 'usar_invitados', value: 'true' },
     ]),
   ].join('\n')

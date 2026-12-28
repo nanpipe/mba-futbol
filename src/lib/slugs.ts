@@ -6,11 +6,11 @@
 export const SLUGS_RESERVADOS: ReadonlySet<string> = new Set([
   // Las que existen
   'actualizar-password', 'admin', 'api', 'clubes', 'evaluar', 'historial', 'login',
-  'mudanza', 'perfil', 'puntaje', 'recuperar', 'registro', 'wrapped',
+  'mudanza', 'perfil', 'puntaje', 'recuperar', 'registro',
   // Las que vienen o no conviene regalar
   'ajustes', 'app', 'assets', 'auth', 'ayuda', 'club', 'favicon', 'icon', 'manifest',
   'plataforma', 'privacidad', 'public', 'robots', 'sitemap', 'soporte', 'staging',
-  'static', 'sw', 'terminos', 'unirse', 'www',
+  'static', 'sw', 'terminos', 'unirse', 'wrapped', 'www',
 ])
 
 /** La dirección anterior de la app: ahí solo queda la pantalla /mudanza. */

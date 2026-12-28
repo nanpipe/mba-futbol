@@ -92,58 +92,6 @@ const activity_log = () => Array.from({ length: 12 }, (_, i) => ({ id: uid(4000 
 const push_subscriptions = () => profiles.slice(0, 10).map(p => ({ id: p.id, player_id: p.id, club_id: CLUB, endpoint: 'x' }))
 const clubs = () => [{ id: CLUB, nombre: 'MBA FC', slug: 'mba', timezone: 'America/Bogota', plan: 'free', subscription_status: 'active', ciudad: 'Bogotá', logo_url: null, color_primary: '#22c55e', dias_juego: ['martes'], hora_default: '19:00', hora_apertura_default: '10:00', dias_antes_apertura_default: 2 }]
 
-// ── Escenario 'wrapped': una temporada entera inventada ──────────────────────
-// 24 partidos de agosto a diciembre, resultados al azar pero siempre los mismos
-// (semilla fija), con equipos, puntaje, reconocimientos, pulgares e
-// inscripciones con hora. Para mirar /wrapped con datos que se parezcan a un año.
-let _temporada = null
-function TEMPORADA() {
-  if (_temporada) return _temporada
-  let seed = 11
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const BADGES = [['mvp', '🏆', 'MVP del Partido'], ['goleador', '⚽', 'Goleador'], ['defensa', '🛡️', 'Mejor Defensa'], ['portero', '🧤', 'Mejor Portero'], ['desaparecido', '💤', 'Desaparecido'], ['aizaga', '🥅', 'Aizaga del Partido'], ['discutidor', '🗣️', 'Más Discutidor']]
-  const t = { partidos: [], equipos: [], equipo_jugadores: [], rating_events: [], player_badges: [], player_thumbs: [], inscripciones: [], activity_log: [] }
-  const rating = {}
-  const jug = profiles.filter(p => p.aprobado)
-  for (let k = 0; k < 24; k++) {
-    const d = new Date(Date.UTC(2026, 7, 4 + Math.round(k * 5.2)))
-    const fecha = d.toISOString().slice(0, 10)
-    const id = uid(20000 + k)
-    const ga = Math.floor(rnd() * 9), gb = Math.floor(rnd() * 9)
-    t.partidos.push({ id, club_id: CLUB, fecha, dia_semana: ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][d.getUTCDay()], hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, cupos_total: 14, tipo: 'normal', lugar: 'Cancha La 70', goles_a: ga, goles_b: gb, resultado: ga === gb ? 'empate' : 'ok', foto_url: k % 3 === 0 ? null : FOTO, jugado: true, evaluaciones_abiertas: false, equipos_confirmados: true, inscripciones: [], invitados: [] })
-    const eA = uid(21000 + k * 2), eB = uid(21001 + k * 2)
-    t.equipos.push({ id: eA, club_id: CLUB, partido_id: id, nombre: 'A', color: 'blanco' }, { id: eB, club_id: CLUB, partido_id: id, nombre: 'B', color: 'negro' })
-    // pipes22 casi siempre juega; el resto, al azar.
-    const resto = jug.filter(p => p.username !== 'pipes22').sort(() => rnd() - 0.5)
-    const hoy = (k % 6 === 5 ? resto : [jug.find(p => p.username === 'pipes22'), ...resto]).slice(0, 14)
-    hoy.forEach((p, i) => {
-      const eq = i % 2 ? 'B' : 'A'
-      t.equipo_jugadores.push({ id: uid(22000 + k * 20 + i), club_id: CLUB, equipo_id: eq === 'A' ? eA : eB, player_id: p.id })
-      const res = ga === gb ? 'empató' : ((eq === 'A') === (ga > gb) ? 'ganó' : 'perdió')
-      const delta = res === 'ganó' ? 0.02 : res === 'perdió' ? -0.02 : 0
-      rating[p.id] = Math.round(((rating[p.id] ?? 3) + delta) * 1000) / 1000
-      t.rating_events.push({ id: uid(23000 + k * 20 + i), club_id: CLUB, partido_id: id, player_id: p.id, delta: delta.toFixed(3), motivos: ['jugó', res], rating_after: rating[p.id].toFixed(3) })
-      const abre = Date.parse(fecha + 'T15:00:00Z') - 2 * 86400000
-      t.inscripciones.push({ id: uid(24000 + k * 20 + i), club_id: CLUB, partido_id: id, player_id: p.id, estado: 'confirmado', added_by: null, created_at: new Date(abre + Math.floor(rnd() * rnd() * 7200) * 1000).toISOString() })
-      for (let v = 0; v < 4; v++) t.player_thumbs.push({ id: uid(25000 + k * 100 + i * 5 + v), club_id: CLUB, partido_id: id, votado_id: p.id, value: rnd() < 0.72 ? 1 : -1 })
-    })
-    // Salidas (baja_partido): unos cuantos se salen, algunos el mismo día después de las 2 PM.
-    resto.slice(0, 3).forEach((p, j) => {
-      if (rnd() < 0.45) {
-        const tarde = rnd() < 0.5
-        const ts = tarde ? `${fecha}T${String(19 + j).padStart(2, '0')}:15:00Z` : `${fecha}T13:00:00Z`
-        t.activity_log.push({ id: uid(27000 + k * 10 + j), club_id: CLUB, user_id: p.id, username: p.username, accion: 'baja_partido', detalles: { partido_id: id, estado_previo: 'confirmado' }, created_at: ts })
-      }
-    })
-    BADGES.forEach(([bid, emoji, nombre], b) => {
-      const p = hoy[Math.floor(rnd() * hoy.length)]
-      t.player_badges.push({ id: uid(26000 + k * 10 + b), club_id: CLUB, partido_id: id, player_id: p.id, badge_id: bid, badge_emoji: emoji, badge_nombre: nombre, votos: 4 })
-    })
-  }
-  _temporada = t
-  return t
-}
-
 const TABLES = { profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], invitados_guardados: () => [] }
 
 function parseVal(v) {
@@ -218,8 +166,7 @@ http.createServer((req, res) => {
   const m = url.pathname.match(/^\/rest\/v1\/(\w+)/)
   if (!m) return send(404, { message: 'no' })
   if (req.method !== 'GET' && req.method !== 'HEAD') { let b = ''; req.on('data', c => (b += c)); req.on('end', () => send(201, [])); return }
-  const temporada = scenario === 'wrapped' ? TEMPORADA()[m[1]] : undefined
-  const gen = temporada ? () => temporada : TABLES[m[1]]
+  const gen = TABLES[m[1]]
   const rows = gen ? applyFilters(gen(), url.searchParams) : []
   const accept = req.headers['accept'] || ''
   const headers = { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` }

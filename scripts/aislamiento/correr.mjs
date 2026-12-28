@@ -519,7 +519,7 @@ await paso('plataforma: crear club y nombrar su primer superadmin', async () => 
     [{ accion: 'crear_club', nombre: 'Nuevo', slug: 'Tercero', ciudad: 'Cali' }, 200],
   ]) assert.equal((await plataforma(body)).status, estado, JSON.stringify(body))
   const club = await fila(`select id from clubs where slug='tercero'`)
-  assert.ok((await fila(`select count(*)::int c from app_settings where club_id='${club.id}'`)).c >= 10, 'sin ajustes')
+  assert.ok((await fila(`select count(*)::int c from app_settings where club_id='${club.id}'`)).c >= 9, 'sin ajustes')
   const nombrar = (username, club_id = club.id) => plataforma({ accion: 'nombrar_superadmin', club_id, username })
   assert.equal((await nombrar('zzb_jug', B)).status, 409, 'club en marcha')
   assert.equal((await nombrar('aaa_jug')).status, 404, 'perfil de otro club')

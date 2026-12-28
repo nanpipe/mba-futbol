@@ -121,8 +121,6 @@ export const CASOS = [
   env('POST', 'push/test', I => ({ group: 'confirmados', partido_id: I.futuro }), { q: 'admin', nombre: 'confirmados', espera: 400, intenta: 'aaa.push.test' }),
   env('POST', 'push/test', I => ({ group: 'espera', partido_id: I.futuro }), { q: 'admin', nombre: 'espera', espera: 400, intenta: 'aaa.push.test' }),
   env('POST', 'push/test', I => ({ group: 'todos_partido', partido_id: I.futuro }), { q: 'admin', nombre: 'todos_partido', espera: 400, intenta: 'aaa.push.test' }),
-  get('wrapped', () => '?estado=1', { q: 'jug', nombre: 'estado', ve: 'visible' }),
-  get('wrapped', I => `?jugador=${I.usuario}`, { q: 'admin', ve: 'aaa_jug' }),
   { ruta: 'admin/avatar', m: 'POST', url: () => '/api/admin/avatar', form: I => form({ player_id: I.jug }, WEBP, 'image/webp'), q: 'super', cambia: true },
   { ruta: 'admin/foto', m: 'POST', url: () => '/api/admin/foto', form: I => form({ partido_id: I.futuro }, PNG, 'image/png'), q: 'admin', cambia: true },
 ]

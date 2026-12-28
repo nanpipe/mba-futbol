@@ -23,7 +23,6 @@ import { parseTema, type Tema } from '@/lib/tema'
 
 const CLUB_TOGGLES = [
   { key: 'usuarios_pueden_cambiar_username', label: 'Jugadores editan su usuario',  desc: 'Permite cambiar el nombre de usuario desde el perfil' },
-  { key: 'wrapped_publico',                  label: 'Wrapped para todos',       desc: 'El resumen del año. Apagado, solo lo ven los admins (para revisarlo antes de soltarlo)' },
 ] as const
 
 const CLUB_TEXT_FIELDS = [
@@ -69,9 +68,6 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     notif_cupos: true,
     notif_invitados: true,
     usuarios_pueden_cambiar_username: false,
-    // Apagado si nunca se guardó: el toggle pinta "prendido" todo lo que no
-    // sea false, y el Wrapped arranca cerrado.
-    wrapped_publico: false,
   })
   const [sub, setSub] = useState<SubTab>('club')
   const [badges, setBadges] = useState<Badge[]>(DEFAULT_BADGES)
@@ -479,10 +475,10 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             <div style={{ borderTop: '1px solid var(--border)', marginBottom: 20 }} />
             {/* Toggle fields */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {CLUB_TOGGLES.filter(t => t.key !== 'wrapped_publico' || on('usar_wrapped')).map(({ key, label, desc }) => (
+              {CLUB_TOGGLES.map(({ key, label, desc }) => (
                 <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 500 }}>{key === 'wrapped_publico' && club.id === MBAFC_CLUB_ID ? 'MBA Wrapped para todos' : label}</div>
+                    <div style={{ fontSize: 14, fontWeight: 500 }}>{label}</div>
                     <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{desc}</div>
                   </div>
                   <ToggleSwitch

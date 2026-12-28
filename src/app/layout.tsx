@@ -33,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         {/* La letra va aquí y no con @import en globals.css: el dev server lo borraba. */}
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Bebas+Neue&family=DM+Mono:wght@400;500&display=swap" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=DM+Mono:wght@400;500&display=swap" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <meta name="theme-color" content={themeColor} />
         {tema && <style id="tema-club" dangerouslySetInnerHTML={{ __html: cssDelTema(tema) }} />}

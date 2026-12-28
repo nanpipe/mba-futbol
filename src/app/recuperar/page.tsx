@@ -6,6 +6,7 @@ import { FormCenterLayout } from '@/components/FormCenterLayout'
 import { FormLabel } from '@/components/FormLabel'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { useClub } from '@/hooks/useClub'
+import { Icono } from '@/components/Icono'
 
 type Mode = 'password' | 'usuario'
 
@@ -83,7 +84,7 @@ export default function RecuperarPage() {
             </span>
           ))}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
           Recuperar acceso
         </div>
       </div>
@@ -100,7 +101,7 @@ export default function RecuperarPage() {
             className="mono"
             style={{
               flex: 1, padding: '10px 0', background: 'none', border: 'none', cursor: 'pointer',
-              fontSize: 12, 
+              fontSize: 13, 
               color: mode === m.id ? 'var(--text)' : 'var(--text-muted)',
               borderBottom: mode === m.id ? '2px solid var(--primary)' : '2px solid transparent',
               marginBottom: -1,
@@ -120,17 +121,17 @@ export default function RecuperarPage() {
               background: 'var(--pos-soft)', border: '1px solid var(--pos-line)',
               color: 'var(--pos)', fontFamily: 'var(--font-ui)', fontSize: 13, lineHeight: 1.6
             }}>
-              ✓ Te enviamos un correo con el enlace para restablecer tu contraseña.
+              <Icono n="listo" /> Te enviamos un correo con el enlace para restablecer tu contraseña.
               <br /><br />
               Revisa tu bandeja de entrada (y el spam).
             </div>
-            <Link href="/login" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>
+            <Link href="/login" className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
               ← Volver al inicio de sesión
             </Link>
           </div>
         ) : (
           <>
-            <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 32, lineHeight: 1.6 }}>
+            <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 32, lineHeight: 1.6 }}>
               Ingresa tu usuario o email y te enviaremos un enlace para restablecer tu contraseña.
             </p>
             <form onSubmit={handlePasswordRecovery} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -163,17 +164,17 @@ export default function RecuperarPage() {
               background: 'var(--pos-soft)', border: '1px solid var(--pos-line)',
               color: 'var(--pos)', fontFamily: 'var(--font-ui)', fontSize: 13, lineHeight: 1.6
             }}>
-              ✓ Si ese correo está registrado, te enviamos tu usuario.
+              <Icono n="listo" /> Si ese correo está registrado, te enviamos tu usuario.
               <br /><br />
               Revisa tu bandeja de entrada (y el spam).
             </div>
-            <Link href="/login" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>
+            <Link href="/login" className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
               ← Volver al inicio de sesión
             </Link>
           </div>
         ) : (
           <>
-            <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 32, lineHeight: 1.6 }}>
+            <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 32, lineHeight: 1.6 }}>
               Ingresa el correo con el que te registraste y te enviaremos tu nombre de usuario.
             </p>
             <form onSubmit={handleUsernameRecovery} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -197,8 +198,8 @@ export default function RecuperarPage() {
         )
       )}
 
-      <p className="mono" style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)', marginTop: 32 }}>
-        <Link href="/login" style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>← Volver al inicio de sesión</Link>
+      <p className="mono" style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', marginTop: 32 }}>
+        <Link href="/login" style={{ color: 'var(--text-dim)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>← Volver al inicio de sesión</Link>
       </p>
     </FormCenterLayout>
   )

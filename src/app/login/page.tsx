@@ -74,7 +74,7 @@ export default function LoginPage() {
             </span>
           ))}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
           Iniciar sesión
         </div>
       </div>
@@ -112,13 +112,13 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p className="mono" style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)', marginTop: 24 }}>
-        <Link href="/recuperar" style={{ color: 'var(--text-dim)', textDecoration: 'none' }}>¿Olvidaste tu contraseña o usuario?</Link>
+      <p className="mono" style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', marginTop: 24 }}>
+        <Link href="/recuperar" style={{ color: 'var(--text-dim)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>¿Olvidaste tu contraseña o usuario?</Link>
       </p>
 
-      <p className="mono" style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)', marginTop: 12 }}>
+      <p className="mono" style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', marginTop: 12 }}>
         ¿No tienes cuenta?{' '}
-        <Link href="/registro" style={{ color: 'var(--primary)', textDecoration: 'none' }}>Regístrate</Link>
+        <Link href="/registro" style={{ color: 'var(--primary)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Regístrate</Link>
       </p>
     </FormCenterLayout>
   )

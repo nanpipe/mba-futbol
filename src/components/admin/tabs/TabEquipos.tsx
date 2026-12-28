@@ -7,19 +7,19 @@ import { useDeslizar } from '@/hooks/useDeslizar'
 import { festejo } from '@/lib/festejo'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { Cancha } from '@/components/Cancha'
+import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { Segmentado } from '@/components/Segmentado'
 import { formatRating } from '@/lib/tier'
-import { posicionEmoji } from '@/lib/posiciones'
 import { FORMACIONES, MAX_TITULARES, MIN_TITULARES, formacionPara, lineasDe, sortear, titularesDe } from '@/lib/formacion'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Card } from '@/components/Card'
 import { ButtonGroup } from '@/components/ButtonGroup'
 import type { Partido, JugadorEquipo, AdminAction } from '@/types/admin'
+import { CamisetaEquipo, CuadroIcono, Icono } from '@/components/Icono'
 
 type Lado = 'A' | 'B' | 'C'
 const NOMBRE: Record<Lado, string> = { A: 'Blanco', B: 'Negro', C: 'Morado' }
-const ICONO: Record<Lado, string> = { A: '🤍', B: '🖤', C: '🟣' }
-const COLOR: Record<Lado, string> = { A: 'blanco', B: 'negro', C: 'morado' }
+const COLOR: Record<Lado, 'blanco' | 'negro' | 'morado'> = { A: 'blanco', B: 'negro', C: 'morado' }
 
 interface Props {
   partidos: Partido[]
@@ -200,22 +200,22 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
   const abrirEvaluacionesAction = async () => {
     if (!equiposPartido) return
     const ok = await accionAdmin('abrir_evaluaciones', { partido_id: equiposPartido.id })
-    if (ok) { setEvaluacionesAbiertas(true); setEquiposPartido(prev => prev ? { ...prev, evaluaciones_abiertas: true } : prev) }
+    if (ok) { setEvaluacionesAbiertas(true); setEquiposPartido(prev => prev ? { ...prev, evaluaciones_abiertas: true, evaluaciones_ya_abiertas: true } : prev) }
   }
 
   const cerrarEvaluacionesAction = async () => {
-    if (!equiposPartido || !confirm('¿Cerrar evaluaciones y calcular badges?')) return
+    if (!equiposPartido || !confirm('¿Cerrar la votación y repartir los reconocimientos?')) return
     const res = await fetch('/api/evaluaciones', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partido_id: equiposPartido.id }) })
     const data = await res.json()
-    if (res.ok) { onFlash(data.mensaje ?? 'Evaluaciones cerradas.'); setEvaluacionesAbiertas(false); setEquiposPartido(prev => prev ? { ...prev, evaluaciones_abiertas: false } : prev); await onRecargarPartidos() }
+    if (res.ok) { onFlash(data.mensaje ?? 'Votación cerrada.'); setEvaluacionesAbiertas(false); setEquiposPartido(prev => prev ? { ...prev, evaluaciones_abiertas: false } : prev); await onRecargarPartidos() }
     else onFlash(`Error: ${data.error}`)
   }
 
   const reabrirEvaluacionesAction = async () => {
-    if (!equiposPartido || !confirm('¿Reabrir evaluaciones? Los badges de este partido se eliminarán y recalcularán al cerrar.')) return
+    if (!equiposPartido || !confirm('¿Reabrir la votación? Los reconocimientos de este partido se borran y se vuelven a repartir al cerrar.')) return
     const res = await fetch('/api/evaluaciones', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ partido_id: equiposPartido.id }) })
     const data = await res.json()
-    if (res.ok) { onFlash(data.mensaje ?? 'Reabiertas.'); setEvaluacionesAbiertas(true); setEquiposPartido(prev => prev ? { ...prev, evaluaciones_abiertas: true } : prev) }
+    if (res.ok) { onFlash(data.mensaje ?? 'Reabiertas.'); setEvaluacionesAbiertas(true); setEquiposPartido(prev => prev ? { ...prev, evaluaciones_abiertas: true, evaluaciones_ya_abiertas: true } : prev) }
     else onFlash(`Error: ${data.error}`)
   }
 
@@ -257,8 +257,8 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
         {partidos.map(p => (
           <option key={p.id} value={p.id}>
             {p.dia_semana} {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}
-            {p.tipo === 'minitorneo' ? ' 🟣' : ''}
-            {p.equipos_confirmados ? ' ✓' : ''}
+            {p.tipo === 'minitorneo' ? ' · minitorneo' : ''}
+            {p.equipos_confirmados ? ' · confirmados' : ''}
           </option>
         ))}
       </select>
@@ -274,16 +274,16 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
           {/* Por repartir: con botones, que en el celular es más rápido que arrastrar */}
           {sinEquipo.length > 0 && (
             <div style={{ marginBottom: 28 }}>
-              <h2 className="subtitulo" style={{ marginBottom: 6 }}>{sinEquipo.length === 1 ? 'Falta 1 por repartir' : `Faltan ${sinEquipo.length} por repartir`}</h2>
+              <h2 className="subtitulo" style={{ marginBottom: 6, color: 'var(--amber)' }}>{sinEquipo.length === 1 ? 'Falta 1 por repartir' : `Faltan ${sinEquipo.length} por repartir`}</h2>
               {sinEquipo.map(p => (
                 <div key={p.id} className="fila">
                   <span data-ficha={p.id}><PlayerAvatar url={p.avatar_url} username={p.username} size={32} /></span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</div>
-                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{posicionEmoji(p.posicion)} {conRating && formatRating(p.habilidad)}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{p.posicion}{conRating && ` · ${formatRating(p.habilidad)}`}</div>
                   </div>
                   {lados.map(l => (
-                    <button key={l} onClick={() => mover(p.id, l)} aria-label={`${p.username} al equipo ${NOMBRE[l]}`} className="btn btn-ghost" style={{ minWidth: 48, padding: '0 10px', fontSize: 18 }}>{ICONO[l]}</button>
+                    <button key={l} onClick={() => mover(p.id, l)} aria-label={`${p.username} al equipo ${NOMBRE[l]}`} className="btn btn-ghost" style={{ minWidth: 48, padding: '0 10px', fontSize: 18 }}><CamisetaEquipo color={COLOR[l]} size={24} /></button>
                   ))}
                 </div>
               ))}
@@ -343,17 +343,18 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
                     elegido={elegido}
                     onTocar={tocar}
                   />
-                  <label className="fila" style={{ cursor: 'pointer', marginTop: 8 }}>
+                  <div className="fila" style={{ marginTop: 8 }}>
+                    <CuadroIcono n="escudo" />
                     <span style={{ flex: 1 }}>
                       <span style={{ display: 'block', fontWeight: 600 }}>Portero fijo</span>
                       <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>{porteroFijo[ladoF] ? `${listas[lado][0]?.username ?? 'El arquero'} no rota ni entra al sorteo` : 'Todos pasan por el arco'}</span>
                     </span>
-                    <input type="checkbox" checked={porteroFijo[ladoF]} onChange={e => { setPorteroFijo({ ...porteroFijo, [ladoF]: e.target.checked }); setEquiposDraft(true) }} style={{ width: 24, height: 24, accentColor: 'var(--primary)' }} />
-                  </label>
+                    <ToggleSwitch label="Portero fijo" checked={porteroFijo[ladoF]} onChange={v => { setPorteroFijo({ ...porteroFijo, [ladoF]: v }); setEquiposDraft(true) }} />
+                  </div>
                 </>
               )}
 
-              <h2 className="subtitulo" style={{ margin: '20px 0 10px' }}>{ladoF ? 'Banca, en orden de entrada' : NOMBRE[lado]}</h2>
+              <h2 className="subtitulo" style={{ margin: '20px 0 10px', display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ color: 'var(--primary)', display: 'flex' }}><Icono n={ladoF ? 'repetir' : 'camiseta'} size={20} /></span>{ladoF ? 'Banca, en orden de entrada' : NOMBRE[lado]}</h2>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
                 {banca.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: 15 }}>{ladoF ? 'Sin suplentes.' : 'Todavía sin jugadores.'}</span>}
                 {banca.map((p, i) => (
@@ -366,47 +367,47 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 32 }}>
                 {!esMini && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                    <button onClick={sortearTodo} className="btn btn-ghost" style={{ flex: '1 1 200px' }}>Sortear titulares y banca</button>
-                    <button onClick={cambiarColores} className="btn btn-ghost" style={{ flex: '1 1 140px' }}>Cambiar colores</button>
+                    <button onClick={sortearTodo} className="btn btn-ghost" style={{ flex: '1 1 200px' }}><Icono n="recargar" />Sortear titulares y banca</button>
+                    <button onClick={cambiarColores} className="btn btn-ghost" style={{ flex: '1 1 140px' }}><Icono n="camiseta" />Cambiar colores</button>
                   </div>
                 )}
                 {(equiposDraft || equiposConfirmado) && (
                   <button onClick={guardarEquiposAction} disabled={guardando || !equiposDraft} className={`btn ${equiposConfirmado ? 'btn-primary' : 'btn-ghost'}`}>
-                    {!equiposDraft ? '✓ Confirmados y guardados' : equiposConfirmado ? 'Guardar cambios' : 'Guardar borrador'}
+                    {equiposConfirmado && sinEquipo.length > 0 && !equiposDraft ? `Falta${sinEquipo.length === 1 ? '' : 'n'} ${sinEquipo.length} por repartir` : !equiposDraft ? <><Icono n="listo" /> Confirmados y guardados</> : equiposConfirmado ? 'Guardar cambios' : 'Guardar borrador'}
                   </button>
                 )}
                 {!equiposConfirmado && (
                   <button onClick={confirmarEquiposAction} disabled={guardando || sinEquipo.length > 0} className="btn btn-primary">
-                    {sinEquipo.length > 0 ? 'Reparte a todos para confirmar' : 'Confirmar y avisar a los jugadores'}
+                    {sinEquipo.length > 0 ? 'Reparte a todos para confirmar' : <><Icono n="campana" /> Confirmar y avisar a los jugadores</>}
                   </button>
                 )}
                 {equiposConfirmado && equiposDraft && <div style={{ color: 'var(--text-muted)', fontSize: 14 }}>Ya están confirmados: guardar no manda otro aviso.</div>}
-                <button onClick={resetearEquiposAction} disabled={guardando} style={{ minHeight: 44, background: 'none', border: 0, color: 'var(--red)', cursor: 'pointer', fontWeight: 600 }}>Borrar los equipos</button>
+                <button onClick={resetearEquiposAction} disabled={guardando} className="btn btn-danger"><Icono n="borrar" /> Borrar los equipos</button>
               </div>
             </>
           )}
 
           {/* Resultado */}
           <details>
-            <summary className="fila">Marcador</summary>
+            <summary className="fila"><CuadroIcono n="trofeo" />Marcador</summary>
             <div style={{ padding: '16px 0 24px' }}>
             {equiposPartido.tipo === 'minitorneo' ? (
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                 {([
-                  { label: '🤍 Blanco', val: puntosBlanco, set: setPuntosBlanco },
-                  { label: '🖤 Negro',  val: puntosNegro,  set: setPuntosNegro },
-                  { label: '🟣 Morado', val: puntosMoredo, set: setPuntosMoredo },
-                ] as { label: string; val: string; set: (v: string) => void }[]).map(({ label, val, set }) => (
+                  { color: 'blanco', label: 'Blanco', val: puntosBlanco, set: setPuntosBlanco },
+                  { color: 'negro', label: 'Negro', val: puntosNegro,  set: setPuntosNegro },
+                  { color: 'morado', label: 'Morado', val: puntosMoredo, set: setPuntosMoredo },
+                ] as { color: 'blanco' | 'negro' | 'morado'; label: string; val: string; set: (v: string) => void }[]).map(({ color, label, val, set }) => (
                   <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{label}</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}><CamisetaEquipo color={color} /> {label}</span>
                     <input type="number" min={0} max={999} value={val} onChange={e => set(e.target.value)} placeholder="0" style={{ width: 64, textAlign: 'center' }} />
                   </div>
                 ))}
-                <button onClick={guardarResultadoAction} disabled={puntosBlanco === '' || puntosNegro === '' || puntosMoredo === ''} className="btn btn-ghost" style={{ fontSize: 12, padding: '8px 14px' }}>
+                <button onClick={guardarResultadoAction} disabled={puntosBlanco === '' || puntosNegro === '' || puntosMoredo === ''} className="btn btn-ghost" style={{ padding: '8px 14px' }}>
                   Guardar puntos
                 </button>
                 {equiposPartido.resultado && (
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                     Guardado: <strong style={{ color: 'var(--text)' }}>{equiposPartido.resultado}</strong>
                   </div>
                 )}
@@ -414,23 +415,23 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
             ) : (
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>
-                    🤍
+                  <span className="mono" style={{ fontSize: 13, }}>
+                    <CamisetaEquipo color="blanco" />
                   </span>
                   <input type="number" min={0} max={99} value={golesA} onChange={e => setGolesA(e.target.value)} placeholder="0" style={{ width: 56, textAlign: 'center' }} />
                 </div>
                 <span className="mono" style={{ fontSize: 14, color: 'var(--text-dim)' }}>—</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <input type="number" min={0} max={99} value={golesB} onChange={e => setGolesB(e.target.value)} placeholder="0" style={{ width: 56, textAlign: 'center' }} />
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>
-                    🖤
+                  <span className="mono" style={{ fontSize: 13, }}>
+                    <CamisetaEquipo color="negro" />
                   </span>
                 </div>
-                <button onClick={guardarResultadoAction} disabled={golesA === '' || golesB === ''} className="btn btn-ghost" style={{ fontSize: 12, padding: '8px 14px' }}>
+                <button onClick={guardarResultadoAction} disabled={golesA === '' || golesB === ''} className="btn btn-ghost" style={{ padding: '8px 14px' }}>
                   Guardar resultado
                 </button>
                 {equiposPartido.resultado && (
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                     Guardado: <strong style={{ color: 'var(--text)' }}>{equiposPartido.resultado}</strong>
                   </div>
                 )}
@@ -441,29 +442,29 @@ export function TabEquipos({ partidos, accionAdmin, onFlash, onRecargarPartidos 
 
           {/* Evaluaciones */}
           {conVotacion && <details>
-            <summary className="fila">Votación{evaluacionesAbiertas ? ' (abierta)' : ''}</summary>
+            <summary className="fila"><CuadroIcono n="medalla" />Votación{evaluacionesAbiertas ? ' (abierta)' : ''}</summary>
             <div style={{ padding: '16px 0 24px' }}>
             <ButtonGroup gap={8} style={{ flexWrap: 'wrap', marginBottom: 8 }}>
               {!evaluacionesAbiertas ? (
                 <>
-                  <button onClick={abrirEvaluacionesAction} className="btn btn-ghost" style={{ fontSize: 12, padding: '10px 16px', color: 'var(--amber)', borderColor: 'var(--warn-line)' }}>
-                    📊 Abrir evaluaciones
-                  </button>
-                  {equiposPartido?.evaluaciones_abiertas === false && (
-                    <button onClick={reabrirEvaluacionesAction} className="btn btn-ghost" style={{ fontSize: 12, padding: '10px 16px', color: 'var(--text-muted)', borderColor: 'var(--border)' }}>
-                      ↩ Reabrir (deshacer cierre)
+                  {!equiposPartido.evaluaciones_ya_abiertas && <button onClick={abrirEvaluacionesAction} className="btn btn-ghost" style={{ padding: '10px 16px' }}>
+                    <Icono n="medalla" /> Abrir votación
+                  </button>}
+                  {equiposPartido.evaluaciones_ya_abiertas && (
+                    <button onClick={reabrirEvaluacionesAction} className="btn btn-ghost" style={{ padding: '10px 16px' }}>
+                      <Icono n="recargar" /> Reabrir votación
                     </button>
                   )}
                 </>
               ) : (
-                <button onClick={cerrarEvaluacionesAction} className="btn btn-ghost" style={{ fontSize: 12, padding: '10px 16px', color: 'var(--red)', borderColor: 'var(--neg-line)' }}>
-                  🏅 Cerrar y calcular badges
+                <button onClick={cerrarEvaluacionesAction} className="btn btn-primary">
+                  <Icono n="medalla" /> Cerrar votación
                 </button>
               )}
             </ButtonGroup>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6 }}>
               {evaluacionesAbiertas
-                ? 'Los jugadores pueden votar reconocimientos. Al cerrar, se asignan badges.'
+                ? 'Los jugadores pueden votar reconocimientos. Al cerrar se reparten.'
                 : 'Al abrir, los jugadores confirmados pueden votar reconocimientos entre pares.'}
             </div>
             </div>

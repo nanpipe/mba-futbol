@@ -201,7 +201,7 @@ input::placeholder { color: var(--text-dim); }
   text-transform: uppercase;
 }
 .badge-green { background: var(--pos-soft); color: var(--pos); }
-.badge-amber { background: #2d1f0a; color: var(--amber); }
+.badge-amber { background: var(--warn-soft); color: var(--amber); }
 .badge-red { background: var(--neg-soft); color: var(--red); }
 .badge-gray { background: var(--bg-elevated); color: var(--text-muted); }
 
@@ -251,7 +251,7 @@ hr { border: none; border-top: 1px solid var(--border); }
    arreglar ese hijo (ver la regla de fecha/hora abajo). Pero un formulario que
    se desliza de lado en un teléfono se lee como que la app está rota, y basta
    un campo nuevo con ancho propio para volver a producirlo. */
-.modal-overlay > * {
+.modal-overlay > :not(button) {
   max-width: 100%;
   min-width: 0;
   overflow-x: hidden;
@@ -358,8 +358,19 @@ input[type="checkbox"], input[type="radio"] {
 a.fila, button.fila, summary.fila { cursor: pointer; }
 summary.fila { list-style: none; font-weight: 600; }
 summary.fila::-webkit-details-marker { display: none; }
-summary.fila::after { content: '+'; margin-left: auto; font-size: 22px; color: var(--text-dim); }
-details[open] > summary.fila::after { content: '−'; }
+summary.fila::after, .fila-abre::after { content: '+'; margin-left: auto; font-size: 22px; color: var(--text-dim); }
+/* Lo abierto se resalta igual en toda la app: <details> y las tarjetas que se despliegan. */
+summary.fila, [aria-expanded] { transition: background 0.2s, color 0.2s, padding 0.2s; }
+details[open] > summary.fila { padding-inline: 14px; border-radius: 14px; border-color: transparent; background: var(--primary-soft); color: var(--primary); }
+details[open] > summary.fila::after, .fila-abre[aria-expanded="true"]::after { content: '−'; color: inherit; }
+.fila-abre[aria-expanded="true"] { padding-inline: 14px; border-radius: 14px; border-color: transparent; }
+button[aria-expanded="true"] { background: var(--primary-soft) !important; }
+
+.cuadro-icono {
+  width: 44px; height: 44px; flex-shrink: 0; border-radius: 14px;
+  display: grid; place-items: center; background: var(--bg-card); color: var(--primary);
+}
+details[open] > summary.fila .cuadro-icono { background: var(--bg); }
 
 /* ── Movimiento ───────────────────────────────────────────────────────────────
    Regla: nada con `forwards` (ver .fade-in); solo `backwards`, que se suelta al

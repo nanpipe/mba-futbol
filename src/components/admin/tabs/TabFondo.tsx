@@ -8,6 +8,8 @@ import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { formatoPesos, type Movimiento, type SaldoFondo, type ResumenRanking } from '@/lib/fondo'
 import { fechaColombia } from '@/lib/promoHora'
 import type { Player } from '@/types/admin'
+import { Icono } from '@/components/Icono'
+import { Chip } from '@/components/Chip'
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
@@ -18,7 +20,6 @@ function fechaCorta(fecha: string, conAnio = false): string {
   return `${Number(m[3])} ${MESES[Number(m[2]) - 1]}${conAnio ? ` ${m[1]}` : ''}`
 }
 
-const MEDALLA: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' }
 
 interface PorPartido {
   partido_id: string
@@ -110,7 +111,7 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
     }
   }, [cargar, onFlash])
 
-  if (error) return <div className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>{error}</div>
+  if (error) return <div className="mono" style={{ fontSize: 13, color: 'var(--amber)' }}>{error}</div>
   if (!datos) return <LoadingSpinner text="Cargando..." />
 
   const nombre = (id: string | null) => players.find(p => p.id === id)?.username ?? null
@@ -122,7 +123,7 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
         padding: '18px 18px 16px', marginBottom: 18, borderRadius: 14,
         background: 'var(--bg-card)', border: '1px solid var(--primary-deep)',
       }}>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
           Saldo del fondo
         </div>
         <div className="display" style={{
@@ -133,7 +134,7 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
         </div>
 
         {/* Las tres partidas suman el saldo. `gastado` ya viene negativo. */}
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.9 }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.9 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>Recaudado</span><span>{formatoPesos(datos.recaudado)}</span>
           </div>
@@ -152,14 +153,14 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
           onClick={() => setVerExplicacion(v => !v)}
           className="mono"
           style={{
-            marginTop: 12, padding: 0, background: 'none', border: 'none', cursor: 'pointer',
-            fontSize: 12, color: 'var(--text-dim)', textAlign: 'left',
+            marginTop: 4, minHeight: 44, padding: 0, background: 'none', border: 'none', cursor: 'pointer',
+            fontSize: 13, color: 'var(--text-dim)', textAlign: 'left',
           }}
         >
-          {verExplicacion ? '▲' : '▼'} ¿De dónde sale?
+          {verExplicacion ? '−' : '+'} ¿De dónde sale?
         </button>
         {verExplicacion && (
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.7, marginTop: 8 }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.7, marginTop: 8 }}>
             Cada partido se recoge para pagar la cancha y sobra algo (normalmente{' '}
             <strong style={{ color: 'var(--text-muted)' }}>{formatoPesos(datos.aporte_default)}</strong>)
             que va al fondo. Acá se registra lo que de verdad entró en cada partido, no un promedio.
@@ -181,12 +182,12 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
               onClick={() => setVista('partidos')}
               className="mono"
               style={{
-                textAlign: 'left', padding: '10px 12px', borderRadius: 4, cursor: 'pointer',
-                fontSize: 12, lineHeight: 1.5, color: 'var(--amber)',
+                textAlign: 'left', padding: '10px 12px', borderRadius: 10, cursor: 'pointer',
+                fontSize: 13, lineHeight: 1.5, color: 'var(--amber)',
                 background: 'var(--bg-card)', border: '1px solid var(--amber)',
               }}
             >
-              ⚠ {datos.sin_registrar} partido{datos.sin_registrar !== 1 ? 's' : ''} jugado
+              <Icono n="alerta" /> {datos.sin_registrar} partido{datos.sin_registrar !== 1 ? 's' : ''} jugado
               {datos.sin_registrar !== 1 ? 's' : ''} sin registrar en el fondo →
             </button>
           )}
@@ -195,12 +196,12 @@ export function TabFondo({ players, onFlash }: { players: Player[]; onFlash: (m:
               onClick={() => setVista('partidos')}
               className="mono"
               style={{
-                textAlign: 'left', padding: '10px 12px', borderRadius: 4, cursor: 'pointer',
-                fontSize: 12, lineHeight: 1.5, color: 'var(--text-muted)',
+                textAlign: 'left', padding: '10px 12px', borderRadius: 10, cursor: 'pointer',
+                fontSize: 13, lineHeight: 1.5, color: 'var(--text-muted)',
                 background: 'var(--bg-card)', border: '1px dashed var(--border)',
               }}
             >
-              ⏳ {datos.pendientes} por cobrar: alguien tiene la plata y no la ha entregado →
+              <Icono n="reloj" /> {datos.pendientes} por cobrar: alguien tiene la plata y no la ha entregado →
             </button>
           )}
         </div>
@@ -262,9 +263,9 @@ function MovimientosLista({ movs, nombre, titulo, onBorrar, guardando }: {
 }) {
   return (
     <>
-      <SectionHeader title={titulo} count={movs.length} color="var(--text-muted)" />
+      <SectionHeader title={titulo} count={movs.length} />
       {movs.length === 0 ? (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Todavía no hay movimientos.</div>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>Todavía no hay movimientos.</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {movs.map(m => (
@@ -287,18 +288,18 @@ function MovimientoFila({ m, nombre, onBorrar, guardando }: {
   return (
     <div style={{
       display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 12px',
-      background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 4,
+      background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10,
     }}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
           {fechaCorta(m.fecha, true)}
           {m.tipo === 'ajuste' && <span style={{ color: 'var(--text-dim)' }}> · ajuste</span>}
         </div>
         {(m.concepto || quien) && (
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.5 }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 3, lineHeight: 1.5 }}>
             {m.concepto}
             {m.concepto && quien ? ' · ' : ''}
-            {quien && `👤 ${quien}`}
+            {quien && <><Icono n="persona" size={14} /> {quien}</>}
           </div>
         )}
       </div>
@@ -313,14 +314,14 @@ function MovimientoFila({ m, nombre, onBorrar, guardando }: {
       <button
         onClick={() => { if (window.confirm('¿Borrar este movimiento del fondo?')) onBorrar(m.id) }}
         disabled={guardando}
-        title="Borrar"
+        aria-label="Borrar movimiento"
         className="mono"
         style={{
-          flexShrink: 0, padding: '4px 7px', borderRadius: 3, cursor: 'pointer', fontSize: 12,
-          background: 'none', border: '1px solid var(--border)', color: 'var(--text-dim)',
+          width: 44, height: 44, flexShrink: 0, cursor: 'pointer',
+          background: 'none', border: 0, color: 'var(--red)',
         }}
       >
-        ✕
+        <Icono n="borrar" size={20} />
       </button>
     </div>
   )
@@ -343,10 +344,10 @@ function PorPartidoLista({ filas, players, aporteDefault, abiertoId, setAbiertoI
   const faltan = filas.filter(f => !f.mov).length
   return (
     <>
-      <SectionHeader title="Cada partido jugado" count={filas.length} color="var(--text-muted)" />
+      <SectionHeader title="Cada partido jugado" count={filas.length} />
       {faltan > 0 && (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 10 }}>
-          Los {faltan} en ámbar no tienen nada registrado. Toca uno para poner lo que se recogió, o
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 10 }}>
+          Los {faltan} sin registrar no tienen nada registrado. Toca uno para poner lo que se recogió, o
           para dejar constancia de que ese día no se recogió nada.
         </div>
       )}
@@ -357,8 +358,8 @@ function PorPartidoLista({ filas, players, aporteDefault, abiertoId, setAbiertoI
           const sinRegistrar = !f.mov
           return (
             <div key={f.partido_id} style={{
-              background: 'var(--bg-card)', borderRadius: 4, overflow: 'hidden',
-              border: `1px solid ${abierto ? 'var(--primary)' : sinRegistrar ? 'var(--amber)' : 'var(--border)'}`,
+              background: 'var(--bg-card)', borderRadius: 10, overflow: 'hidden',
+              border: `1px solid ${abierto ? 'var(--primary)' : 'var(--border)'}`,
             }}>
               <button
                 onClick={() => setAbiertoId(abierto ? null : f.partido_id)}
@@ -372,15 +373,15 @@ function PorPartidoLista({ filas, players, aporteDefault, abiertoId, setAbiertoI
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14 }}>
                     {fechaCorta(f.fecha, true)}{' '}
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>{DIA_CORTO(f.dia_semana)}</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--primary)' }}>{DIA_CORTO(f.dia_semana)}</span>
                   </div>
                   {f.mov?.encargado && (
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3 }}>
-                      👤 {f.mov.encargado.username}
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 3 }}>
+                      <Icono n="persona" /> {f.mov.encargado.username}
                     </div>
                   )}
                   {f.mov?.concepto && !f.mov.encargado && (
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3 }}>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 3 }}>
                       {f.mov.concepto}
                     </div>
                   )}
@@ -412,9 +413,9 @@ function PorPartidoLista({ filas, players, aporteDefault, abiertoId, setAbiertoI
 }
 
 const TIPOS: { id: string; label: string }[] = [
-  { id: 'aporte', label: 'se recogió' },
-  { id: 'sin_recoger', label: 'no se recogió' },
-  { id: 'pendiente', label: 'pendiente' },
+  { id: 'aporte', label: 'Se recogió' },
+  { id: 'sin_recoger', label: 'No se recogió' },
+  { id: 'pendiente', label: 'Pendiente' },
 ]
 
 function FormPartido({ fila, players, aporteDefault, guardando, onGuardar, onBorrar }: {
@@ -443,19 +444,7 @@ function FormPartido({ fila, players, aporteDefault, guardando, onGuardar, onBor
     <div style={{ padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {TIPOS.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setTipo(t.id)}
-            className="mono"
-            style={{
-              padding: '7px 10px', borderRadius: 3, cursor: 'pointer', fontSize: 12,
-              background: tipo === t.id ? 'var(--bg-elevated)' : 'none',
-              color: tipo === t.id ? 'var(--text)' : 'var(--text-dim)',
-              border: `1px solid ${tipo === t.id ? 'var(--primary)' : 'var(--border)'}`,
-            }}
-          >
-            {t.label}
-          </button>
+          <Chip key={t.id} activo={tipo === t.id} onClick={() => setTipo(t.id)}>{t.label}</Chip>
         ))}
       </div>
 
@@ -542,24 +531,24 @@ function Gastos({ movs, players, nombre, guardando, onGasto, onAjuste, onBorrar 
           className="btn btn-ghost"
           style={{ flex: 1, padding: '12px', color: modo === 'gasto' ? 'var(--text)' : undefined }}
         >
-          ➕ Gasto
+          <Icono n="mas" /> Gasto
         </button>
         <button
           onClick={() => setModo(m => (m === 'ajuste' ? '' : 'ajuste'))}
           className="btn btn-ghost"
           style={{ flex: 1, padding: '12px', color: modo === 'ajuste' ? 'var(--text)' : undefined }}
         >
-          ⚖ Ajuste
+          <Icono n="ajustes" /> Ajuste
         </button>
       </div>
 
       {modo && (
         <div style={{
-          padding: '14px 14px 16px', marginBottom: 18, borderRadius: 5,
+          padding: '14px 14px 16px', marginBottom: 18, borderRadius: 10,
           background: 'var(--bg-card)', border: '1px solid var(--border)',
           display: 'flex', flexDirection: 'column', gap: 10,
         }}>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6 }}>
             {modo === 'gasto'
               ? 'Plata que salió del fondo. Se resta del saldo y no toca lo recaudado.'
               : 'Para cuadrar contra el saldo real de la cuenta cuando no coincide con lo que dice la app.'}
@@ -587,7 +576,7 @@ function Gastos({ movs, players, nombre, guardando, onGasto, onAjuste, onBorrar 
                   onClick={() => setNegativo(o.v)}
                   className="mono"
                   style={{
-                    flex: 1, padding: '9px', borderRadius: 3, cursor: 'pointer', fontSize: 12,
+                    flex: 1, padding: '9px', borderRadius: 10, cursor: 'pointer', fontSize: 13,
                     background: negativo === o.v ? 'var(--bg-elevated)' : 'none',
                     color: negativo === o.v ? 'var(--text)' : 'var(--text-dim)',
                     border: `1px solid ${negativo === o.v ? 'var(--primary)' : 'var(--border)'}`,
@@ -646,16 +635,16 @@ function Ranking({ reparto, abiertoId, setAbiertoId }: {
   const max = reparto.ranking[0]?.total ?? 0
   return (
     <>
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 12 }}>
+      <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 12 }}>
         El monto de cada partido, repartido entre los que estuvieron.{' '}
         {reparto.partidos} partido{reparto.partidos !== 1 ? 's' : ''} con plata registrada
         {reparto.desde && <> desde el {fechaCorta(reparto.desde, true)}</>}.
       </div>
 
-      <SectionHeader title="Quién ha aportado" count={reparto.ranking.length} color="var(--text-muted)" />
+      <SectionHeader title="Quién ha aportado" count={reparto.ranking.length} />
 
       {reparto.ranking.length === 0 ? (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
           Todavía no hay partidos con plata registrada.
         </div>
       ) : (
@@ -665,7 +654,7 @@ function Ranking({ reparto, abiertoId, setAbiertoId }: {
             const podio = a.puesto <= 3
             return (
               <div key={a.player_id} style={{
-                background: 'var(--bg-card)', borderRadius: 4, overflow: 'hidden',
+                background: 'var(--bg-card)', borderRadius: 10, overflow: 'hidden',
                 border: `1px solid ${abierto ? 'var(--primary)' : 'var(--border)'}`,
               }}>
                 <button
@@ -681,14 +670,14 @@ function Ranking({ reparto, abiertoId, setAbiertoId }: {
                     width: 26, flexShrink: 0, textAlign: 'center',
                     fontSize: podio ? 20 : 12, color: 'var(--text-dim)',
                   }}>
-                    {MEDALLA[a.puesto] ?? a.puesto}
+                    {a.puesto}
                   </span>
                   <PlayerAvatar url={a.avatar_url} username={a.username} size={38} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 15, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {a.username}
                     </div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
                       {a.partidos} partido{a.partidos !== 1 ? 's' : ''}
                     </div>
                   </div>
@@ -702,19 +691,19 @@ function Ranking({ reparto, abiertoId, setAbiertoId }: {
                   <div style={{
                     height: '100%', borderRadius: 2,
                     width: `${max ? Math.max(2, (a.total / max) * 100) : 0}%`,
-                    background: podio ? 'var(--primary)' : '#2f5d3f',
+                    background: podio ? 'var(--primary)' : 'var(--primary-line)',
                   }} />
                 </div>
 
                 {abierto && (
                   <div style={{ padding: '0 12px 12px 48px' }}>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
                       Desde el {fechaCorta(a.primera, true)} · último el {fechaCorta(a.ultima, true)}
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                       {a.fechas.map(f => (
                         <span key={f} className="mono" style={{
-                          fontSize: 12, padding: '3px 7px', borderRadius: 2,
+                          fontSize: 13, padding: '3px 7px', borderRadius: 2,
                           background: 'var(--bg-elevated)', border: '1px solid var(--border)',
                           color: 'var(--text-muted)',
                         }}>
@@ -732,7 +721,7 @@ function Ranking({ reparto, abiertoId, setAbiertoId }: {
 
       {reparto.invitados.personas > 0 && (
         <div className="mono" style={{
-          marginTop: 14, padding: '10px 12px', borderRadius: 4, fontSize: 12,
+          marginTop: 14, padding: '10px 12px', borderRadius: 10, fontSize: 13,
           border: '1px dashed var(--border)', color: 'var(--text-muted)',
           display: 'flex', justifyContent: 'space-between', gap: 10,
         }}>
@@ -745,7 +734,7 @@ function Ranking({ reparto, abiertoId, setAbiertoId }: {
           registrados. Se muestra aparte en vez de diluirla entre los demás. */}
       {reparto.sinRepartir.partidos > 0 && (
         <div className="mono" style={{
-          marginTop: 8, padding: '10px 12px', borderRadius: 4, fontSize: 12,
+          marginTop: 8, padding: '10px 12px', borderRadius: 10, fontSize: 13,
           border: '1px dashed var(--border)', color: 'var(--text-dim)', lineHeight: 1.6,
         }}>
           {formatoPesos(reparto.sinRepartir.total)} de {reparto.sinRepartir.partidos} aporte
@@ -765,7 +754,7 @@ function Campo({ label, children }: { label: string; children: React.ReactNode }
   return (
     <div>
       <label className="mono" style={{
-        fontSize: 12, color: 'var(--text-muted)',
+        fontSize: 13, color: 'var(--text-muted)',
         display: 'block', marginBottom: 5,
       }}>
         {label}

@@ -12,6 +12,7 @@ import { fechaColombia } from '@/lib/promoHora'
 import { diasDesde } from '@/lib/asistencia'
 import { agruparBadges } from '@/lib/categorias'
 import { colorDeRol } from '@/lib/roles'
+import { Icono } from '@/components/Icono'
 
 interface PerfilData {
   perfil: {
@@ -49,7 +50,7 @@ function Stat({ valor, etiqueta, color }: { valor: string; etiqueta: string; col
     <div style={{ textAlign: 'center', minWidth: 0 }}>
       <div className="display" style={{ fontSize: 26, color, lineHeight: 1.1 }}>{valor}</div>
       <div className="mono" style={{
-        fontSize: 12, color: 'var(--text-dim)', marginTop: 4,
+        fontSize: 13, color: 'var(--text-dim)', marginTop: 4,
         // Una etiqueta larga parte de línea en vez de meterse debajo de la vecina.
         overflowWrap: 'anywhere', lineHeight: 1.3,
       }}>
@@ -62,7 +63,7 @@ function Stat({ valor, etiqueta, color }: { valor: string; etiqueta: string; col
 function Bloque({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div style={{ marginTop: 20 }}>
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+      <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
         {titulo}
       </div>
       {children}
@@ -117,13 +118,13 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
     const gris  = { color: 'var(--text-muted)', fondo: 'var(--bg-elevated)', borde: 'var(--border)' }
     const verde = { color: 'var(--pos)',      fondo: 'var(--pos-soft)',           borde: 'var(--pos-deep)' }
     const azul  = { color: 'var(--info)',           fondo: 'var(--info-soft)',           borde: 'var(--info-line)' }
-    const ambar = { color: 'var(--amber)',      fondo: '#2d1f00',           borde: 'var(--warn-line)' }
+    const ambar = { color: 'var(--amber)',      fondo: 'var(--warn-soft)',           borde: 'var(--warn-line)' }
     const rojo  = { color: 'var(--red)',           fondo: 'var(--neg-bg)',           borde: 'var(--neg-line)' }
 
     if (!a) return { ...gris, titulo: '', detalle: '' }
 
     if (ausente) {
-      return { ...azul, titulo: `✈️ Ausente hasta el ${fechaCorta(p!.ausente_hasta)}`,
+      return { ...azul, titulo: `Ausente hasta el ${fechaCorta(p!.ausente_hasta)}`,
         detalle: conRating ? 'No pierde puntaje por no inscribirse mientras dure.' : '' }
     }
     if (a.posibles === 0) {
@@ -135,7 +136,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
     }
     if (a.racha_faltas === 0) {
       const r = a.racha_jugados
-      return { ...verde, titulo: r > 1 ? `🔥 ${r} partidos seguidos` : 'Jugó el último partido',
+      return { ...verde, titulo: r > 1 ? `${r} partidos seguidos` : 'Jugó el último partido',
         detalle: r > 1 ? 'Viene en racha.' : '' }
     }
     // Faltando: lo importante es hace cuánto y si ya le está costando.
@@ -144,9 +145,9 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
       ` (${a.partidos_desde_ultimo} partido${a.partidos_desde_ultimo !== 1 ? 's' : ''})`
     if (!conRating) return { ...ambar, titulo, detalle: `${a.racha_faltas} faltas seguidas.` }
     const detalle = a.racha_faltas >= gap
-      ? `${a.racha_faltas} faltas seguidas — ya le está restando rating en cada partido.`
+      ? `${a.racha_faltas} faltas seguidas — ya le está restando puntaje en cada partido.`
       : `${a.racha_faltas} de ${gap} faltas seguidas. ` +
-        `${gap - a.racha_faltas === 1 ? 'A la próxima' : `En ${gap - a.racha_faltas} más`} empieza a restarle rating.`
+        `${gap - a.racha_faltas === 1 ? 'A la próxima' : `En ${gap - a.racha_faltas} más`} empieza a restarle puntaje.`
     return a.racha_faltas >= gap ? { ...rojo, titulo, detalle } : { ...ambar, titulo, detalle }
   })()
 
@@ -154,10 +155,10 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
   const agrupados = agruparBadges(data?.badges ?? [])
 
   return (
-    <ModalOverlay>
+    <ModalOverlay onCerrar={onClose}>
       <Card style={{ width: '100%', maxWidth: 460, margin: 'auto', overflowY: 'auto', maxHeight: '85vh' }} padding={24}>
         {error ? (
-          <div className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>{error}</div>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--amber)' }}>{error}</div>
         ) : !data || !p ? (
           <LoadingSpinner />
         ) : (
@@ -167,7 +168,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
               <PlayerAvatar url={p.avatar_url} username={p.username} size={56} />
               <div style={{ minWidth: 0 }}>
                 <div className="display" style={{ fontSize: 22 }}>{p.username}</div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 3 }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 3 }}>
                   Desde {fechaCorta(p.created_at.slice(0, 10))}
                 </div>
                 <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 6 }}>
@@ -178,7 +179,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                       tener color. */}
                   {rol.etiqueta && (
                     <span className="mono" style={{
-                      fontSize: 12, color: rol.acento,
+                      fontSize: 13, color: rol.acento,
                       background: rol.fondo, border: `1px solid ${rol.acento}`,
                       padding: '2px 5px', borderRadius: 14,
                     }}>
@@ -186,11 +187,11 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                     </span>
                   )}
                   {p.uniform && moduloActivo(ajustes, 'usar_uniforme') && (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 14 }}>Uniforme</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--pos)', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 14 }}>Uniforme</span>
                   )}
                   {ausente && (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--info)', background: 'var(--info-soft)', border: '1px solid var(--info-line)', padding: '2px 5px', borderRadius: 14 }}>
-                      ✈️ Ausente · {fechaCorta(p.ausente_hasta)}
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--info)', background: 'var(--info-soft)', border: '1px solid var(--info-line)', padding: '2px 5px', borderRadius: 14 }}>
+                      <Icono n="avion" /> Ausente · {fechaCorta(p.ausente_hasta)}
                     </span>
                   )}
                 </div>
@@ -207,7 +208,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
               <Stat valor={String(data.asistencia.jugados)} etiqueta="Partidos" color="var(--primary)" />
               <Stat valor={data.asistencia.porcentaje === null ? '—' : `${data.asistencia.porcentaje}%`} etiqueta="Asistencia" />
               {conVotacion && <Stat valor={String(data.badges.length)} etiqueta="Reconocimientos" color="var(--amber)" />}
-              {conRating && <Stat valor={`★${formatRating(p.habilidad)}`} etiqueta={tier?.label.toUpperCase() ?? 'Rating'} />}
+              {conRating && <Stat valor={formatRating(p.habilidad)} etiqueta={tier?.label.toUpperCase() ?? 'Rating'} />}
             </div>
 
             {/* Estado actual — lo único que es accionable */}
@@ -219,7 +220,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                 {estado.titulo}
               </div>
               {estado.detalle && (
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 5, lineHeight: 1.6 }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 5, lineHeight: 1.6 }}>
                   {estado.detalle}
                 </div>
               )}
@@ -231,7 +232,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {(p.posiciones?.length ? p.posiciones : [p.posicion!]).map(pos => (
                     <span key={pos} className="mono" style={{
-                      fontSize: 12, padding: '4px 9px', borderRadius: 14,
+                      fontSize: 13, padding: '4px 9px', borderRadius: 14,
                       background: 'var(--bg-elevated)', border: '1px solid var(--border)',
                       color: 'var(--text-muted)',
                     }}>
@@ -245,12 +246,12 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
             {/* Reconocimientos */}
             {conVotacion && <Bloque titulo={`Reconocimientos (${data.badges.length})`}>
               {agrupados.length === 0 ? (
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Todavía no tiene ninguno.</div>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>Todavía no tiene ninguno.</div>
               ) : (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {agrupados.map(t => (
                     <span key={t.badge_id} className="mono" style={{
-                      fontSize: 12, padding: '4px 9px', borderRadius: 14,
+                      fontSize: 13, padding: '4px 9px', borderRadius: 14,
                       background: 'var(--bg-elevated)', border: '1px solid var(--border)',
                     }}>
                       {t.emoji} {t.nombre}
@@ -262,7 +263,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
             </Bloque>}
 
             {a && a.ultimo_jugado && (
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 18 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 18 }}>
                 Último partido jugado: {fechaCorta(a.ultimo_jugado)} · {a.jugados} de {a.posibles} desde que entró
               </div>
             )}

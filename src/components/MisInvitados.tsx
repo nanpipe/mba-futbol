@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { Icono } from '@/components/Icono'
 
 export interface InvitadoPartido {
   id: string
@@ -96,7 +97,7 @@ export function MisInvitados({
   return (
     <div style={{ marginTop: 32 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: misInvitados.length || abierto ? 12 : 0 }}>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
           {misInvitados.length > 0 ? `Mis invitados (${misInvitados.length}/${maxInvitados})` : '¿Traes invitado?'}
         </div>
         {!lleno && (
@@ -104,7 +105,7 @@ export function MisInvitados({
             onClick={() => { setAbierto(a => !a); setError('') }}
             aria-expanded={abierto}
             className="btn btn-ghost"
-            style={{ fontSize: 12, padding: '8px 14px', whiteSpace: 'nowrap' }}
+            style={{ fontSize: 13, padding: '8px 14px', whiteSpace: 'nowrap' }}
           >
             {abierto ? 'Cerrar' : '+ Invitado'}
           </button>
@@ -115,11 +116,11 @@ export function MisInvitados({
         <div key={inv.id} style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           padding: '10px 14px', background: 'var(--bg-card)', borderRadius: 10,
-          border: '1px solid #1a2a3a', marginBottom: 4,
+          border: '1px solid var(--border)', marginBottom: 4,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             <span className={inv.estado === 'confirmado' ? 'badge badge-green' : 'badge badge-amber'}>
-              {inv.estado === 'confirmado' ? '✓' : 'Espera #' + (invitadosEspera.findIndex(i => i.id === inv.id) + 1)}
+              {inv.estado === 'confirmado' ? <Icono n="listo" size={14} /> : 'Espera #' + (invitadosEspera.findIndex(i => i.id === inv.id) + 1)}
             </span>
             <span style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {inv.nombre}
@@ -131,7 +132,7 @@ export function MisInvitados({
             aria-label={'Quitar ' + inv.nombre}
             style={{ fontSize: 14, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0, minWidth: 44, minHeight: 44 }}
           >
-            ✕
+            <Icono n="borrar" />
           </button>
         </div>
       ))}
@@ -141,7 +142,7 @@ export function MisInvitados({
           {/* One-tap add from the player's saved guests */}
           {disponibles.length > 0 && (
             <div style={{ marginTop: 10 }}>
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 6 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 6 }}>
                 Guardados
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -178,7 +179,7 @@ export function MisInvitados({
                 onClick={() => agregar(nombre, email, guardar)}
                 disabled={enviando || !nombre.trim()}
                 className="btn btn-ghost"
-                style={{ fontSize: 12, padding: '8px 14px', whiteSpace: 'nowrap' }}
+                style={{ fontSize: 13, padding: '8px 14px', whiteSpace: 'nowrap' }}
               >
                 {enviando ? '...' : '+ Agregar'}
               </button>
@@ -194,7 +195,7 @@ export function MisInvitados({
               style={{ width: '100%', boxSizing: 'border-box' }}
             />
 
-            <label className="mono" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-dim)', cursor: 'pointer' }}>
+            <label className="mono" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-dim)', cursor: 'pointer' }}>
               <input type="checkbox" checked={guardar} onChange={e => setGuardar(e.target.checked)} style={{ cursor: 'pointer' }} />
               Guardar para próximos partidos
             </label>
@@ -202,7 +203,7 @@ export function MisInvitados({
 
           {error && (
             <div className="mono" style={{
-              fontSize: 12, marginTop: 8, padding: '8px 12px', borderRadius: 10,
+              fontSize: 13, marginTop: 8, padding: '8px 12px', borderRadius: 10,
               color: 'var(--red)', background: 'var(--neg-soft)', border: '1px solid var(--neg-line)',
             }}>
               {error}
@@ -212,7 +213,7 @@ export function MisInvitados({
       )}
 
       {(abierto || misInvitados.length > 0) && (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 10, lineHeight: 1.6 }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 10, lineHeight: 1.6 }}>
           Los invitados están en lista de espera. Si quedan cupos a las {horaPromo} del día del partido, entran
           automáticamente. Si dejas su correo, le avisamos a él directamente.
         </div>

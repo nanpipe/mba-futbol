@@ -12,7 +12,7 @@ import { ausenteEn, type Ausencia } from '@/lib/ausencia'
 import { logActivity } from '@/lib/activityLog'
 import { sendAperturaEmail, sendRecordatorioEmail, sendRecordatorioVotarEmail } from '@/lib/email'
 import { tallyAndAssign } from '@/app/api/evaluaciones/route'
-import { channelsFor } from '@/lib/notifications'
+import { channelsFor, canalesClub } from '@/lib/notifications'
 import { quorumDeSettings, HORA_RECORDATORIO_VOTAR } from '@/lib/reconocimientos'
 import { applyMatchRatings } from '@/lib/rating'
 import { notificarInvitadoConfirmado } from '@/lib/invitados'
@@ -272,6 +272,11 @@ export async function GET(req: NextRequest) {
       const settings = await getClubSettings(admin, p.club_id, settingsCache)
       if (!settings) continue
 
+      // Antes del claim: si no se puede contar, el próximo minuto lo reintenta.
+      let confirmados: number
+      try { confirmados = await contarConfirmados(admin, p.id) }
+      catch (e) { console.error('[cron] cierre:', e); continue }
+
       // Claim before anything slow — the cron ticks every minute.
       const { data: claim } = await admin.from('partidos')
         .update({ cierre_procesado: true })
@@ -283,7 +288,6 @@ export async function GET(req: NextRequest) {
       // An admin already answered before the hour was up.
       if (p.jugado !== null) continue
 
-      const confirmados = await contarConfirmados(admin, p.id)
       if (confirmados >= minimoAutoJugado(p.cupos_total)) {
         await admin.from('partidos').update({ jugado: true }).eq('id', p.id).is('jugado', null)
         let pushEnviados = 0
@@ -761,13 +765,7 @@ export async function GET(req: NextRequest) {
     // push repeated per-minute while the window was open.
     const cuposSent = (partido as { notif_cupos_sent?: boolean }).notif_cupos_sent
     if (sendCupos && abierta && !cuposSent && partido.fecha === hoyCol) {
-      const { count: confirmados } = await admin
-        .from('inscripciones')
-        .select('id', { count: 'exact', head: true })
-        .eq('partido_id', partido.id)
-        .eq('estado', 'confirmado')
-
-      const cuposLibres = partido.cupos_total - (confirmados ?? 0)
+      const cuposLibres = partido.cupos_total - await contarConfirmados(admin, partido.id).catch(() => Infinity)
       if (cuposLibres > 0) {
         const { data: inscritos } = await admin
           .from('inscripciones')
@@ -803,14 +801,7 @@ export async function GET(req: NextRequest) {
       if (promoverInvitados) {
         // Confirmed guests occupy spots too — counting only inscripciones let the
         // promotion overfill the match.
-        const [{ count: confirmados }, { count: invConfirmados }] = await Promise.all([
-          admin.from('inscripciones').select('id', { count: 'exact', head: true })
-            .eq('partido_id', partido.id).eq('estado', 'confirmado'),
-          admin.from('invitados').select('id', { count: 'exact', head: true })
-            .eq('partido_id', partido.id).eq('estado', 'confirmado'),
-        ])
-
-        const cuposLibres = partido.cupos_total - (confirmados ?? 0) - (invConfirmados ?? 0)
+        const cuposLibres = partido.cupos_total - await contarConfirmados(admin, partido.id).catch(() => Infinity)
         if (cuposLibres > 0) {
           const { data: invitadosPendientes } = await admin
             .from('invitados')
@@ -852,9 +843,10 @@ export async function GET(req: NextRequest) {
       const { sendPromovido } = await import('@/lib/email')
       const notifClubId = (notif as Record<string, unknown>).club_id as string | undefined
       const notifClubNombre = notifClubId ? await getClubNombreById(admin, notifClubId, clubNombreCache) : 'el club'
-      const emailResult = await sendPromovido({ email: notif.email, username: notif.username, fechaPartido: fechaFormateada, diaSemana, clubNombre: notifClubNombre })
+      const canales = await canalesClub(admin, notif.club_id, 'promovido')
+      const emailResult = !canales.email ? { ok: false } : await sendPromovido({ email: notif.email, username: notif.username, fechaPartido: fechaFormateada, diaSemana, clubNombre: notifClubNombre })
       const { data: subs } = await admin.from('push_subscriptions').select('endpoint, p256dh, auth, club_id').eq('player_id', notif.player_id)
-      for (const sub of subs ?? []) {
+      for (const sub of canales.push ? subs ?? [] : []) {
         try {
           await sendPush(sub, { title: '¡Entraste al partido!', body: `Cupo confirmado para el ${diaSemana} ${fechaFormateada} ⚽`, url: '/' })
         } catch (err) {

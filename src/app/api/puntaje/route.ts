@@ -33,16 +33,18 @@ export async function GET(req: NextRequest) {
     admin.from('profiles').select('id, username, avatar_url, habilidad')
       .eq('club_id', clubId).eq('aprobado', true).eq('baneado', false)
       .order('habilidad', { ascending: false }).order('username'),
-    admin.from('rating_events').select('delta, rating_after')
-      .eq('club_id', clubId).eq('player_id', yo.id)
-      .order('created_at', { ascending: false }).limit(10),
+    admin.from('rating_events').select('delta, rating_after, partidos!inner(fecha)')
+      .eq('club_id', clubId).eq('player_id', yo.id),
+
   ])
   const filas = ((perfiles ?? []) as { id: string; username: string; avatar_url: string | null; habilidad: number | null }[])
     .map(p => ({ id: p.id, username: p.username, avatar_url: p.avatar_url, puntaje: p.habilidad ?? BASE_RATING }))
   // Quien va empatado comparte puesto: 1, 2, 2, 4.
   const tabla = filas.map(f => ({ ...f, puesto: 1 + filas.filter(o => o.puntaje > f.puntaje).length }))
-  const mios = ((eventos ?? []) as { delta: number | string; rating_after: number | string }[])
-    .map(e => ({ delta: Number(e.delta), puntaje: Number(e.rating_after) })).reverse()
+  const mios = ((eventos ?? []) as unknown as { delta: number | string; rating_after: number | string; partidos: { fecha: string } }[])
+    // Por fecha del partido: tras un recálculo todos los eventos se escribieron a la vez.
+    .sort((a, b) => a.partidos.fecha.localeCompare(b.partidos.fecha)).slice(-10)
+    .map(e => ({ delta: Number(e.delta), puntaje: Number(e.rating_after) }))
 
   const [badges, thumbsPaso, faltasGap, castigo, quorum] = await Promise.all([
     getClubBadges(admin, clubId),

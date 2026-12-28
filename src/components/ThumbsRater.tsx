@@ -1,6 +1,7 @@
 'use client'
 
 import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { Icono } from '@/components/Icono'
 
 export interface ThumbTeammate {
   id: string
@@ -61,9 +62,9 @@ export function ThumbsRater({
             <span style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {t.username}
             </span>
-            <button onClick={() => onSet(t.id, 1)} aria-label={`Pulgar arriba ${t.username}`} style={thumbStyle(v === 1, 'up', v !== undefined)}>👍</button>
-            <button onClick={() => onSet(t.id, 0)} aria-label={`Neutral ${t.username}`} style={thumbStyle(v === 0, 'neutral', v !== undefined)}>😐</button>
-            <button onClick={() => onSet(t.id, -1)} aria-label={`Pulgar abajo ${t.username}`} style={thumbStyle(v === -1, 'down', v !== undefined)}>👎</button>
+            <button onClick={() => onSet(t.id, 1)} aria-label={`Pulgar arriba ${t.username}`} style={thumbStyle(v === 1, 'up', v !== undefined)}><Icono n="pulgar" size={22} /></button>
+            <button onClick={() => onSet(t.id, 0)} aria-label={`Neutral ${t.username}`} style={thumbStyle(v === 0, 'neutral', v !== undefined)}><Icono n="neutral" size={22} /></button>
+            <button onClick={() => onSet(t.id, -1)} aria-label={`Pulgar abajo ${t.username}`} style={thumbStyle(v === -1, 'down', v !== undefined)}><Icono n="pulgarAbajo" size={22} /></button>
           </div>
         )
       })}

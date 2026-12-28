@@ -13,13 +13,15 @@ type AdminClient = ReturnType<typeof createAdminClient>
 
 /** Confirmed players plus confirmed guests — everyone who was down to play. */
 export async function contarConfirmados(admin: AdminClient, partidoId: string): Promise<number> {
-  const [{ count: ins }, { count: inv }] = await Promise.all([
+  const [ins, inv] = await Promise.all([
     admin.from('inscripciones').select('id', { count: 'exact', head: true })
       .eq('partido_id', partidoId).eq('estado', 'confirmado'),
     admin.from('invitados').select('id', { count: 'exact', head: true })
       .eq('partido_id', partidoId).eq('estado', 'confirmado'),
   ])
-  return (ins ?? 0) + (inv ?? 0)
+  // Sin el dato, un cero dejaría entrar a cualquiera.
+  if (ins.error || inv.error) throw new Error(`No se pudieron contar los cupos: ${(ins.error ?? inv.error)!.message}`)
+  return (ins.count ?? 0) + (inv.count ?? 0)
 }
 
 /**
@@ -114,6 +116,30 @@ export function traeResultado(b: ResultadoInput): boolean {
   return !vacio(b.goles_a) || !vacio(b.goles_b) || !vacio(b.puntos_blanco) || !vacio(b.puntos_negro) || !vacio(b.puntos_morado)
 }
 
+type Leido = { error: string } | { resultado: string; mensaje: string; update: Record<string, unknown>; detalles: Record<string, unknown> }
+
+/** Valida el marcador sin guardar nada. */
+export function leerResultado(esMinitorneo: boolean, input: ResultadoInput): Leido {
+  const valido = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999
+  if (esMinitorneo) {
+    const pB = toInt(input.puntos_blanco), pN = toInt(input.puntos_negro), pM = toInt(input.puntos_morado)
+    if (![pB, pN, pM].every(valido)) return { error: 'Puntos inválidos' }
+    const ganador = pB > pN && pB > pM ? 'blanco' : pN > pB && pN > pM ? 'negro' : pM > pB && pM > pN ? 'morado' : 'empate'
+    const resultado = `B${pB}-N${pN}-M${pM}`
+    return {
+      resultado, update: { resultado, puntos_blanco: pB, puntos_negro: pN, puntos_morado: pM },
+      mensaje: `Resultado minitorneo: ${resultado} — Ganó ${ganador}`, detalles: { resultado, ganador, tipo: 'minitorneo' },
+    }
+  }
+  const gA = toInt(input.goles_a), gB = toInt(input.goles_b)
+  if (![gA, gB].every(valido)) return { error: 'Goles inválidos' }
+  const resultado = `${gA}-${gB}`
+  return {
+    resultado, update: { resultado, goles_a: gA, goles_b: gB },
+    mensaje: `Resultado registrado: ${resultado}`, detalles: { resultado, goles_a: gA, goles_b: gB },
+  }
+}
+
 /**
  * Validate and store the score (goals, or points for a minitorneo), then
  * recompute this match's rating deltas. Rating is secondary — never fails the save.
@@ -126,35 +152,9 @@ export async function guardarResultado(
 ): Promise<{ ok: true; resultado: string; mensaje: string; detalles: Record<string, unknown> } | { ok: false; status: number; error: string }> {
   const { data: pInfo } = await admin.from('partidos').select('tipo').eq('id', partidoId).eq('club_id', clubId).maybeSingle()
   if (!pInfo) return { ok: false, status: 404, error: 'Partido no encontrado' }
-  const esMinitorneo = (pInfo as { tipo?: string }).tipo === 'minitorneo'
-
-  let update: Record<string, unknown>
-  let resultado: string
-  let mensaje: string
-  let detalles: Record<string, unknown>
-
-  if (esMinitorneo) {
-    const pB = toInt(input.puntos_blanco), pN = toInt(input.puntos_negro), pM = toInt(input.puntos_morado)
-    if ([pB, pN, pM].some(p => isNaN(p) || p < 0 || p > 999)) return { ok: false, status: 400, error: 'Puntos inválidos' }
-
-    const maxPts = Math.max(pB, pN, pM)
-    const ganador = pB === maxPts && pB > pN && pB > pM ? 'blanco'
-      : pN === maxPts && pN > pB && pN > pM ? 'negro'
-      : pM === maxPts && pM > pB && pM > pN ? 'morado'
-      : 'empate'
-
-    resultado = `B${pB}-N${pN}-M${pM}`
-    update = { resultado, puntos_blanco: pB, puntos_negro: pN, puntos_morado: pM }
-    mensaje = `Resultado minitorneo: ${resultado} — Ganó ${ganador}`
-    detalles = { resultado, ganador, tipo: 'minitorneo' }
-  } else {
-    const gA = toInt(input.goles_a), gB = toInt(input.goles_b)
-    if (isNaN(gA) || isNaN(gB) || gA < 0 || gB < 0 || gA > 999 || gB > 999) return { ok: false, status: 400, error: 'Goles inválidos' }
-    resultado = `${gA}-${gB}`
-    update = { resultado, goles_a: gA, goles_b: gB }
-    mensaje = `Resultado registrado: ${resultado}`
-    detalles = { resultado, goles_a: gA, goles_b: gB }
-  }
+  const leido = leerResultado((pInfo as { tipo?: string }).tipo === 'minitorneo', input)
+  if ('error' in leido) return { ok: false, status: 400, error: leido.error }
+  const { resultado, mensaje, update, detalles } = leido
 
   const { error } = await admin.from('partidos').update(update).eq('id', partidoId).eq('club_id', clubId)
   if (error) return { ok: false, status: 500, error: 'Error guardando el resultado' }

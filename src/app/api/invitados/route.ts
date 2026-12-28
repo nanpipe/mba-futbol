@@ -6,6 +6,7 @@ import { calcularVentanaPartido } from '@/lib/partidos'
 import { isUUID, isSingleLine, isEmail, safeError } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 import { notificarInvitadoConfirmado } from '@/lib/invitados'
+import { liberarCupos } from '@/lib/cupos'
 import { gameNumber } from '@/lib/gameConfig'
 
 export const dynamic = 'force-dynamic'
@@ -85,9 +86,9 @@ export async function POST(req: NextRequest) {
     .from('invitados')
     .select('posicion_espera')
     .eq('partido_id', partido_id)
-    .order('posicion_espera', { ascending: false })
+    .order('posicion_espera', { ascending: false, nullsFirst: false })
     .limit(1)
-    .single()
+    .maybeSingle()
 
   const posicion = ((maxPos as { posicion_espera: number } | null)?.posicion_espera ?? 0) + 1
 
@@ -137,7 +138,7 @@ export async function DELETE(req: NextRequest) {
   // Only allow deleting own invitees (scoped to caller's club)
   const { data: inv } = await admin
     .from('invitados')
-    .select('id, player_id')
+    .select('id, player_id, partido_id, estado, partidos(fecha, hora)')
     .eq('id', invitado_id)
     .eq('club_id', clubId)
     .single()
@@ -150,7 +151,14 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
 
-  await admin.from('invitados').delete().eq('id', invitado_id).eq('club_id', clubId)
+  const partido = (inv as unknown as { partidos: { fecha: string; hora: string | null } | null }).partidos
+  if (!isAdmin && partido && new Date() >= calcularVentanaPartido(partido).cierra) {
+    return NextResponse.json({ error: 'El partido ya empezó. Avísale a un admin.' }, { status: 400 })
+  }
+
+  const { error } = await admin.from('invitados').delete().eq('id', invitado_id).eq('club_id', clubId)
+  if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+  if (inv.estado === 'confirmado') await liberarCupos(admin, inv.partido_id, clubId, 1)
   await logActivity({ club_id: clubId, user_id: yo.id, accion: 'baja_invitado', detalles: { invitado_id } })
   return NextResponse.json({ ok: true })
 }

@@ -57,8 +57,8 @@ export default function ActualizarPasswordPage() {
     e.preventDefault()
     setError('')
 
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.')
+    if (password.length < 8) {
+      setError('La contraseña debe tener al menos 8 caracteres.')
       return
     }
     if (password !== confirmar) {
@@ -91,7 +91,7 @@ export default function ActualizarPasswordPage() {
             </span>
           ))}
         </div>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
           Nueva contraseña
         </div>
       </div>
@@ -103,7 +103,7 @@ export default function ActualizarPasswordPage() {
               Verificando enlace...
             </div>
           )}
-          <p className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 16, lineHeight: 1.6 }}>
+          <p className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 16, lineHeight: 1.6 }}>
             Si llegaste aquí directamente, el enlace puede haber expirado.{' '}
             <a href="/recuperar" style={{ color: 'var(--primary)', textDecoration: 'none' }}>Solicita uno nuevo.</a>
           </p>

@@ -1,14 +1,5 @@
-// ── El color de cada rol ─────────────────────────────────────────────────────
-// En la lista del panel el rol NO se escribe: se pinta. La tarjeta entera lleva
-// el color (barra lateral + fondo), y eso alcanza para ver de un vistazo quién
-// manda. Las etiquetas "SUPERADMIN" / "ADMIN" de 9 px que había antes decían lo
-// mismo dos veces y le robaban la línea al nombre.
-//
-// El nombre del rol sí aparece, escrito, dentro de la ficha (Ver): ahí hay
-// espacio y ahí es donde se va a mirar el detalle.
-//
-// Vive en un módulo aparte para que la lista y la ficha no se separen de color:
-// una tarjeta naranja que abre una ficha morada es peor que no tener color.
+// Mandar en el panel se ve con el acento del club, igual para los dos roles; cuál
+// de los dos es se lee escrito. Ámbar es "falta algo" y morado es minitorneo.
 
 export interface ColorRol {
   acento: string
@@ -19,8 +10,8 @@ export interface ColorRol {
 }
 
 export const COLOR_ROL: Record<string, ColorRol> = {
-  superadmin: { acento: 'var(--mini)', fondo: '#150b26', borde: '#3f2370', etiqueta: 'SUPERADMIN' },
-  admin:      { acento: 'var(--amber)', fondo: '#1c1503', borde: '#4d3a10', etiqueta: 'ADMIN' },
+  superadmin: { acento: 'var(--accent)', fondo: 'var(--bg-card)', borde: 'var(--border)', etiqueta: 'SUPERADMIN' },
+  admin:      { acento: 'var(--accent)', fondo: 'var(--bg-card)', borde: 'var(--border)', etiqueta: 'ADMIN' },
   player:     { acento: 'var(--primary)', fondo: 'var(--bg-card)', borde: 'var(--border)', etiqueta: null },
 }
 

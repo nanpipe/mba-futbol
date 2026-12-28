@@ -64,7 +64,7 @@ export function PullToRefresh({ children }: { children: React.ReactNode }) {
           <span
             className="mono"
             style={{
-              fontSize: 12,
+              fontSize: 13,
               color: pullY >= PULL_THRESHOLD ? 'var(--primary)' : 'var(--text-muted)',
 
               opacity: Math.min(pullY / PULL_THRESHOLD, 1),

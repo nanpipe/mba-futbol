@@ -11,6 +11,7 @@ import { ThumbsRater } from '@/components/ThumbsRater'
 import { FormCenterLayout } from '@/components/FormCenterLayout'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { Icono } from '@/components/Icono'
 
 interface Compañero {
   id: string
@@ -45,7 +46,7 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {votantes > 0 && (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}>
           {votantes} jugador{votantes !== 1 ? 'es' : ''} votó{votantes !== 1 ? 'aron' : ''} este partido
         </div>
       )}
@@ -58,14 +59,14 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
         }}>
           <span style={{ fontSize: 28, flexShrink: 0 }}>{r.emoji}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 2 }}>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 2 }}>
               {r.nombre}{r.empate && ' · Empate'}
             </div>
             <div style={{ fontSize: 16, fontWeight: 600 }}>{r.ganador}</div>
           </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0, textAlign: 'right' }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', flexShrink: 0, textAlign: 'right' }}>
             {r.votos} voto{r.votos !== 1 ? 's' : ''}
-            {r.empate && <div style={{ fontSize: 12 }}>c/u</div>}
+            {r.empate && <div style={{ fontSize: 13 }}>c/u</div>}
           </div>
         </div>
       ))}
@@ -75,7 +76,7 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
       {sinDueño.length > 0 && (
         <>
           <div className="mono" style={{
-            fontSize: 12, color: 'var(--text-dim)',
+            fontSize: 13, color: 'var(--text-dim)',
             marginTop: 12, marginBottom: 2,
           }}>
             Sin asignar
@@ -88,8 +89,8 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
             }}>
               <span style={{ fontSize: 22, flexShrink: 0, filter: 'grayscale(1)' }}>{r.emoji}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 2 }}>{r.nombre}</div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 2 }}>{r.nombre}</div>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                   {r.ganadores.some(g => g.revocado)
                     ? 'Quitado por un admin'
                     : r.motivo}
@@ -253,12 +254,12 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   if (estado === 'closed') return (
     <FormCenterLayout>
       <div style={{ textAlign: 'center', gap: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <div style={{ fontSize: 48 }}>⏰</div>
+        <div style={{ fontSize: 48 }}><Icono n="reloj" size={48} /></div>
         <div className="display" style={{ fontSize: 28 }}>{apagada ? 'Sin votación' : 'Votación cerrada'}</div>
         <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
           {apagada ? 'Tu club tiene la votación apagada.' : 'Los reconocimientos de este partido no están disponibles.'}
         </div>
-        <Link href="/" className="btn btn-ghost" style={{ marginTop: 8, fontSize: 12 }}>← Volver al inicio</Link>
+        <Link href="/" className="btn btn-ghost" style={{ marginTop: 8, fontSize: 13 }}>← Volver al inicio</Link>
       </div>
     </FormCenterLayout>
   )
@@ -266,12 +267,12 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   if (estado === 'not-participant') return (
     <FormCenterLayout>
       <div style={{ textAlign: 'center', gap: 16, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <div style={{ fontSize: 48 }}>🚫</div>
+        <div style={{ fontSize: 48 }}><Icono n="prohibido" size={48} /></div>
         <div className="display" style={{ fontSize: 28 }}>No participaste</div>
         <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
           Solo los jugadores confirmados pueden votar.
         </div>
-        <Link href="/" className="btn btn-ghost" style={{ marginTop: 8, fontSize: 12 }}>← Volver al inicio</Link>
+        <Link href="/" className="btn btn-ghost" style={{ marginTop: 8, fontSize: 13 }}>← Volver al inicio</Link>
       </div>
     </FormCenterLayout>
   )
@@ -280,19 +281,19 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← Inicio</Link>
+          <Link href="/" className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>← Inicio</Link>
           <span className="display" style={{ fontSize: 18 }}>Reconocimientos</span>
-          {partido && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
+          {partido && <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
         </div>
       </nav>
       <div className="container" style={{ paddingTop: 32, maxWidth: 560 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontSize: 40, marginBottom: 8 }}>✅</div>
+          <div style={{ fontSize: 40, marginBottom: 8 }}><Icono n="listo" size={40} /></div>
           <div className="display" style={{ fontSize: 24, marginBottom: 8 }}>¡Ya votaste!</div>
           {resultados ? (
-            <div className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>Votación cerrada — estos son los ganadores:</div>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--primary)' }}>Votación cerrada — estos son los ganadores:</div>
           ) : (
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
               Los reconocimientos se revelarán cuando cierre la votación.
               {progreso && ` (${progreso.votaron}/${progreso.total} votaron)`}
             </div>
@@ -307,20 +308,20 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
     <div style={{ minHeight: '100vh', paddingBottom: 60 }}>
       <nav style={{ borderBottom: '1px solid var(--border)', padding: '16px 0' }}>
         <div className="container" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← Inicio</Link>
+          <Link href="/" className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>← Inicio</Link>
           <span className="display" style={{ fontSize: 18 }}>Reconocimientos</span>
-          {partido && <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
+          {partido && <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginLeft: 'auto' }}>{partido.dia_semana}</div>}
         </div>
       </nav>
       <div className="container" style={{ paddingTop: 32, maxWidth: 560 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontSize: 52, marginBottom: 8 }}>🎉</div>
+          <div style={{ fontSize: 52, marginBottom: 8 }}><Icono n="trofeo" size={52} /></div>
           <div className="display" style={{ fontSize: 28, marginBottom: 8 }}>¡Gracias!</div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             {votosFinales} reconocimiento{votosFinales !== 1 ? 's' : ''} enviado{votosFinales !== 1 ? 's' : ''}.
             {resultados
               ? ' Todos votaron — estos son los ganadores:'
-              : ' Los badges se revelarán cuando todos voten o el admin cierre la votación.'}
+              : ' Los reconocimientos se revelan cuando todos voten o el admin cierre la votación.'}
           </div>
         </div>
         {resultados && <ResultadosPanel resultados={resultados} votantes={votantes} />}
@@ -400,7 +401,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
 
       <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 20, background: 'var(--nav)', padding: '12px 0 max(12px, env(safe-area-inset-bottom))' }}>
         <div className="container" style={{ maxWidth: 560 }}>
-          <button onClick={ultimo ? enviar : () => ir(paso + 1)} disabled={enviando || (ultimo && nada)} className="btn btn-primary" style={{ width: '100%', minHeight: 56, fontSize: 17 }}>
+          <button onClick={ultimo ? enviar : () => ir(paso + 1)} disabled={enviando || (ultimo && nada)} className={`btn ${!ultimo && cat && !votos[cat.id] ? 'btn-ghost' : 'btn-primary'}`} style={{ width: '100%', minHeight: 56, fontSize: 17 }}>
             {enviando ? 'Enviando…' : !ultimo ? (cat && !votos[cat.id] ? 'Saltar' : 'Siguiente') : nada ? 'Vota al menos por alguien' : 'Enviar mis votos'}
           </button>
         </div>

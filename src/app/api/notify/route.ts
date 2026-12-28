@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendPromovido } from '@/lib/email'
 import { sendPush, isDeadPushError } from '@/lib/push'
+import { canalesClub } from '@/lib/notifications'
 import { verifyInternalSecret } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 
@@ -42,8 +43,10 @@ export async function POST(req: NextRequest) {
         if ((clubRow as { nombre?: string } | null)?.nombre) clubNombre = (clubRow as { nombre: string }).nombre
       }
 
+      const canales = await canalesClub(admin, notif.club_id, 'promovido')
+
       // Email
-      const emailResult = await sendPromovido({
+      const emailResult = !canales.email ? { ok: false, id: null, error: 'apagado' } : await sendPromovido({
         email: notif.email,
         username: notif.username,
         fechaPartido: fechaFormateada,
@@ -58,7 +61,7 @@ export async function POST(req: NextRequest) {
         .eq('player_id', notif.player_id)
 
       let pushEnviados = 0
-      for (const sub of subs ?? []) {
+      for (const sub of canales.push ? subs ?? [] : []) {
         try {
           await sendPush(sub, {
             title: '¡Entraste al partido!',

@@ -20,6 +20,7 @@ import {
 import {
   parsePlantillas, plantillaDe, nombreDia, diaDeFecha, DIAS_SEMANA, SEMANAS_ADELANTE,
 } from '@/lib/recurrencia'
+import { Icono } from '@/components/Icono'
 
 /** Venue selector: saved list + "Otro…" free text. */
 function LugarPicker({ ubicaciones, value, custom, onValue, onCustom }: {
@@ -40,6 +41,7 @@ function LugarPicker({ ubicaciones, value, custom, onValue, onCustom }: {
         }}
         style={{ width: '100%', boxSizing: 'border-box' }}
       >
+        {!custom && !value && <option value="">Sin lugar</option>}
         {ubicaciones.map(u => <option key={u} value={u}>{u}</option>)}
         <option value="__otro__">Otro…</option>
       </select>}
@@ -58,6 +60,13 @@ function LugarPicker({ ubicaciones, value, custom, onValue, onCustom }: {
 
 /** "29 sep" — sin toLocaleDateString, por lo mismo que en lib/notifHorario. */
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+/** El instante guardado, en la hora de este aparato: es la que muestra y devuelve `datetime-local`. */
+const paraCampo = (iso?: string | null) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+
 const fechaCortaPartido = (fecha: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha)
   return m ? `${Number(m[3])} ${MESES_CORTOS[Number(m[2]) - 1]}` : fecha
@@ -157,6 +166,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
   const [notifRecordatorioAt, setNotifRecordatorioAt] = useState('')
 
   // Inline notif edit
+  const [insAbierta, setInsAbierta] = useState<string | null>(null)
   const [editNotifPartidoId, setEditNotifPartidoId] = useState<string | null>(null)
   const [editNotifAperturaAt, setEditNotifAperturaAt] = useState('')
   const [editNotifRecordatorioAt, setEditNotifRecordatorioAt] = useState('')
@@ -266,20 +276,17 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
     }
 
     navigator.clipboard.writeText(lines.join('\n'))
-      .then(() => onFlash('Lista copiada al portapapeles ✓'))
+      .then(() => onFlash('Lista copiada al portapapeles'))
       .catch(() => onFlash('Error: no se pudo copiar'))
   }
 
-  // El servidor sí crea el primero aunque ese día ya tenga partido (dos
-  // partidos el mismo día es válido). Por eso hay que decirlo: si no, quien
-  // repite desde una fecha que ya está en el calendario se lleva un duplicado
-  // sin haberlo pedido.
+  // La base guarda un solo partido por club y día.
   const fechasOcupadas = new Set(partidos.map(x => x.fecha))
   const primeraOcupada = !!nuevaFecha && fechasOcupadas.has(nuevaFecha)
 
   const crearPartido = async () => {
     if (!nuevaFecha) return
-    await accionAdmin('crear_partido', {
+    const ok = await accionAdmin('crear_partido', {
       fecha: nuevaFecha,
       hora: nuevaHora + ':00',
       cupos_total: nuevosCupos,
@@ -293,6 +300,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
       // string | boolean y el servidor lo pasa a número al validarlo.
       repetir_semanal: repetirSemanal,
     })
+    if (!ok) return   // el formulario sigue ahí, con lo escrito
     setCrearModal(false)
     setNuevaFecha('')
     setRepetirSemanal(false)
@@ -327,9 +335,10 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
     setNuevaHoraApertura(p.hora_apertura?.substring(0, 5) ?? '10:00')
     setNuevosDiasAntes(String(p.dias_antes_apertura ?? 2))
     setNuevoTipo(p.tipo ?? 'normal')
-    const lug = p.lugar ?? defLugar()
+    // El lugar DEL partido, aunque no tenga: el del club lo cambiaba al guardar otra cosa.
+    const lug = p.lugar ?? ''
     setNuevoLugar(lug)
-    setLugarCustom(!ubicaciones.includes(lug))
+    setLugarCustom(!!lug && !ubicaciones.includes(lug))
   }
 
   const editarPartido = async () => {
@@ -386,22 +395,22 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
             return (
               <button
                 className="btn btn-ghost"
-                style={{ fontSize: 12, padding: '4px 10px', color: 'var(--amber)', borderColor: 'var(--warn-line)' }}
+                style={{ padding: '4px 10px' }}
                 onClick={async () => {
                   const ok = await accionAdmin('forzar_notif_apertura', { partido_id: partidoId })
                   if (ok) await onRecargarPartidos()
                 }}
               >
-                🔔 Forzar notif apertura
+                <Icono n="campana" /> Avisar ya que abrieron
               </button>
             )
           })()}
           <button
             className="btn btn-ghost"
-            style={{ fontSize: 12, padding: '4px 10px', color: 'var(--primary)', borderColor: '#14532d' }}
+            style={{ padding: '4px 10px',  }}
             onClick={() => { setAgregarPlayerId(''); setAgregarEstado('confirmado'); setAgregarModal(true) }}
           >
-            + Agregar jugador
+            <Icono n="mas" /> Agregar jugador
           </button>
         </div>
       </div>
@@ -412,47 +421,36 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
         </Card>
       ) : (
         <>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {inscripciones.map(ins => (
-              <div key={ins.id} style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '10px 14px', background: 'var(--bg-card)',
-                border: `1px solid ${ins.estado === 'espera' ? '#1a2a1a' : 'var(--border)'}`, borderRadius: 10,
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <div>
+            {inscripciones.map(ins => {
+              const abierta = insAbierta === ins.id
+              return (
+              <div key={ins.id}>
+                <button className="fila fila-abre" onClick={() => setInsAbierta(abierta ? null : ins.id)} aria-expanded={abierta}>
                   <span className={`badge ${ins.estado === 'confirmado' ? 'badge-green' : 'badge-amber'}`}>
-                    {ins.estado === 'confirmado' ? '✓' : `#${ins.posicion_espera}`}
+                    {ins.estado === 'confirmado' ? <Icono n="listo" size={14} /> : `#${ins.posicion_espera}`}
                   </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 15, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      {ins.profiles.username}
-                      {ins.added_by_profile && (
-                        <span className="mono" style={{ fontSize: 12, color: 'var(--amber)', background: 'var(--warn-soft)', border: '1px solid #78350f', borderRadius: 14, padding: '1px 5px', }}>
-                          por {ins.added_by_profile.username}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 1 }}>
-                      {new Date(ins.created_at).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', timeZone: 'America/Bogota' })}
-                      {' · '}
-                      {new Date(ins.created_at).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Bogota' })}
-                    </div>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexShrink: 0 }}>
-                  {ins.estado === 'confirmado' && (
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: 'block', fontWeight: 600, overflowWrap: 'anywhere' }}>{ins.profiles.username}</span>
+                    <span style={{ display: 'block', fontSize: 13, color: 'var(--text-muted)' }}>
+                      {fechaHoraCortaCO(new Date(ins.created_at))}
+                      {ins.added_by_profile && ins.added_by_profile.username !== ins.profiles.username && ` · lo agregó ${ins.added_by_profile.username}`}
+                    </span>
+                  </span>
+                </button>
+                {abierta && (
+                <div className="sube" style={{ display: 'flex', gap: 8, padding: '10px 0 16px' }}>
+                  {ins.estado === 'confirmado' ? (
                     <button
                       onClick={() => {
                         if (!window.confirm(`¿Mover a ${ins.profiles.username} a lista de espera?`)) return
                         accionAdminLocal('mover_espera', { player_id: ins.profiles.id, partido_id: ins.partido_id })
                       }}
-                      className="mono"
-                      style={{ fontSize: 12, color: 'var(--amber)', background: 'none', border: 'none', cursor: 'pointer', }}
+                      className="btn btn-ghost" style={{ flex: 1, padding: '0 10px' }}
                     >
-                      En espera
+                      <Icono n="reloj" /> A la espera
                     </button>
-                  )}
-                  {ins.estado === 'espera' && (
+                  ) : (
                     <button
                       onClick={() => {
                         const p = partidos.find(x => x.id === partidoId)
@@ -463,29 +461,29 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                           setSwapPlayerId('')
                           setPromoverModal(ins)
                         } else {
-                          if (!window.confirm(`¿Promover a ${ins.profiles.username} a confirmado?`)) return
+                          if (!window.confirm(`¿Darle cupo a ${ins.profiles.username}?`)) return
                           accionAdminLocal('promover_espera_manual', { inscripcion_id: ins.id, partido_id: ins.partido_id })
                         }
                       }}
-                      className="mono"
-                      style={{ fontSize: 12, color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer', }}
+                      className="btn btn-primary" style={{ flex: 1, padding: '0 10px' }}
                     >
-                      Promover
+                      <Icono n="listo" /> Darle cupo
                     </button>
                   )}
                   <button
                     onClick={() => {
-                      if (!window.confirm(`¿Remover a ${ins.profiles.username} del partido?`)) return
+                      if (!window.confirm(`¿Quitar a ${ins.profiles.username} del partido?`)) return
                       accionAdminLocal('remover_partido', { player_id: ins.profiles.id, partido_id: ins.partido_id })
                     }}
-                    className="mono"
-                    style={{ fontSize: 12, color: 'var(--red)', background: 'none', border: 'none', cursor: 'pointer', }}
+                    className="btn btn-danger" style={{ flex: 1, padding: '0 10px' }}
                   >
-                    Remover
+                    <Icono n="borrar" /> Quitar
                   </button>
                 </div>
+                )}
               </div>
-            ))}
+              )
+            })}
 
             {/* Confirmed invitados */}
             {invitados.filter(inv => inv.estado === 'confirmado').map(inv => (
@@ -495,18 +493,17 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                 border: '1px solid var(--pos-line)', borderRadius: 10,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <span className="badge badge-green">✓</span>
+                  <span className="badge badge-green"><Icono n="listo" /></span>
                   <div>
                     <div style={{ fontSize: 15 }}>{inv.nombre}</div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>inv. de {inv.profiles.username}</div>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>inv. de {inv.profiles.username}</div>
                   </div>
                 </div>
                 <button
-                  onClick={() => confirmarInvitado(inv.id, true)}
-                  className="mono"
-                  style={{ fontSize: 12, color: 'var(--red)', background: 'none', border: 'none', cursor: 'pointer', }}
+                  onClick={() => { if (window.confirm(`¿Quitar a ${inv.nombre} del partido?`)) confirmarInvitado(inv.id, true) }}
+                  className="btn btn-danger" style={{ padding: '0 14px' }}
                 >
-                  Remover
+                  <Icono n="borrar" /> Quitar
                 </button>
               </div>
             ))}
@@ -524,22 +521,22 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                   <div key={inv.id} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '10px 14px', background: 'var(--bg-card)',
-                    border: '1px solid #1a2a3a', borderRadius: 10, gap: 10,
+                    border: '1px solid var(--border)', borderRadius: 10, gap: 10,
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                       <span className="badge badge-amber">{`#${inv.posicion_espera}`}</span>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 14 }}>{inv.nombre}</div>
-                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>inv. de {inv.profiles.username}</div>
+                        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>inv. de {inv.profiles.username}</div>
                       </div>
                     </div>
                     <button
                       onClick={() => confirmarInvitado(inv.id)}
                       disabled={confirmandoInvitado === inv.id}
                       className="btn btn-ghost"
-                      style={{ fontSize: 12, padding: '6px 12px', color: 'var(--primary)', borderColor: 'var(--primary-line)', flexShrink: 0 }}
+                      style={{ padding: '6px 12px', flexShrink: 0 }}
                     >
-                      {confirmandoInvitado === inv.id ? '...' : '✓ Confirmar'}
+                      {confirmandoInvitado === inv.id ? '...' : <><Icono n="listo" /> Confirmar</>}
                     </button>
                   </div>
                 ))}
@@ -554,9 +551,9 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
         <button
           onClick={copiarLista}
           className="btn btn-ghost mono"
-          style={{ fontSize: 12, padding: '7px 14px', color: 'var(--text-muted)' }}
+          style={{ padding: '7px 14px' }}
         >
-          📋 Copiar lista
+          <Icono n="copiar" /> Copiar lista
         </button>
       </div>
     </>
@@ -580,7 +577,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                 setCrearModal(true)
               }}
               className="btn btn-ghost"
-              style={{ fontSize: 12, padding: '6px 12px', color: 'var(--primary)', borderColor: 'var(--primary-line)' }}
+              style={{ padding: '6px 12px' }}
             >
               + Nuevo
             </button>
@@ -629,19 +626,19 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="display" style={{ fontSize: 18, color: abierto ? 'var(--primary)' : 'var(--text)' }}>
                         {p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)}
-                        {p.tipo === 'minitorneo' && <span style={{ fontSize: 12, marginLeft: 6, verticalAlign: 'middle' }}>🟣</span>}
+                        {p.tipo === 'minitorneo' && <span style={{ fontSize: 13, marginLeft: 6, verticalAlign: 'middle' }}><Icono n="trofeo" size={16} /></span>}
                         {/* Este día se repite solo: el siguiente ya está (o va
                             a estar) creado sin que nadie lo toque. */}
                         {serie && (
-                          <span title={`Se repite ${nombreDia(serie.dia)}`} style={{ fontSize: 12, marginLeft: 6, verticalAlign: 'middle' }}>🔁</span>
+                          <span title={`Se repite ${nombreDia(serie.dia)}`} style={{ fontSize: 13, marginLeft: 6, verticalAlign: 'middle' }}><Icono n="repetir" /></span>
                         )}
                       </div>
                       <div className="mono" style={{
-                        fontSize: 12, color: 'var(--text-muted)',
+                        fontSize: 13, color: 'var(--text-muted)',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>
                         {fechaCortaPartido(p.fecha)}
-                        {p.lugar && <span style={{ color: 'var(--text-dim)' }}> · 📍 {p.lugar}</span>}
+                        {p.lugar && <span style={{ color: 'var(--text-dim)' }}> · <Icono n="lugar" size={14} /> {p.lugar}</span>}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -649,15 +646,15 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                         <span style={{ color: confirmados >= cupos ? 'var(--red)' : 'var(--primary)' }}>{confirmados}</span>
                         <span style={{ color: 'var(--text-dim)' }}>/{cupos}</span>
                       </div>
-                      {espera > 0 && <div className="mono" style={{ fontSize: 12, color: 'var(--amber)' }}>+{espera} espera</div>}
+                      {espera > 0 && <div className="mono" style={{ fontSize: 13, color: 'var(--amber)' }}>+{espera} espera</div>}
                       {/* Antes decía "🔕 notif pendiente", que se leía como "no
                           hay ninguna". Ahora dice a qué hora sale. */}
-                      <div className="mono" style={{ fontSize: 12, color: p.notif_apertura_sent ? 'var(--pos)' : 'var(--text-dim)', marginTop: 2 }}>
-                        {p.notif_apertura_sent ? '🔔 aviso enviado' : `🔔 ${fechaHoraCortaCO(apertura.cuando)}`}
+                      <div className="mono" style={{ fontSize: 13, color: p.notif_apertura_sent ? 'var(--pos)' : 'var(--text-dim)', marginTop: 2 }}>
+                        <Icono n="campana" size={14} /> {p.notif_apertura_sent ? 'aviso enviado' : fechaHoraCortaCO(apertura.cuando)}
                       </div>
                     </div>
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0 }}>
-                      {abierto ? '▲' : '▼'}
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', flexShrink: 0 }}>
+                      {abierto ? '−' : '+'}
                     </span>
                   </button>
 
@@ -667,28 +664,28 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                         <button
                           onClick={() => abrirEditPartido(p)}
                           className="btn btn-ghost mono"
-                          style={{ flex: 1, justifyContent: 'center', fontSize: 12, padding: '8px 6px' }}
+                          style={{ flex: 1, justifyContent: 'center', padding: '8px 6px' }}
                         >
-                          ✏️ Editar
+                          <Icono n="editar" /> Editar
                         </button>
                         <button
                           onClick={() => {
                             if (editNotifPartidoId === p.id) { setEditNotifPartidoId(null); return }
                             setEditNotifPartidoId(p.id)
-                            setEditNotifAperturaAt(p.notif_apertura_at ? new Date(p.notif_apertura_at).toISOString().slice(0, 16) : '')
-                            setEditNotifRecordatorioAt(p.notif_recordatorio_at ? new Date(p.notif_recordatorio_at).toISOString().slice(0, 16) : '')
+                            setEditNotifAperturaAt(paraCampo(p.notif_apertura_at))
+                            setEditNotifRecordatorioAt(paraCampo(p.notif_recordatorio_at))
                           }}
                           className="btn btn-ghost mono"
-                          style={{ flex: 1, justifyContent: 'center', fontSize: 12, padding: '8px 6px', color: 'var(--amber)' }}
+                          style={{ flex: 1, justifyContent: 'center', padding: '8px 6px' }}
                         >
-                          🔔 Avisos
+                          <Icono n="campana" /> Avisos
                         </button>
                         <button
                           onClick={() => { if (window.confirm(`¿Eliminar partido del ${p.dia_semana} ${p.fecha}?`)) eliminarPartido(p.id) }}
                           className="btn btn-ghost mono"
-                          style={{ flex: 1, justifyContent: 'center', fontSize: 12, padding: '8px 6px', color: 'var(--red)' }}
+                          style={{ flex: 1, justifyContent: 'center', padding: '8px 6px', color: 'var(--red)' }}
                         >
-                          ✕ Eliminar
+                          <Icono n="borrar" /> Eliminar
                         </button>
                       </div>
 
@@ -698,8 +695,8 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                           padding: '10px 12px', background: 'var(--bg-card)',
                           border: '1px solid var(--border)', borderRadius: 10,
                         }}>
-                          <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', flex: 1, minWidth: 200, lineHeight: 1.6 }}>
-                            🔁 {nombreDia(serie.dia)} se crean solos.<br />
+                          <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', flex: 1, minWidth: 200, lineHeight: 1.6 }}>
+                            <Icono n="repetir" /> {nombreDia(serie.dia)} se crean solos.<br />
                             <span style={{ color: 'var(--text-dim)' }}>
                               Siempre hay {SEMANAS_ADELANTE} por delante.
                             </span>
@@ -707,7 +704,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                           <button
                             onClick={() => detenerRecurrencia(serie.dia)}
                             className="btn btn-ghost mono"
-                            style={{ fontSize: 12, padding: '7px 12px', color: 'var(--amber)', whiteSpace: 'nowrap' }}
+                            style={{ padding: '7px 12px', whiteSpace: 'nowrap' }}
                           >
                             Dejar de repetir
                           </button>
@@ -718,20 +715,20 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                           se queda sin aviso: sale a la hora calculada, y eso es
                           lo que hay que mostrar. */}
                       {editNotifPartidoId !== p.id && (
-                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.7 }}>
-                          <div>📣 Apertura: {fechaHoraCO(apertura.cuando)} {etiquetaPrograma(apertura)}</div>
-                          <div>⏰ Recordatorio: {fechaHoraCO(recordatorio.cuando)} {etiquetaPrograma(recordatorio)}</div>
+                        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.7 }}>
+                          <div><Icono n="megafono" /> Apertura: {fechaHoraCO(apertura.cuando)} {etiquetaPrograma(apertura)}</div>
+                          <div><Icono n="reloj" /> Recordatorio: {fechaHoraCO(recordatorio.cuando)} {etiquetaPrograma(recordatorio)}</div>
                         </div>
                       )}
 
                       {editNotifPartidoId === p.id && (
                         <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+                          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6 }}>
                             Vacío = automático. Apertura sale {fechaHoraCO(programaApertura(p).cuando)} y el
                             recordatorio {fechaHoraCO(programaRecordatorio(p).cuando)}.
                           </div>
                           <div>
-                            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Notif. apertura</label>
+                            <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Notif. apertura</label>
                             <input
                               type="datetime-local"
                               value={editNotifAperturaAt}
@@ -740,7 +737,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                             />
                           </div>
                           <div>
-                            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Notif. recordatorio</label>
+                            <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Notif. recordatorio</label>
                             <input
                               type="datetime-local"
                               value={editNotifRecordatorioAt}
@@ -749,10 +746,10 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                             />
                           </div>
                           <div style={{ display: 'flex', gap: 8 }}>
-                            <button onClick={() => guardarNotifPartido(p.id)} className="btn btn-primary mono" style={{ flex: 1, fontSize: 12, padding: '6px 10px' }}>
+                            <button onClick={() => guardarNotifPartido(p.id)} className="btn btn-primary mono" style={{ flex: 1, padding: '6px 10px' }}>
                               Guardar
                             </button>
-                            <button onClick={() => setEditNotifPartidoId(null)} className="btn btn-ghost mono" style={{ fontSize: 12, padding: '6px 10px' }}>
+                            <button onClick={() => setEditNotifPartidoId(null)} className="btn btn-ghost mono" style={{ padding: '6px 10px' }}>
                               Cancelar
                             </button>
                           </div>
@@ -779,10 +776,10 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
 
       {/* Modal Promover con Swap */}
       {promoverModal && (
-        <ModalOverlay>
+        <ModalOverlay onCerrar={() => setPromoverModal(null)}>
           <Card style={{ width: '100%', maxWidth: 440, maxHeight: '90vh', overflowY: 'auto' }}>
-            <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Partido lleno — elegir swap</h3>
-            <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6 }}>
+            <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Partido lleno — ¿quién cede el cupo?</h3>
+            <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6 }}>
               Para promover a <strong style={{ color: 'var(--text)' }}>{promoverModal.profiles.username}</strong>, elige quién cede su cupo y pasa a espera:
             </p>
             <select
@@ -825,7 +822,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
         <ModalOverlay>
           <Card style={{ width: '100%', maxWidth: 440, maxHeight: '90vh', overflowY: 'auto' }}>
             <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>Agregar jugador al partido</h3>
-            <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6 }}>
+            <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.6 }}>
               Quedará registrado que fue añadido por ti como admin.
             </p>
             <div style={{ marginBottom: 16 }}>
@@ -855,7 +852,7 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                       borderRadius: 10,
                       background: agregarEstado === e ? (e === 'confirmado' ? 'var(--pos-soft)' : 'var(--warn-bg)') : 'none',
                       color: agregarEstado === e ? (e === 'confirmado' ? 'var(--pos)' : 'var(--amber)') : 'var(--text-muted)',
-                      cursor: 'pointer', fontSize: 12, 
+                      cursor: 'pointer', fontSize: 13, 
                     }}
                   >
                     {e}
@@ -890,10 +887,10 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
 
       {/* Modal Crear Partido */}
       {crearModal && (
-        <ModalOverlay>
+        <ModalOverlay onCerrar={() => setCrearModal(false)}>
           <Card style={{ width: '100%', maxWidth: 400, maxHeight: '90vh', overflowY: 'auto' }} padding={24}>
             <h3 className="display" style={{ fontSize: 24, marginBottom: 8 }}>Nuevo partido</h3>
-            <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 24 }}>
+            <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 24 }}>
               El día de la semana se detecta automáticamente de la fecha.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -906,12 +903,12 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                       onClick={() => { setNuevoTipo(t); setNuevosCupos(t === 'minitorneo' ? defCuposMini() : defCupos()) }}
                       className="btn btn-ghost mono"
                       style={{
-                        flex: 1, fontSize: 12, padding: '8px',
-                        borderColor: nuevoTipo === t ? (t === 'minitorneo' ? 'var(--mini-line)' : 'var(--primary)') : undefined,
-                        color: nuevoTipo === t ? (t === 'minitorneo' ? 'var(--mini)' : 'var(--primary)') : undefined,
+                        flex: 1, fontSize: 13, padding: '8px',
+                        borderColor: nuevoTipo === t ? 'var(--primary)' : undefined,
+                        background: nuevoTipo === t ? 'var(--primary-soft)' : undefined, color: nuevoTipo === t ? 'var(--primary)' : undefined,
                       }}
                     >
-                      {t === 'minitorneo' ? '🟣 Minitorneo' : '⚽ Normal'}
+                      <Icono n={t === 'minitorneo' ? 'trofeo' : 'balon'} /> {t === 'minitorneo' ? 'Minitorneo' : 'Normal'}
                     </button>
                   ))}
                 </div>
@@ -928,21 +925,21 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                 <div style={{ minWidth: 0 }}>
                   <FormLabel label="Abrir Inscripciones" />
                   <input type="time" value={nuevaHoraApertura} onChange={e => setNuevaHoraApertura(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>hora de apertura</div>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>hora de apertura</div>
                   {notifTime(nuevaHoraApertura) && (
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                      📣 Notif. {notifTime(nuevaHoraApertura)} (5 min antes)
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                      <Icono n="megafono" /> Notif. {notifTime(nuevaHoraApertura)} (5 min antes)
                     </div>
                   )}
                 </div>
                 <div style={{ minWidth: 0 }}>
                   <FormLabel label="Días Antes" />
                   <input type="number" min="0" max="7" value={nuevosDiasAntes} onChange={e => setNuevosDiasAntes(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>días previos al partido</div>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>días previos al partido</div>
                 </div>
               </div>
               <div>
-                <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
+                <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
                   Cupos {nuevoTipo === 'minitorneo' && <span style={{ color: 'var(--mini)' }}>(3 × 7)</span>}
                 </label>
                 <input type="number" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
@@ -952,8 +949,8 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                   semanas y crearlos de a uno era la tarea manual que más se
                   repetía. Las fechas las calcula el servidor. */}
               {primeraOcupada && (
-                <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', lineHeight: 1.6, padding: '10px 12px', background: '#1c1503', border: '1px solid #4d3a10', borderRadius: 10 }}>
-                  ⚠️ Ya hay un partido el {fechaCortaPartido(nuevaFecha)}. Este se crea igual y quedan dos ese día.
+                <div className="mono" style={{ fontSize: 13, color: 'var(--amber)', lineHeight: 1.6, padding: '10px 12px', background: 'var(--warn-soft)', border: '1px solid var(--warn-line)', borderRadius: 10 }}>
+                  <Icono n="alerta" /> Ya hay un partido el {fechaCortaPartido(nuevaFecha)}. Edítalo o escoge otra fecha.
                 </div>
               )}
 
@@ -965,22 +962,22 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                     onChange={e => setRepetirSemanal(e.target.checked)}
                     style={{ width: 16, height: 16, accentColor: 'var(--primary)', cursor: 'pointer' }}
                   />
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--text)' }}>🔁 Repetir cada semana</span>
+                  <span className="mono" style={{ fontSize: 13, color: 'var(--text)' }}><Icono n="repetir" /> Repetir cada semana</span>
                 </label>
                 {repetirSemanal && (
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 10, lineHeight: 1.7 }}>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 10, lineHeight: 1.7 }}>
                     {resumenRepeticion(nuevaFecha)}
                   </div>
                 )}
               </div>
 
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, padding: '10px 12px', background: 'var(--surface)', borderRadius: 10 }}>
-                📣 Las notificaciones se envían automáticamente: apertura 5 min antes de abrir inscripciones, recordatorio el día del partido. Ajústalas por partido con el botón 🔔.
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6, padding: '10px 12px', background: 'var(--surface)', borderRadius: 10 }}>
+                <Icono n="megafono" /> Las notificaciones se envían automáticamente: apertura 5 min antes de abrir inscripciones, recordatorio el día del partido. Ajústalas por partido con el botón Avisos.
               </div>
             </div>
             <ButtonGroup gap={12} marginTop={24}>
-              <button onClick={crearPartido} disabled={!nuevaFecha} className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>
-                {nuevoTipo === 'minitorneo' ? '🟣 Crear minitorneo' : 'Crear partido'}
+              <button onClick={crearPartido} disabled={!nuevaFecha || primeraOcupada} className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}>
+                {nuevoTipo === 'minitorneo' ? 'Crear minitorneo' : 'Crear partido'}
               </button>
               <button onClick={() => { setCrearModal(false); setNuevoTipo('normal') }} className="btn btn-ghost">Cancelar</button>
             </ButtonGroup>
@@ -990,10 +987,10 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
 
       {/* Modal Editar Partido */}
       {editPartidoModal && (
-        <ModalOverlay>
+        <ModalOverlay onCerrar={() => setEditPartidoModal(null)}>
           <Card style={{ width: '100%', maxWidth: 400, maxHeight: '90vh', overflowY: 'auto' }} padding={24}>
             <h3 className="display" style={{ fontSize: 24, marginBottom: 8 }}>Editar partido</h3>
-            <p className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 24 }}>
+            <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 24 }}>
               {editPartidoModal.dia_semana} · {editPartidoModal.fecha}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -1010,8 +1007,8 @@ export function TabPartidos({ clubId, partidos, players, accionAdmin, onFlash, o
                   <FormLabel label="Hora Apertura" />
                   <input type="time" value={nuevaHoraApertura} onChange={e => setNuevaHoraApertura(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
                   {notifTime(nuevaHoraApertura) && (
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                      📣 Notif. {notifTime(nuevaHoraApertura)} (5 min antes)
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
+                      <Icono n="megafono" /> Notif. {notifTime(nuevaHoraApertura)} (5 min antes)
                     </div>
                   )}
                 </div>

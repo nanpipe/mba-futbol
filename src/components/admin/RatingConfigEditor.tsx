@@ -23,7 +23,7 @@ function Feedback({ result }: { result: { ok: boolean; msg: string } | null }) {
   if (!result) return null
   return (
     <div className="mono" style={{
-      fontSize: 12, marginTop: 12, padding: '8px 12px', borderRadius: 10,
+      fontSize: 13, marginTop: 12, padding: '8px 12px', borderRadius: 10,
       ...(result.ok
         ? { color: 'var(--pos)', background: 'var(--pos-soft)', border: '1px solid var(--pos-line)' }
         : { color: 'var(--red)', background: 'var(--neg-soft)', border: '1px solid var(--neg-line)' }),
@@ -85,8 +85,8 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
 
   return (
     <Card padding="20px 24px">
-      <SectionHeader title="Insignias" icon="🏅" color="var(--amber)" />
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
+      <SectionHeader title="Insignias" icon="medalla" />
+      <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
         Reconocimientos que los jugadores votan después del partido. Las positivas suben
         el puntaje, las negativas lo bajan y las neutrales solo decoran.
       </div>
@@ -121,7 +121,7 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
                   title={s.hint}
                   className="mono"
                   style={{
-                    fontSize: 12, padding: '6px 9px', borderRadius: 10, cursor: 'pointer',
+                    fontSize: 13, padding: '6px 9px', borderRadius: 10, cursor: 'pointer',
                     background: b.signo === s.id ? 'var(--bg-hover, rgba(255,255,255,0.06))' : 'none',
                     border: `1px solid ${b.signo === s.id ? s.color : 'var(--border)'}`,
                     color: b.signo === s.id ? s.color : 'var(--text-dim)',
@@ -148,16 +148,16 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-        <button onClick={agregar} className="btn btn-ghost" style={{ fontSize: 12, padding: '9px 16px' }}>
+        <button onClick={agregar} className="btn btn-ghost" style={{ padding: '9px 16px' }}>
           + Añadir insignia
         </button>
-        <button onClick={guardar} disabled={saving} className="btn btn-primary" style={{ fontSize: 12, padding: '9px 20px' }}>
+        <button onClick={guardar} disabled={saving} className="btn btn-primary" style={{ padding: '9px 20px' }}>
           {saving ? 'Guardando...' : 'Guardar insignias'}
         </button>
         <button
           onClick={() => { setResult(null); onChange(DEFAULT_BADGES.map(b => ({ ...b }))) }}
           className="btn btn-ghost"
-          style={{ fontSize: 12, padding: '9px 16px', color: 'var(--text-dim)' }}
+          style={{ padding: '9px 16px', color: 'var(--text-dim)' }}
         >
           Restaurar por defecto
         </button>
@@ -165,7 +165,7 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
 
       <Feedback result={result} />
 
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.6 }}>
+      <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 12, lineHeight: 1.6 }}>
         Al eliminar una insignia, las ya otorgadas se conservan en el historial pero deja de
         poderse votar. Renombrarla no afecta las anteriores.
       </div>
@@ -216,8 +216,8 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
 
   return (
     <Card padding="20px 24px">
-      <SectionHeader title="Rangos de puntaje" icon="⭐" color="var(--mini)" />
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
+      <SectionHeader title="Rangos de puntaje" icon="estrella" />
+      <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 16, lineHeight: 1.6 }}>
         Nombre que recibe cada jugador según su puntaje (1.0 a 5.0). El &quot;desde&quot; es el mínimo
         para entrar al rango; el más bajo siempre arranca en 1.0.
       </div>
@@ -258,7 +258,7 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
                 style={{ flex: 1, minWidth: 120 }}
               />
               <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>desde</span>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>desde</span>
                 <input
                   type="number"
                   min={1} max={5} step={0.1}
@@ -268,7 +268,7 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
                   aria-label="Puntaje mínimo"
                   style={{ width: 68, opacity: esUltimo ? 0.5 : 1 }}
                 />
-                <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
                   a {hasta.toFixed(1)}
                 </span>
               </div>
@@ -299,16 +299,16 @@ export function TiersEditor({ tiers, onChange }: { tiers: TierConfig[]; onChange
       </div>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-        <button onClick={agregar} className="btn btn-ghost" style={{ fontSize: 12, padding: '9px 16px' }}>
+        <button onClick={agregar} className="btn btn-ghost" style={{ padding: '9px 16px' }}>
           + Añadir rango
         </button>
-        <button onClick={guardar} disabled={saving} className="btn btn-primary" style={{ fontSize: 12, padding: '9px 20px' }}>
+        <button onClick={guardar} disabled={saving} className="btn btn-primary" style={{ padding: '9px 20px' }}>
           {saving ? 'Guardando...' : 'Guardar rangos'}
         </button>
         <button
           onClick={() => { setResult(null); onChange(DEFAULT_TIERS.map(t => ({ ...t }))) }}
           className="btn btn-ghost"
-          style={{ fontSize: 12, padding: '9px 16px', color: 'var(--text-dim)' }}
+          style={{ padding: '9px 16px', color: 'var(--text-dim)' }}
         >
           Restaurar por defecto
         </button>

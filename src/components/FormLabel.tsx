@@ -8,7 +8,7 @@ interface Props {
 export function FormLabel({ label, required = false }: Props) {
   return (
     <label className="mono" style={{
-      fontSize: 12,
+      fontSize: 13,
       color: 'var(--text-muted)',
 
       display: 'block',

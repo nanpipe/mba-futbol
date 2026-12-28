@@ -204,6 +204,9 @@ Auditoría completa en `docs/diseno/INFORME.md` (+ `mockup.html` con editor de c
 6. ✅ Modal del recorte tapado por el contador (2026-11-04): ver §2 y la trampa 6 de `ui-movil`.
 Pendiente suelto: `var(--surface)` no existe y se usa en `TabPartidos` (esas cajas quedan sin fondo).
 
+7. ✅ Panel parejo (2026-12-28, solo en `staging`, sin migración). **Reglas para código nuevo:** todo icono sale de `components/Icono.tsx` y toma el color del texto (emoji solo para insignias, rangos y pulgares de la votación); opciones y filtros con `Chip`; el resultado de una acción con `Aviso` (fijo abajo, el error no se va solo; no usar `alert` ni cajas arriba); lo abierto se resalta con `summary.fila` o `aria-expanded`; `--amber` = falta algo, `--red` = error o borrar, `--pos` = salió bien. Lo que hace cada perfil está en `docs/perfiles/`.
+   Reglas de servidor nuevas: los cupos se cuentan solo con `contarConfirmados`, la espera sube solo con `liberarCupos` (`lib/cupos.ts`, avisa a quien sube) y todo aviso pasa por `canalesClub`. Los resultados de la votación no se ven hasta que cierra. Un aviso manual pide confirmar a quién le llega.
+
 ### 5.10 Multi-club y mudanza — publicado 2026-12-26 17:32 (Colombia)
 Plan en `docs/multi-club/PLAN.md`, reglas técnicas en `docs/multi-club/CONTRATO.md`. Orden:
 1. ✅ `20261226` corrida.

@@ -65,7 +65,7 @@ function TarjetaClub({ club, recargar }: { club: Club; recargar: () => Promise<v
       </div>
       <div className="mono" style={{ ...nota, overflowWrap: 'anywhere', userSelect: 'all' }}>{enlace}</div>
       <button type="button" onClick={compartir} className="btn btn-ghost">
-        {copiado ? 'Copiado ✓' : 'Copiar o compartir'}
+        {copiado ? 'Copiado' : 'Copiar o compartir'}
       </button>
       {!club.tiene_superadmin && (
         <form onSubmit={nombrar} style={columna}>

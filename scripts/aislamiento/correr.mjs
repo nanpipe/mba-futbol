@@ -485,6 +485,68 @@ await paso('dirección vieja: ni el cron con su secreto responde', async () => {
     assert.equal(estado, 410, ruta)
   }
 })
+// ── Reglas del partido ─────────────────────────────────────────────────────
+const enA = (m, url, body, quien) => pedir({ m, url, body, quien, club: SLUG.a })
+const adminA = (body, quien = 'admin') => enA('POST', '/api/admin', body, quien)
+const estados = async () => Object.fromEntries((await sql(`select player_id, estado from inscripciones where partido_id='${IA.futuro}'`)).map(r => [r.player_id, r.estado]))
+const uniforme = v => db.exec(`delete from app_settings where club_id='${A}' and key='usar_uniforme'; insert into app_settings (club_id, key, value) values ('${A}', 'usar_uniforme', '${v}')`)
+
+await paso('reglas: con el módulo de uniforme apagado nadie pierde su cupo', async () => {
+  await uniforme(false)
+  await db.exec(`update partidos set cupos_total = 2 where id='${IA.futuro}'; update profiles set uniform = false where id in ('${IA.jug}', '${IA.jug2}')`)
+  const r = await enA('POST', '/api/inscripciones', { partido_id: IA.futuro }, 'super')
+  assert.equal(json(r).estado, 'espera', r.texto)
+  const e = await estados()
+  assert.deepEqual([e[IA.jug], e[IA.jug2]], ['confirmado', 'confirmado'])
+})
+await paso('reglas: sin uniforme va a la espera y dice por qué; al admin también se le marca', async () => {
+  await uniforme(true)
+  await db.exec(`update profiles set uniform = false where id='${IA.super}'`)
+  const r = await enA('POST', '/api/inscripciones', { partido_id: IA.futuro }, 'super')
+  assert.deepEqual([json(r).estado, json(r).razon], ['espera', 'sin_uniforme'], r.texto)
+  const t = await adminA({ accion: 'toggle_uniform', player_id: IA.super })
+  assert.equal(t.status, 200, t.texto)
+  assert.equal((await fila(`select uniform u from profiles where id='${IA.super}'`)).u, true)
+})
+await paso('reglas: rechazar no borra a quien ya está aprobado', async () => {
+  assert.equal((await adminA({ accion: 'rechazar_jugador', player_id: IA.jug })).status, 409)
+  assert.ok(await fila(`select 1 from profiles where id='${IA.jug}'`))
+})
+await paso('reglas: una baja sube al primero presente, le avisa, y no rebasa los cupos', async () => {
+  const hasta = `current_date + 30`
+  await db.exec(`update partidos set cupos_total = 2 where id='${IA.futuro}';
+    update profiles set ausente_desde = current_date - 1, ausente_hasta = ${hasta} where id='${IA.jug3}';
+    insert into inscripciones (club_id, partido_id, player_id, estado, posicion_espera) values ('${A}', '${IA.futuro}', '${IA.super}', 'espera', 2)`)
+  const r = await enA('DELETE', '/api/inscripciones', { partido_id: IA.futuro }, 'jug')
+  assert.equal(r.status, 200, r.texto)
+  const e = await estados()
+  assert.deepEqual([e[IA.jug], e[IA.super], e[IA.jug3]], [undefined, 'confirmado', 'espera'])
+  assert.ok(await fila(`select 1 from notificaciones_pendientes where partido_id='${IA.futuro}' and player_id='${IA.super}' and tipo='promovido'`))
+  // Un invitado confirmado también ocupa cupo.
+  await db.exec(`update partidos set cupos_total = 3 where id='${IA.futuro}'; insert into invitados (club_id, partido_id, player_id, nombre, estado) values ('${A}', '${IA.futuro}', '${IA.jug2}', 'Lleno', 'confirmado')`)
+  const lleno = await adminA({ accion: 'agregar_jugador_partido', partido_id: IA.futuro, player_id: IA.admin })
+  assert.notEqual((await estados())[IA.admin], 'confirmado', lleno.texto)
+})
+await paso('reglas: no se puede salir de un partido que ya empezó', async () => {
+  const r = await enA('DELETE', '/api/inscripciones', { partido_id: IA.votacion }, 'jug')
+  assert.equal(r.status, 400, r.texto)
+})
+await paso('reglas: un marcador malo no cierra el partido', async () => {
+  await db.exec(`update partidos set jugado = null, evaluaciones_abiertas = false, evaluaciones_ya_abiertas = false where id='${IA.votacion}'`)
+  const r = await adminA({ accion: 'cerrar_partido', partido_id: IA.votacion, jugado: true, goles_a: 'x', goles_b: 1 })
+  assert.equal(r.status, 400, r.texto)
+  assert.deepEqual(await fila(`select jugado, evaluaciones_abiertas e from partidos where id='${IA.votacion}'`), { jugado: null, e: false })
+})
+await paso('reglas: con la votación abierta, quien ya votó no ve cómo va', async () => {
+  const r = json(await enA('GET', `/api/evaluaciones?partido_id=${IA.votacion}`, undefined, 'jug2'))
+  assert.deepEqual([r.abierto, r.yaVoto, r.resultados ?? null], [true, true, null])
+})
+await paso('reglas: borrar un partido devuelve el puntaje', async () => {
+  await db.exec(`update fondo_movimientos set tipo = 'pendiente', monto = 0 where id='${IA.fondo}'`)
+  const r = await adminA({ accion: 'eliminar_partido', partido_id: IA.pasado }, 'super')
+  assert.equal(r.status, 200, r.texto)
+  assert.equal(Number((await fila(`select habilidad h from profiles where id='${IA.jug}'`)).h), 3.091)
+})
 await paso('eliminar a quien solo está en A sí borra su cuenta', async () => {
   const r = await pedir({ m: 'POST', url: '/api/admin', body: { accion: 'eliminar_jugador', player_id: IA.jug2 }, quien: 'super', club: SLUG.a })
   assert.equal(r.status, 200, r.texto)

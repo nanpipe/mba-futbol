@@ -1,6 +1,7 @@
 'use client'
 
 import { formatHora12 } from '@/lib/hora'
+import { Aviso } from '@/components/Aviso'
 import { moduloActivo } from '@/lib/modulos'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -23,6 +24,7 @@ import { Tiquete } from '@/components/Tiquete'
 import type { EquipoCancha } from '@/components/Cancha'
 import { EquiposPartido } from '@/components/EquiposPartido'
 import { Segmentado } from '@/components/Segmentado'
+import { Icono } from '@/components/Icono'
 
 interface Partido {
   id: string
@@ -486,7 +488,9 @@ export default function HomePage() {
       } else {
         const texto = data.estado === 'confirmado'
           ? '¡Estás dentro! Cupo confirmado.'
-          : `En lista de espera — posición #${data.posicion_espera}`
+          : data.razon === 'sin_uniforme'
+            ? `Vas a la espera (puesto ${data.posicion_espera}) porque el club te tiene sin uniforme. Si ya lo tienes, pídele a un admin que lo marque.`
+            : `En lista de espera — posición #${data.posicion_espera}`
         setMensaje({ tipo: 'ok', texto })
         if (data.estado === 'confirmado') festejo()
         cargarDatos(yo)
@@ -514,6 +518,8 @@ export default function HomePage() {
     if (res.ok) {
       setMensaje({ tipo: 'ok', texto: nombres.length ? `Cupo liberado. ${nombres.length > 1 ? 'Tus invitados también salieron' : 'Tu invitado también salió'}.` : 'Cupo liberado.' })
       cargarDatos(yo)
+    } else {
+      setMensaje({ tipo: 'error', texto: (await res.json().catch(() => ({}))).error ?? 'No se pudo liberar el cupo. Intenta de nuevo.' })
     }
   }
 
@@ -548,7 +554,8 @@ export default function HomePage() {
   const confirmados = inscripciones.filter(i => i.estado === 'confirmado')
   const enEspera = inscripciones.filter(i => i.estado === 'espera')
   const cuposTotal = ventana?.partido?.cupos_total ?? 14
-  const maxInvitados = parseInt(club.settings?.max_invitados ?? '3', 10) || 3
+  const maxInv = parseInt(String(club.settings?.max_invitados ?? '3'), 10)
+  const maxInvitados = Number.isNaN(maxInv) ? 3 : maxInv   // 0 es un valor válido: ninguno
   const invitadosConfirmados = todosInvitados.filter(i => i.estado === 'confirmado')
   const conInvitados = moduloActivo(club.settings, 'usar_invitados')
   // Con invitados apagados siguen saliendo los ya confirmados (ocupan cupo), no la espera.
@@ -611,13 +618,13 @@ export default function HomePage() {
               Perfil e historial viven en el menú de abajo (MenuInferior). */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
             {(profile?.role === 'admin' || profile?.role === 'superadmin') && (
-              <Link href="/admin" className="mono" style={{ fontSize: 12, color: 'var(--accent)', textDecoration: 'none', minHeight: 44, padding: '0 8px', display: 'flex', alignItems: 'center' }}>
-                Panel
+              <Link href="/admin" className="btn btn-ghost" style={{ padding: '0 14px', color: 'var(--text)' }}>
+                <Icono n="escudo" /> Panel
               </Link>
             )}
             {pushPermission !== 'granted' && pushPermission !== null && 'PushManager' in window && (
-              <button onClick={activarPush} aria-label="Activar notificaciones" title="Activar notificaciones" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: '1px solid var(--warn-line)', borderRadius: 22, fontSize: 18, cursor: 'pointer', padding: 0 }}>
-                🔔
+              <button onClick={activarPush} aria-label="Activar notificaciones" title="Activar notificaciones" style={{ width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 0, background: 'var(--bg-card)', color: 'var(--primary)', borderRadius: 22, fontSize: 18, cursor: 'pointer', padding: 0 }}>
+                <Icono n="campana" />
               </button>
             )}
           </div>
@@ -649,6 +656,18 @@ export default function HomePage() {
         {(profile?.role === 'admin' || profile?.role === 'superadmin') && (
           <CierrePartidoCard onDone={() => cargarDatos(yo)} />
         )}
+
+        <Aviso texto={mensaje?.texto ?? ''} error={mensaje?.tipo === 'error'} onCerrar={() => setMensaje(null)} />
+
+        {/* Falta tu voto: arriba, porque la votación cierra esa misma noche. */}
+        {moduloActivo(club.settings, 'usar_votacion') && [
+          ventana?.partido?.evaluaciones_abiertas && miInscripcion?.estado === 'confirmado' ? ventana.partido : null,
+          ultimoPartido?.partido?.evaluaciones_abiertas && ultimoPartido.inscripciones.some(i => i.player_id === yo.perfil.id) ? ultimoPartido.partido : null,
+        ].filter((p, i, l) => p && l.findIndex(o => o?.id === p.id) === i).map(p => (
+          <div key={p!.id} style={{ marginBottom: 20 }} className="fade-in">
+            <EvaluationCTA partidoId={p!.id} title={`Falta tu voto del ${p!.dia_semana}`} subtitle="Es anónimo y toma dos minutos." />
+          </div>
+        ))}
 
         {/* Estado ventana */}
         {!ventana?.abierta ? (
@@ -689,12 +708,12 @@ export default function HomePage() {
                       onClick={() => seleccionarPartido(p)}
                       className="btn btn-ghost mono"
                       style={{
-                        fontSize: 12, padding: '8px 16px',
-                        borderColor: sel ? (esMiniP ? 'var(--mini-line)' : 'var(--primary)') : undefined,
-                        color: sel ? (esMiniP ? 'var(--mini)' : 'var(--primary)') : 'var(--text-muted)',
+                        fontSize: 13, padding: '8px 16px',
+                        borderColor: sel ? 'var(--primary)' : undefined,
+                        background: sel ? 'var(--primary-soft)' : undefined, color: sel ? 'var(--primary)' : 'var(--text-muted)',
                       }}
                     >
-                      {esMiniP && '🏆 '}
+                      {esMiniP && <Icono n="trofeo" />}
                       {p.dia_semana.slice(0, 3)} {new Date(p.fecha + 'T12:00:00').getDate()}
                     </button>
                   )
@@ -713,23 +732,11 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Mensaje */}
-            {mensaje && (
-              <div role="status" className="salta" style={{
-                padding: '12px 16px', borderRadius: 14, marginBottom: 20, fontSize: 15,
-                background: mensaje.tipo === 'ok' ? 'var(--pos-soft)' : 'var(--neg-soft)',
-                border: `1px solid ${mensaje.tipo === 'ok' ? 'var(--pos-line)' : 'var(--neg-line)'}`,
-                color: mensaje.tipo === 'ok' ? 'var(--pos)' : 'var(--red)',
-              }}>
-                {mensaje.texto}
-              </div>
-            )}
-
             {!verEquipos && ventana.partido && (
               <Tiquete arriba={
                 <DatosPartido
                   partido={ventana.partido}
-                  etiqueta={enJuego ? 'En juego' : ventana.partido.tipo === 'minitorneo' ? '🏆 Minitorneo' : 'Próximo partido'}
+                  etiqueta={enJuego ? 'En juego' : ventana.partido.tipo === 'minitorneo' ? 'Minitorneo' : 'Próximo partido'}
                 />
               }>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
@@ -755,7 +762,7 @@ export default function HomePage() {
                       <span className="salta" style={{ fontWeight: 800, fontSize: 20, fontStretch: '112%' }}>
                         {miInscripcion.estado === 'confirmado' ? 'Estás adentro' : `Vas ${miPosicionEspera}.º en la espera`}
                       </span>
-                      {!enJuego && <button onClick={cancelar} className="btn btn-ghost" style={{ flexShrink: 0 }}>{miInscripcion.estado === 'confirmado' ? 'Soltar cupo' : 'Salir'}</button>}
+                      {!enJuego && <button onClick={cancelar} className="btn btn-ghost" style={{ flexShrink: 0 }}>{miInscripcion.estado === 'confirmado' ? 'Soltar cupo' : 'Salir de la espera'}</button>}
                     </div>
                     {miInscripcion.estado !== 'confirmado' && (
                       <div style={{ fontWeight: 500, fontSize: 15, marginTop: 8 }}>Te avisamos si entra un cupo.</div>
@@ -784,18 +791,6 @@ export default function HomePage() {
             {verEquipos && misEquipos && (
               <EquiposPartido equipos={misEquipos} yoId={yo.perfil.id} borrador={!ventana?.partido?.equipos_confirmados} />
             )}
-
-            {/* Evaluation CTA */}
-            {moduloActivo(club.settings, 'usar_votacion') && ventana?.partido?.evaluaciones_abiertas && ventana?.partido?.equipos_confirmados && miInscripcion?.estado === 'confirmado' && (
-              <div style={{ marginTop: 32 }}>
-                <EvaluationCTA
-                  partidoId={ventana.partido.id}
-                  title="Vota por tus compañeros"
-                  subtitle="Es anónimo y toma dos minutos."
-                />
-              </div>
-            )}
-
 
             {/* Lista de jugadores */}
             {!verEquipos && inscripciones.length > 0 && (
@@ -840,22 +835,10 @@ export default function HomePage() {
             {renderUltimoResultados()}
           </div>
         )}
-
-        {/* Evaluation CTA — last match, always visible regardless of inscription state */}
-        {moduloActivo(club.settings, 'usar_votacion') && ultimoPartido?.partido?.evaluaciones_abiertas &&
-          ultimoPartido.inscripciones.some(i => i.player_id === yo.perfil.id) && (
-          <div style={{ marginTop: 32 }} className="fade-in">
-            <EvaluationCTA
-              partidoId={ultimoPartido.partido.id}
-              title={`Falta tu voto del ${ultimoPartido.partido.dia_semana}`}
-              subtitle="Es anónimo y toma dos minutos."
-            />
-          </div>
-        )}
       </div>
 
       <div style={{ textAlign: 'center', padding: '32px 0 16px' }}>
-        <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', opacity: 0.5 }}>
+        <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', opacity: 0.5 }}>
           v{process.env.NEXT_PUBLIC_APP_VERSION}
         </span>
       </div>

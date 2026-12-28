@@ -77,7 +77,7 @@ export default function ClubesPage() {
             padding: 16, minHeight: 56, textDecoration: 'none', color: 'var(--text)',
           }}>
             <span style={{ overflowWrap: 'anywhere' }}>{c.nombre}</span>
-            <span className="mono" style={{ fontSize: 12, whiteSpace: 'nowrap', color: ESTADOS[c.estado].color }}>
+            <span className="mono" style={{ fontSize: 13, whiteSpace: 'nowrap', color: ESTADOS[c.estado].color }}>
               {ESTADOS[c.estado].texto}
             </span>
           </a>

@@ -8,6 +8,7 @@ export interface ClubSettings extends Partial<Record<ModuloKey, boolean | string
   // Schedule/days are derived from real matches; only club-policy values remain.
   hora_promo_invitados?: string
   max_invitados?: string
+  usuarios_pueden_cambiar_username?: boolean
 }
 
 export interface ClubInfo {

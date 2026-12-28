@@ -14,6 +14,9 @@ import { fechaColombia } from '@/lib/promoHora'
 import { cierreAutomatico } from '@/lib/reconocimientos'
 import { RecorteFotoModal } from '@/components/admin/RecorteFotoModal'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { CamisetaEquipo, Icono } from '@/components/Icono'
+import { Chip } from '@/components/Chip'
+import { Aviso } from '@/components/Aviso'
 
 interface Props {
   active: boolean
@@ -63,17 +66,17 @@ function ProgresoVotacion({ progreso, cerrada }: {
       <div style={{ flex: 1, maxWidth: 160, height: 5, background: 'var(--bg-elevated)', borderRadius: 10, overflow: 'hidden' }}>
         <div style={{ width: `${pct}%`, height: '100%', background: color, transition: 'width 0.3s' }} />
       </div>
-      <span className="mono" style={{ fontSize: 12, color, whiteSpace: 'nowrap' }}>
+      <span className="mono" style={{ fontSize: 13, color, whiteSpace: 'nowrap' }}>
         {votaron} de {total} {cerrada ? 'votaron' : 'han votado'}
       </span>
     </div>
   )
 }
 
-const EQUIPO_LABEL: Record<string, { titulo: string; color: string }> = {
-  blanco: { titulo: '🤍 Blancos', color: '#e5e5e5' },
-  negro: { titulo: '🖤 Negros', color: 'var(--text-muted)' },
-  morado: { titulo: '💜 Morados', color: 'var(--mini)' },
+const EQUIPO_LABEL: Record<string, { titulo: React.ReactNode; color: string }> = {
+  blanco: { titulo: <><CamisetaEquipo color="blanco" /> Blancos</>, color: 'var(--text)' },
+  negro: { titulo: <><CamisetaEquipo color="negro" /> Negros</>, color: 'var(--text)' },
+  morado: { titulo: <><CamisetaEquipo color="morado" /> Morados</>, color: 'var(--text)' },
 }
 
 /**
@@ -107,11 +110,11 @@ function ListaJugadores({ inscripciones, equipoDe }: {
       {claves.map(clave => {
         const lista = grupos.get(clave)!
         const meta = EQUIPO_LABEL[clave]
-        const titulo = meta?.titulo ?? (clave === 'espera' ? '⏳ En espera' : 'Sin equipo')
+        const titulo = meta?.titulo ?? (clave === 'espera' ? 'En espera' : 'Sin equipo')
         const color = meta?.color ?? (clave === 'espera' ? 'var(--amber)' : 'var(--text-dim)')
         return (
           <div key={clave}>
-            <div className="mono" style={{ fontSize: 12, color, marginBottom: 6 }}>
+            <div className="mono" style={{ fontSize: 13, color, marginBottom: 6 }}>
               {titulo} · {lista.length}
             </div>
             {/* `flex` y no `grid`: con una rejilla de columnas iguales, en
@@ -128,7 +131,7 @@ function ListaJugadores({ inscripciones, equipoDe }: {
                   opacity: clave === 'espera' ? 0.65 : 1,
                 }}>
                   <PlayerAvatar url={ins.profiles.avatar_url ?? null} username={ins.profiles.username} size={20} />
-                  <span className="mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                  <span className="mono" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                     {ins.profiles.username}
                   </span>
                 </div>
@@ -201,10 +204,7 @@ export function TabHistorial({ active, clubId }: Props) {
   // Foto elegida esperando encuadre. Solo se sube lo que sale del recortador.
   const [porRecortar, setPorRecortar] = useState<{ partidoId: string; file: File } | null>(null)
 
-  const showFlash = (msg: string) => {
-    setFlash(msg)
-    setTimeout(() => setFlash(''), 3500)
-  }
+  const showFlash = setFlash
 
   const cargar = useCallback(async () => {
     setLoading(true)
@@ -303,7 +303,7 @@ export function TabHistorial({ active, clubId }: Props) {
     const r = await adminAction('cerrar_partido', { partido_id, jugado: true })
     if (r.ok) {
       await cargar()
-      showFlash(r.mensaje ?? 'Partido jugado ✓')
+      showFlash(r.mensaje ?? 'Partido jugado')
     } else {
       showFlash(`Error: ${r.error}`)
     }
@@ -311,6 +311,11 @@ export function TabHistorial({ active, clubId }: Props) {
   }
 
   const handleResultado = async (p: HistorialPartido) => {
+    // Vacío no es cero: guardaba 0-0 un marcador que nadie había escrito.
+    if ((p.tipo === 'minitorneo' ? [ptsBlancos, ptsNegros, ptsMorados] : [golesA, golesB]).some(v => v.trim() === '')) {
+      showFlash('Error: escribe el marcador completo')
+      return
+    }
     setSavingResultado(true)
     let r
     if (p.tipo === 'minitorneo') {
@@ -329,7 +334,7 @@ export function TabHistorial({ active, clubId }: Props) {
     }
     if (r.ok) {
       await cargar()
-      showFlash(r.mensaje ?? 'Resultado guardado ✓')
+      showFlash(r.mensaje ?? 'Resultado guardado')
     } else {
       showFlash(`Error: ${r.error}`)
     }
@@ -371,7 +376,7 @@ export function TabHistorial({ active, clubId }: Props) {
     if (res.ok) {
       setHistorial(prev => prev.map(p => p.id === partido_id ? { ...p, evaluaciones_abiertas: false } : p))
       await cargar() // reload to show new badges
-      showFlash(r.mensaje ?? 'Votación cerrada ✓')
+      showFlash(r.mensaje ?? 'Votación cerrada')
     } else {
       showFlash(`Error: ${r.error}`)
     }
@@ -395,7 +400,7 @@ export function TabHistorial({ active, clubId }: Props) {
     const r = await adminAction('quitar_badge', { partido_id, player_id, badge_id, motivo })
     if (r.ok) {
       await cargar()
-      showFlash(r.mensaje ?? 'Reconocimiento quitado ✓')
+      showFlash(r.mensaje ?? 'Reconocimiento quitado')
     } else {
       showFlash(`Error: ${r.error}`)
     }
@@ -407,7 +412,7 @@ export function TabHistorial({ active, clubId }: Props) {
     const r = await adminAction('abrir_evaluaciones', { partido_id })
     if (r.ok) {
       setHistorial(prev => prev.map(p => p.id === partido_id ? { ...p, evaluaciones_abiertas: true } : p))
-      showFlash(r.mensaje ?? 'Evaluaciones abiertas ✓')
+      showFlash(r.mensaje ?? 'Votación abierta')
     } else {
       showFlash(`Error: ${r.error}`)
     }
@@ -465,7 +470,7 @@ export function TabHistorial({ active, clubId }: Props) {
       const data = await res.json().catch(() => ({}))
       if (res.ok && data.foto_url) {
         setHistorial(prev => prev.map(p => p.id === partidoId ? { ...p, foto_url: data.foto_url } : p))
-        showFlash('Foto guardada ✓')
+        showFlash('Foto guardada')
       } else {
         showFlash(`Error: ${data.error ?? 'No se pudo subir la foto'}`)
       }
@@ -482,7 +487,7 @@ export function TabHistorial({ active, clubId }: Props) {
       await cargarInscripciones(partido_id)
       setAddPlayerId('')
       setEquipoDestino(undefined)
-      showFlash(r.mensaje ?? 'Equipo cambiado ✓')
+      showFlash(r.mensaje ?? 'Equipo cambiado')
     } else {
       showFlash(`Error: ${r.error}`)
     }
@@ -493,7 +498,7 @@ export function TabHistorial({ active, clubId }: Props) {
     if (!window.confirm('¿Recalcular el puntaje de este partido con los equipos, inscritos y votos de ahora?')) return
     setRecalculando(true)
     const r = await adminAction('recalcular_partido', { partido_id })
-    showFlash(r.ok ? (r.mensaje ?? 'Recalculado ✓') : `Error: ${r.error}`)
+    showFlash(r.ok ? (r.mensaje ?? 'Recalculado') : `Error: ${r.error}`)
     setRecalculando(false)
   }
 
@@ -515,21 +520,13 @@ export function TabHistorial({ active, clubId }: Props) {
 
   return (
     <div id="tab-historial" className="fade-in">
-      {flash && (
-        <div className="mono" style={{
-          position: 'fixed', top: 20, left: '50%', transform: 'translateX(-50%)',
-          background: 'var(--pos-soft)', border: '1px solid var(--pos-line)', color: 'var(--pos)',
-          padding: '10px 20px', borderRadius: 10, fontSize: 13, zIndex: 200,
-        }}>
-          {flash}
-        </div>
-      )}
+      <Aviso texto={flash} error={flash.startsWith('Error')} onCerrar={() => setFlash('')} />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          Historial — {historial.length} partidos pasados
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          {historial.length} partidos
         </div>
-        <button onClick={cargar} className="btn btn-ghost" style={{ fontSize: 12, padding: '6px 12px' }}>↻ Refrescar</button>
+        <button onClick={cargar} className="btn btn-ghost" style={{ padding: '6px 12px' }}><Icono n="recargar" /> Actualizar</button>
       </div>
 
       {loading ? (
@@ -560,6 +557,7 @@ export function TabHistorial({ active, clubId }: Props) {
                 {/* Header row — click to expand */}
                 <button
                   onClick={() => handleExpand(p.id, p)}
+                  aria-expanded={isExpanded}
                   style={{
                     width: '100%', background: 'none', border: 'none', cursor: 'pointer',
                     padding: '16px 20px', textAlign: 'left',
@@ -571,30 +569,30 @@ export function TabHistorial({ active, clubId }: Props) {
                         una lista larga, y en gris se perdía entre el resto. */}
                     <div className="display" style={{ fontSize: 20, color: 'var(--primary)' }}>
                       {p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)}
-                      {esMinitorneo && <span style={{ fontSize: 12, marginLeft: 6, verticalAlign: 'middle' }}>🟣</span>}
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 10 }}>
+                      {esMinitorneo && <span style={{ fontSize: 13, marginLeft: 6, verticalAlign: 'middle' }}><CamisetaEquipo color="morado" /></span>}
+                      <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginLeft: 10 }}>
                         {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
                     </div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                       <span>{confirmados} jugadores</span>
                       {score
-                        ? <span style={{ color: 'var(--text)', fontWeight: 600 }}>🤍 {score} 🖤</span>
+                        ? <span style={{ color: 'var(--text)', fontWeight: 600 }}>{score}</span>
                         : <span style={{ color: 'var(--amber)' }}>sin resultado</span>
                       }
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
                     {p.jugado === true && (
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', border: '1px solid var(--pos-line)', padding: '2px 8px', borderRadius: 14 }}>Jugado</span>
+                      <span className="mono" style={{ fontSize: 13, color: 'var(--pos)', border: '1px solid var(--pos-line)', padding: '2px 8px', borderRadius: 14 }}>Jugado</span>
                     )}
                     {p.jugado === false && (
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', border: '1px solid var(--border)', padding: '2px 8px', borderRadius: 14 }}>No jugado</span>
+                      <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', border: '1px solid var(--border)', padding: '2px 8px', borderRadius: 14 }}>No jugado</span>
                     )}
                     {conVotacion && p.evaluaciones_abiertas && (
-                      <span className="mono" style={{ fontSize: 12, color: 'var(--mini)', border: '1px solid var(--mini-line)', padding: '2px 8px', borderRadius: 14 }}>Eval ✓</span>
+                      <span className="mono" style={{ fontSize: 13, color: 'var(--mini)', border: '1px solid var(--mini-line)', padding: '2px 8px', borderRadius: 14 }}>Votación abierta</span>
                     )}
-                    <span className="mono" style={{ fontSize: 14, color: 'var(--text-dim)' }}>{isExpanded ? '▲' : '▼'}</span>
+                    <span className="mono" style={{ fontSize: 14, color: 'var(--text-dim)' }}>{isExpanded ? '−' : '+'}</span>
                   </div>
                 </button>
 
@@ -607,7 +605,7 @@ export function TabHistorial({ active, clubId }: Props) {
                         const quitando = quitandoBadge === key
                         const etiqueta = `${b.badge_nombre}${b.profiles ? ` · ${b.profiles.username}` : ''}`
                         return (
-                          <div key={i} className="mono" style={{ fontSize: 12, background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 14, padding: '3px 4px 3px 8px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, opacity: quitando ? 0.5 : 1 }}>
+                          <div key={i} className="mono" style={{ fontSize: 13, background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 14, padding: '3px 4px 3px 8px', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 6, opacity: quitando ? 0.5 : 1 }}>
                             <span>
                               {b.badge_emoji} {b.badge_nombre}
                               {b.profiles && <span style={{ color: 'var(--text-muted)', marginLeft: 4 }}>· {b.profiles.username}</span>}
@@ -644,7 +642,7 @@ export function TabHistorial({ active, clubId }: Props) {
                         nombres y del marcador. */}
                     {/* ── Foto del partido ── */}
                     <div>
-                      <SectionHeader title="Foto del partido" color="var(--text-muted)" />
+                      <SectionHeader title="Foto del partido" />
                       {p.foto_url && (
                         // Se muestra con la misma caja 16:9 que el home, para
                         // que el admin vea aquí mismo si esta foto necesita
@@ -662,13 +660,8 @@ export function TabHistorial({ active, clubId }: Props) {
                         </div>
                       )}
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <label style={{
-                        display: 'inline-block', padding: '8px 16px', fontSize: 12, cursor: uploadingFoto ? 'wait' : 'pointer',
-                        border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-card)',
-                        color: uploadingFoto ? 'var(--text-dim)' : 'var(--text)',
-                        fontFamily: 'var(--font-ui)',
-                      }}>
-                        {uploadingFoto ? 'Subiendo...' : p.foto_url ? '📷 Cambiar foto' : '📷 Subir foto'}
+                      <label className="btn btn-ghost" aria-disabled={uploadingFoto}>
+                        {uploadingFoto ? 'Subiendo...' : p.foto_url ? <><Icono n="camara" /> Cambiar foto</> : <><Icono n="camara" /> Subir foto</>}
                         <input
                           type="file"
                           accept="image/*"
@@ -685,21 +678,14 @@ export function TabHistorial({ active, clubId }: Props) {
                         <button
                           onClick={() => reencuadrar(p.id, p.foto_url!)}
                           disabled={uploadingFoto}
-                          style={{
-                            padding: '8px 16px', fontSize: 12,
-                            cursor: uploadingFoto ? 'wait' : 'pointer',
-                            border: '1px solid var(--border)', borderRadius: 10,
-                            background: 'var(--bg-card)',
-                            color: uploadingFoto ? 'var(--text-dim)' : 'var(--text)',
-                            fontFamily: 'var(--font-ui)',
-                          }}
+                          className="btn btn-ghost"
                         >
-                          ✂️ Reencuadrar
+                          <Icono n="recortar" /> Reencuadrar
                         </button>
                       )}
                       </div>
-                      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
-                        {conVotacion ? 'Se muestra en el dashboard cuando cierran las evaluaciones.' : 'Se muestra en el dashboard.'}
+                      <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>
+                        {conVotacion ? 'Sale en el inicio cuando cierra la votación.' : 'Sale en el inicio.'}
                       </div>
                     </div>
 
@@ -707,12 +693,11 @@ export function TabHistorial({ active, clubId }: Props) {
                     <div>
                       <SectionHeader
                         title={`Jugadores — ${inscripciones.filter(i => i.estado === 'confirmado').length} confirmados${inscripciones.some(i => i.estado === 'espera') ? ` · ${inscripciones.filter(i => i.estado === 'espera').length} espera` : ''}`}
-                        color="var(--text-muted)"
                       />
                       {loadingIns ? (
                         <LoadingSpinner text="Cargando..." padding={0} />
                       ) : inscripciones.length === 0 ? (
-                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Sin inscritos registrados.</div>
+                        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>Sin inscritos registrados.</div>
                       ) : (
                         <ListaJugadores inscripciones={inscripciones} equipoDe={equipoDe} />
                       )}
@@ -722,23 +707,12 @@ export function TabHistorial({ active, clubId }: Props) {
                           para algo que casi nunca se hace, y fácil de tocar
                           sin querer al desplazar en el celular. */}
                       <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-                        <ButtonGroup gap={4}>
+                        <ButtonGroup gap={8} style={{ flexWrap: 'wrap' }}>
                           {(['agregar', 'remover', 'equipo'] as const).filter(m => m !== 'equipo' || equiposPartido.length > 0).map(m => (
-                            <button
-                              key={m}
-                              // Volver a tocar el modo activo lo pliega.
-                              onClick={() => { setModo(modo === m ? null : m); setAddPlayerId(''); setEquipoDestino(undefined) }}
-                              className="mono"
-                              style={{
-                                minHeight: 44, padding: '6px 12px', fontSize: 12, border: '1px solid',
-                                borderColor: modo === m ? (m === 'agregar' ? 'var(--pos-line)' : m === 'remover' ? 'var(--neg-line)' : 'var(--primary-line)') : 'var(--border-light)',
-                                background: modo === m ? (m === 'agregar' ? 'var(--pos-soft)' : m === 'remover' ? '#2a0f0f' : 'var(--primary-soft)') : 'none',
-                                color: modo === m ? (m === 'agregar' ? 'var(--pos)' : m === 'remover' ? 'var(--red)' : 'var(--primary)') : 'var(--text-muted)',
-                                borderRadius: 10, cursor: 'pointer', 
-                              }}
-                            >
-                              {m === 'agregar' ? '+ Agregar' : m === 'remover' ? '− Remover' : '⇄ Equipo'}
-                            </button>
+                            // Volver a tocar el modo activo lo pliega.
+                            <Chip key={m} activo={modo === m} onClick={() => { setModo(modo === m ? null : m); setAddPlayerId(''); setEquipoDestino(undefined) }}>
+                              <Icono n={m === 'agregar' ? 'mas' : m === 'remover' ? 'borrar' : 'camiseta'} /> {m === 'agregar' ? 'Agregar' : m === 'remover' ? 'Quitar' : 'Equipo'}
+                            </Chip>
                           ))}
                         </ButtonGroup>
 
@@ -767,44 +741,17 @@ export function TabHistorial({ active, clubId }: Props) {
                           </div>
 
                           {modo === 'agregar' && (
-                            <ButtonGroup gap={4}>
+                            <ButtonGroup gap={8} style={{ flexWrap: 'wrap' }}>
                               {(['confirmado', 'espera'] as const).map(e => (
-                                <button
-                                  key={e}
-                                  onClick={() => setAddEstado(e)}
-                                  className="mono"
-                                  style={{
-                                    padding: '7px 10px', fontSize: 12, border: '1px solid',
-                                    borderColor: addEstado === e ? (e === 'confirmado' ? 'var(--pos-line)' : 'var(--warn-line)') : 'var(--border)',
-                                    background: addEstado === e ? (e === 'confirmado' ? 'var(--pos-soft)' : 'var(--warn-bg)') : 'none',
-                                    color: addEstado === e ? (e === 'confirmado' ? 'var(--pos)' : 'var(--amber)') : 'var(--text-muted)',
-                                    borderRadius: 10, cursor: 'pointer', 
-                                  }}
-                                >
-                                  {e}
-                                </button>
+                                <Chip key={e} activo={addEstado === e} onClick={() => setAddEstado(e)}>{e === 'confirmado' ? 'Confirmado' : 'En espera'}</Chip>
                               ))}
                             </ButtonGroup>
                           )}
 
                           {modo === 'equipo' && (
-                            <ButtonGroup gap={4}>
+                            <ButtonGroup gap={8} style={{ flexWrap: 'wrap' }}>
                               {[...equiposPartido.map(e => ({ id: e.id as string | null, label: e.color ?? '?' })), { id: null, label: 'ninguno' }].map(e => (
-                                <button
-                                  key={e.id ?? 'ninguno'}
-                                  onClick={() => setEquipoDestino(e.id)}
-                                  className="mono"
-                                  aria-pressed={equipoDestino === e.id}
-                                  style={{
-                                    minHeight: 44, padding: '7px 10px', fontSize: 12, border: '1px solid',
-                                    borderColor: equipoDestino === e.id ? 'var(--primary-line)' : 'var(--border-light)',
-                                    background: equipoDestino === e.id ? 'var(--primary-soft)' : 'none',
-                                    color: equipoDestino === e.id ? 'var(--primary)' : 'var(--text-muted)',
-                                    borderRadius: 10, cursor: 'pointer', 
-                                  }}
-                                >
-                                  {e.label}
-                                </button>
+                                <Chip key={e.id ?? 'ninguno'} activo={equipoDestino === e.id} onClick={() => setEquipoDestino(e.id)}>{e.label.charAt(0).toUpperCase() + e.label.slice(1)}</Chip>
                               ))}
                             </ButtonGroup>
                           )}
@@ -817,14 +764,9 @@ export function TabHistorial({ active, clubId }: Props) {
                               if (ins) handleRemover(ins, p.id)
                             }}
                             disabled={!addPlayerId || savingAdd || savingEquipo || removingId !== null || (modo === 'equipo' && equipoDestino === undefined)}
-                            className="btn btn-ghost"
-                            style={{
-                              fontSize: 12, padding: '8px 14px',
-                              color: modo === 'agregar' ? 'var(--pos)' : modo === 'remover' ? 'var(--red)' : 'var(--primary)',
-                              borderColor: modo === 'agregar' ? 'var(--pos-line)' : modo === 'remover' ? 'var(--neg-line)' : 'var(--primary-line)',
-                            }}
+                            className={`btn ${modo === 'remover' ? 'btn-danger' : 'btn-primary'}`}
                           >
-                            {savingAdd || savingEquipo || removingId ? '...' : modo === 'agregar' ? '+ Agregar' : modo === 'remover' ? '− Remover' : 'Cambiar'}
+                            {savingAdd || savingEquipo || removingId ? '...' : modo === 'agregar' ? 'Agregar' : modo === 'remover' ? 'Quitar' : 'Cambiar'}
                           </button>
                         </div>
                         )}
@@ -838,11 +780,11 @@ export function TabHistorial({ active, clubId }: Props) {
                               onClick={() => handleRecalcular(p.id)}
                               disabled={recalculando}
                               className="btn btn-ghost"
-                              style={{ fontSize: 12, padding: '8px 14px' }}
+                              style={{ padding: '8px 14px' }}
                             >
-                              {recalculando ? 'Recalculando...' : '↻ Recalcular puntaje'}
+                              {recalculando ? 'Recalculando...' : <><Icono n="recargar" /> Recalcular puntaje</>}
                             </button>
-                            <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5, flex: '1 1 180px' }}>
+                            <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5, flex: '1 1 180px' }}>
                               Úsalo después de agregar o quitar jugadores.
                             </span>
                           </div>
@@ -853,16 +795,16 @@ export function TabHistorial({ active, clubId }: Props) {
                     {/* ── Confirm match happened ── */}
                     {p.jugado !== true && (
                       <div>
-                        <SectionHeader title="Confirmar partido" color="var(--text-muted)" />
+                        <SectionHeader title="Confirmar partido" />
                         <button
                           onClick={() => handleConfirmar(p.id)}
                           disabled={savingConfirmar}
                           className="btn btn-primary"
-                          style={{ padding: '9px 20px', fontSize: 13 }}
+                          style={{ padding: '9px 20px' }}
                         >
-                          {savingConfirmar ? '...' : '✓ Marcar como jugado'}
+                          {savingConfirmar ? '...' : <><Icono n="listo" /> Marcar como jugado</>}
                         </button>
-                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
+                        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
                           Abre las votaciones y avisa a los confirmados.
                         </div>
                       </div>
@@ -878,38 +820,33 @@ export function TabHistorial({ active, clubId }: Props) {
                     <div>
                       {score && editandoResultado !== p.id ? (
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-                          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', }}>
+                          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', }}>
                             Resultado
                           </div>
                           <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                             {esMinitorneo
                               ? `B${p.puntos_blanco} · N${p.puntos_negro} · M${p.puntos_morado}`
-                              : `🤍 ${p.goles_a} – ${p.goles_b} 🖤`}
+                              : `${p.goles_a} – ${p.goles_b}`}
                           </div>
                           <button
                             onClick={() => { prefillResultado(p); setEditandoResultado(p.id) }}
-                            className="mono"
-                            style={{
-                              fontSize: 12, color: 'var(--text-dim)', background: 'none',
-                              border: 'none', cursor: 'pointer', textDecoration: 'underline',
-                              padding: 0,
-                            }}
+                            className="btn btn-ghost" style={{ padding: '0 14px' }}
                           >
-                            editar
+                            <Icono n="editar" /> Corregir
                           </button>
                         </div>
                       ) : (
                       <>
-                      <SectionHeader title={score ? 'Editar resultado' : 'Registrar resultado'} color="var(--text-muted)" />
+                      <SectionHeader title={score ? 'Editar resultado' : 'Registrar resultado'} />
                       {esMinitorneo ? (
                         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                           {([
-                            { label: '⬜ Blancos', val: ptsBlancos, set: setPtsBlancos },
-                            { label: '⬛ Negros', val: ptsNegros, set: setPtsNegros },
-                            { label: '🟣 Morados', val: ptsMorados, set: setPtsMorados },
-                          ] as { label: string; val: string; set: (v: string) => void }[]).map(({ label, val, set }) => (
+                            { color: 'blanco', label: 'Blancos', val: ptsBlancos, set: setPtsBlancos },
+                            { color: 'negro', label: 'Negros', val: ptsNegros, set: setPtsNegros },
+                            { color: 'morado', label: 'Morados', val: ptsMorados, set: setPtsMorados },
+                          ] as { color: 'blanco' | 'negro' | 'morado'; label: string; val: string; set: (v: string) => void }[]).map(({ color, label, val, set }) => (
                             <div key={label}>
-                              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>{label}</div>
+                              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}><CamisetaEquipo color={color} /> {label}</div>
                               <input
                                 type="number" min="0" max="99" value={val}
                                 onChange={e => set(e.target.value)}
@@ -929,7 +866,7 @@ export function TabHistorial({ active, clubId }: Props) {
                       ) : (
                         <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                           <div>
-                            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>🤍 Blancos</div>
+                            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}><CamisetaEquipo color="blanco" /> Blancos</div>
                             <input
                               type="number" min="0" max="99" value={golesA}
                               onChange={e => setGolesA(e.target.value)}
@@ -938,7 +875,7 @@ export function TabHistorial({ active, clubId }: Props) {
                           </div>
                           <div className="mono" style={{ fontSize: 20, color: 'var(--text-dim)', paddingBottom: 8 }}>–</div>
                           <div>
-                            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>🖤 Negros</div>
+                            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}><CamisetaEquipo color="negro" /> Negros</div>
                             <input
                               type="number" min="0" max="99" value={golesB}
                               onChange={e => setGolesB(e.target.value)}
@@ -962,21 +899,21 @@ export function TabHistorial({ active, clubId }: Props) {
 
                     {/* ── Evaluaciones ── */}
                     {conVotacion && <div>
-                      <SectionHeader title="Evaluaciones" color="var(--text-muted)" />
+                      <SectionHeader title="Votación" />
                       {p.evaluaciones_abiertas ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                          <div className="mono" style={{ fontSize: 12, color: 'var(--mini)' }}>📊 Votación abierta — jugadores pueden evaluar.</div>
+                          <div className="mono" style={{ fontSize: 13, color: 'var(--mini)' }}><Icono n="barras" /> Votación abierta — jugadores pueden evaluar.</div>
                           <ProgresoVotacion progreso={progreso[p.id]} />
                           <button
                             onClick={() => handleCerrarVotacion(p.id)}
                             disabled={savingCerrar}
                             className="btn btn-primary"
-                            style={{ padding: '9px 20px', fontSize: 13, alignSelf: 'flex-start' }}
+                            style={{ padding: '9px 20px', alignSelf: 'flex-start' }}
                           >
-                            {savingCerrar ? '...' : '🏅 Cerrar votación y asignar badges'}
+                            {savingCerrar ? '...' : <><Icono n="medalla" /> Cerrar votación</>}
                           </button>
-                          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
-                            Cierra la votación, talla votos y asigna badges a los ganadores por categoría.
+                          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+                            Cuenta los votos y reparte los reconocimientos.
                           </div>
                         </div>
                       ) : (
@@ -986,12 +923,12 @@ export function TabHistorial({ active, clubId }: Props) {
                             onClick={() => handleAbrirEval(p.id)}
                             disabled={savingEval}
                             className="btn btn-ghost"
-                            style={{ fontSize: 12, padding: '8px 16px', color: 'var(--mini)', borderColor: 'var(--mini-line)', alignSelf: 'flex-start' }}
+                            style={{ padding: '8px 16px', alignSelf: 'flex-start' }}
                           >
-                            {savingEval ? '...' : '📊 Abrir evaluaciones ahora'}
+                            {savingEval ? '...' : <><Icono n="barras" /> Abrir votación</>}
                           </button>
-                          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.5 }}>
-                            Abre votación y notifica por push a jugadores confirmados.
+                          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+                            Le avisa a quienes jugaron.
                           </div>
                         </div>
                       )}

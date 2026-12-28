@@ -15,30 +15,12 @@ import { ratingTierStyle, formatRating } from '@/lib/tier'
 import { fechaColombia } from '@/lib/promoHora'
 import { AUSENCIA_MAX_DIAS } from '@/lib/ausencia'
 import { colorDeRol } from '@/lib/roles'
+import { Icono } from '@/components/Icono'
+import { Chip } from '@/components/Chip'
 
 const fechaCorta = (f: string) => new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })
 
 type Filtro = 'uniforme' | 'push'
-
-function ChipFiltro({ activo, onClick, color, children }: {
-  activo: boolean; onClick: () => void; color?: string; children: React.ReactNode
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="mono"
-      style={{
-        minHeight: 44, padding: '6px 14px', fontSize: 14, cursor: 'pointer', borderRadius: 22,
-        whiteSpace: 'nowrap',
-        border: `1px solid ${activo ? (color ?? 'var(--primary)') : 'var(--border)'}`,
-        background: activo ? 'var(--bg-elevated)' : 'transparent',
-        color: activo ? (color ?? 'var(--primary)') : 'var(--text-dim)',
-      }}
-    >
-      {children}
-    </button>
-  )
-}
 
 interface Props {
   players: Player[]
@@ -68,6 +50,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
   // quién le llegan las notificaciones, y quién está arriba en puntaje.
   const [filtros, setFiltros] = useState<Set<Filtro>>(new Set())
   const [porPuntaje, setPorPuntaje] = useState(false)
+  const [busca, setBusca] = useState('')
   const alternarFiltro = (f: Filtro) => setFiltros(prev => {
     const s = new Set(prev)
     if (s.has(f)) s.delete(f); else s.add(f)
@@ -79,6 +62,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
   const conPush = todosActivos.filter(p => playerIdsWithPush.has(p.id)).length
 
   const activos = todosActivos
+    .filter(p => p.username.toLowerCase().includes(busca.trim().toLowerCase()))
     .filter(p => !filtros.has('uniforme') || p.uniform)
     .filter(p => !filtros.has('push') || playerIdsWithPush.has(p.id))
     .sort((a, b) => {
@@ -93,10 +77,6 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
       if (ro !== 0) return ro
       return a.username.localeCompare(b.username)
     })
-
-  // Qué tarjeta está abierta. Una sola: abrir otra cierra la anterior, si no la
-  // lista se llena de botones y se pierde la ventaja de haberlos quitado.
-  const [abiertoId, setAbiertoId] = useState<string | null>(null)
 
   const toggleUniforme = async () => {
     if (!editModal) return
@@ -169,7 +149,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
         {/* SUSPENDIDOS */}
         {baneados.length > 0 && (
           <div style={{ marginBottom: 40 }}>
-            <SectionHeader title="Suspendidos" count={baneados.length} color="var(--red)" />
+            <SectionHeader title="Suspendidos" count={baneados.length} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {baneados.map(p => (
                 <div key={p.id} style={{
@@ -181,21 +161,21 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                       <span style={{ fontSize: 15 }}>{p.username}</span>
-                      <span className="badge badge-red">Baneado</span>
+                      <span className="badge badge-red">Suspendido</span>
                     </div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                       {p.razon_ban}
                       {p.fecha_liberacion && ` · hasta ${new Date(p.fecha_liberacion).toLocaleDateString('es-CO')}`}
                     </div>
                   </div>
                   <ButtonGroup gap={8}>
-                    <button onClick={() => abrirEdit(p)} className="btn btn-ghost" style={{ fontSize: 12, padding: '8px 14px' }}>
+                    <button onClick={() => abrirEdit(p)} className="btn btn-ghost" style={{ padding: '8px 14px' }}>
                       Editar
                     </button>
                     <button
                       onClick={() => accionAdmin('liberar', { player_id: p.id })}
                       className="btn btn-ghost"
-                      style={{ fontSize: 12, padding: '8px 16px', color: 'var(--primary)', borderColor: 'var(--primary-line)' }}
+                      style={{ padding: '8px 16px' }}
                     >
                       Liberar
                     </button>
@@ -208,121 +188,70 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
 
         {/* ACTIVOS */}
         <div>
-          <SectionHeader title="Miembros activos" count={activos.length} color="var(--text-muted)" />
+          <SectionHeader title="Miembros activos" count={activos.length} />
 
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+          <input type="search" value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nombre" aria-label="Buscar jugador" style={{ marginBottom: 12 }} />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
             {usarUniforme && (
-              <ChipFiltro activo={filtros.has('uniforme')} onClick={() => alternarFiltro('uniforme')}>
-                👕 Uniforme {conUniforme}
-              </ChipFiltro>
+              <Chip activo={filtros.has('uniforme')} onClick={() => alternarFiltro('uniforme')}>
+                <Icono n="camiseta" /> Uniforme {conUniforme}
+              </Chip>
             )}
-            <ChipFiltro activo={filtros.has('push')} color="var(--amber)" onClick={() => alternarFiltro('push')}>
-              🔔 Avisos {conPush}
-            </ChipFiltro>
+            <Chip activo={filtros.has('push')} onClick={() => alternarFiltro('push')}>
+              <Icono n="campana" /> Avisos {conPush}
+            </Chip>
             {conRating && (
-              <ChipFiltro activo={porPuntaje} color="var(--mini)" onClick={() => setPorPuntaje(v => !v)}>
-                ★ Mayor puntaje
-              </ChipFiltro>
+              <Chip activo={porPuntaje} onClick={() => setPorPuntaje(v => !v)}>
+                <Icono n="estrella" /> Mayor puntaje
+              </Chip>
             )}
-            {(filtros.size > 0 || porPuntaje) && (
+            {(filtros.size > 0 || porPuntaje || busca) && (
               <button
-                onClick={() => { setFiltros(new Set()); setPorPuntaje(false) }}
-                className="mono"
-                style={{ padding: '6px 10px', fontSize: 12, cursor: 'pointer', borderRadius: 10, border: 'none', background: 'none', color: 'var(--text-dim)' }}
+                onClick={() => { setFiltros(new Set()); setPorPuntaje(false); setBusca('') }}
+                style={{ minHeight: 44, padding: '0 10px', fontSize: 15, cursor: 'pointer', border: 'none', background: 'none', color: 'var(--text-muted)' }}
               >
-                limpiar
+                Limpiar
               </button>
             )}
           </div>
 
           {activos.length === 0 && (
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', padding: '16px 0' }}>
-              Nadie cumple con esos filtros.
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', padding: '16px 0' }}>
+              {todosActivos.length === 0 ? 'Todavía no hay jugadores.' : 'Nadie cumple con eso.'}
             </div>
           )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {activos.map(p => {
-              const hasPush = playerIdsWithPush.has(p.id)
-              const c = colorDeRol(p.role)
-              const abierto = abiertoId === p.id
-              return (
-                <div key={p.id} style={{
-                  background: 'var(--bg-card)', border: `1px solid ${abierto ? 'var(--primary)' : 'var(--border)'}`,
-                  borderRadius: 14, overflow: 'hidden',
-                }}>
-                  {/* La fila entera es el botón: sin "Ver" y "Editar" en cada
-                      renglón cabe un avatar del doble de tamaño, que es lo que
-                      de verdad identifica a alguien de un vistazo. */}
-                  <button
-                    onClick={() => setAbiertoId(abierto ? null : p.id)}
-                    aria-expanded={abierto}
-                    style={{
-                      width: '100%', display: 'flex', alignItems: 'center', gap: 12,
-                      padding: '10px 12px', background: 'none', border: 'none',
-                      cursor: 'pointer', textAlign: 'left', color: 'var(--text)',
-                    }}
-                  >
-                    <PlayerAvatar url={p.avatar_url} username={p.username} size={52} />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        {p.role !== 'player' && <span style={{ order: 1, fontSize: 13, fontWeight: 600, color: c.acento }}>{p.role === 'superadmin' ? 'Superadmin' : 'Admin'}</span>}
-                        <span style={{ fontSize: 16, fontWeight: 500 }}>{p.username}</span>
-                        {/* La campana solo cuando SÍ tiene avisos. El 🔕 en
-                            treinta y siete filas era ruido: lo normal no
-                            necesita ícono, lo excepcional sí. */}
-                        {hasPush && <span title="Notificaciones activadas" style={{ fontSize: 13, lineHeight: 1 }}>🔔</span>}
-                      </div>
-                      {conRating && <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
-                        ★{formatRating(p.habilidad)}
-                        <span style={{ color: 'var(--text-dim)', marginLeft: 6 }}>
-                          {ratingTierStyle(p.habilidad ?? 3).label}
-                        </span>
-                      </div>}
-                      {ausenteActiva(p) && (
-                        <div className="mono" style={{
-                          fontSize: 12, color: 'var(--info)', marginTop: 5,
-                          background: 'var(--info-soft)', border: '1px solid var(--info-line)',
-                          padding: '2px 5px', borderRadius: 14, display: 'inline-block',
-                        }}>
-                          ✈️ Ausente · {fechaCorta(p.ausente_hasta!)}
-                        </div>
-                      )}
-                    </div>
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', flexShrink: 0 }}>
-                      {abierto ? '▲' : '▼'}
-                    </span>
-                  </button>
-
-                  {abierto && (
-                    <div style={{ padding: '0 12px 12px' }}>
-                      {/* Solo "Ver". Editar vive adentro de la ficha: es donde
-                          se ve a quién se le va a cambiar algo. */}
-                      <button
-                        onClick={() => setPerfilId(p.id)}
-                        className="btn btn-ghost"
-                        style={{ width: '100%', justifyContent: 'center', fontSize: 12, padding: '9px' }}
-                      >
-                        Ver ficha de {p.username}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
+          <div>
+            {activos.map(p => (
+              <button key={p.id} className="fila" onClick={() => setPerfilId(p.id)} aria-label={`Ver la ficha de ${p.username}`}>
+                <PlayerAvatar url={p.avatar_url} username={p.username} size={48} />
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{p.username}</span>
+                    {p.role !== 'player' && <span style={{ fontSize: 13, fontWeight: 600, color: colorDeRol(p.role).acento }}>{p.role === 'superadmin' ? 'Superadmin' : 'Admin'}</span>}
+                  </span>
+                  {conRating && <span style={{ display: 'block', fontSize: 14, color: 'var(--text-muted)' }}>{formatRating(p.habilidad)} · {ratingTierStyle(p.habilidad ?? 3).label}</span>}
+                  {ausenteActiva(p) && <span style={{ display: 'block', fontSize: 14, color: 'var(--info)' }}><Icono n="avion" size={14} /> Ausente hasta el {fechaCorta(p.ausente_hasta!)}</span>}
+                </span>
+                {/* Solo cuando sí tiene: lo normal no necesita icono. */}
+                {usarUniforme && p.uniform && <span role="img" aria-label="Con uniforme" style={{ color: 'var(--text-muted)' }}><Icono n="camiseta" size={20} /></span>}
+                {playerIdsWithPush.has(p.id) && <span role="img" aria-label="Recibe avisos" style={{ color: 'var(--text-muted)' }}><Icono n="campana" size={20} /></span>}
+                <span aria-hidden style={{ color: 'var(--primary)' }}>→</span>
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
       {/* Modal Editar Jugador */}
       {editModal && (
-        <ModalOverlay>
+        <ModalOverlay onCerrar={cerrarEdit}>
           <Card style={{ width: '100%', maxWidth: 420, margin: 'auto', overflowY: 'auto', maxHeight: '80vh' }} padding={24}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
               <PlayerAvatar url={editModal.avatar_url} username={editModal.username} size={48} />
               <div>
                 <div className="display" style={{ fontSize: 20 }}>{editModal.username}</div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>{editModal.email}</div>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{editModal.email}</div>
               </div>
             </div>
 
@@ -331,10 +260,10 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               marginBottom: 20, padding: '14px 16px',
               background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 10,
             }}>
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-                ✈️ Ausencia
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
+                <Icono n="avion" /> Ausencia
               </div>
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.7, marginBottom: 14 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.7, marginBottom: 14 }}>
                 Para viajes o lesiones. Mientras esté ausente:<br />
                 {conRating && <>· no pierde puntaje por no inscribirse<br /></>}
                 · no recibe avisos de inscripción ni de cupos<br />
@@ -343,14 +272,14 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               </div>
 
               {ausenteActiva(editModal) && (
-                <div className="mono" style={{ fontSize: 12, color: 'var(--info)', marginBottom: 12 }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--info)', marginBottom: 12 }}>
                   Ausente desde el {fechaCorta(editModal.ausente_desde!)} hasta el {fechaCorta(editModal.ausente_hasta!)}.
                 </div>
               )}
 
               <FormLabel label="Ausente hasta" />
               <input type="date" value={ausenciaHasta} min={hoy} max={maxAusencia} onChange={e => setAusenciaHasta(e.target.value)} />
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
                 Empieza hoy. Máximo {AUSENCIA_MAX_DIAS} días.
               </div>
 
@@ -359,7 +288,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                   onClick={() => guardarAusencia(ausenciaHasta)}
                   disabled={!ausenciaHasta}
                   className="btn btn-ghost"
-                  style={{ flex: 1, justifyContent: 'center', fontSize: 12, opacity: ausenciaHasta ? 1 : 0.4 }}
+                  style={{ flex: 1, justifyContent: 'center', opacity: ausenciaHasta ? 1 : 0.4 }}
                 >
                   {ausenteActiva(editModal) ? 'Actualizar ausencia' : 'Marcar ausente'}
                 </button>
@@ -367,7 +296,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                   <button
                     onClick={() => guardarAusencia('')}
                     className="btn btn-ghost"
-                    style={{ fontSize: 12, whiteSpace: 'nowrap' }}
+                    style={{ whiteSpace: 'nowrap' }}
                   >
                     Volvió
                   </button>
@@ -375,24 +304,24 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               </ButtonGroup>
             </div>
 
-            {usarUniforme && !isPrivileged(editModal.role) && (
+            {usarUniforme && (
               <div style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
                 padding: '12px 14px', marginBottom: 20,
                 background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 10,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                  <span style={{ fontSize: 16, lineHeight: 1 }}>👕</span>
+                  <span style={{ color: 'var(--primary)', lineHeight: 1 }}><Icono n="camiseta" size={24} /></span>
                   {editModal.uniform ? (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--pos)', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 14 }}>Uniforme</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--pos)', background: 'var(--pos-soft)', padding: '2px 5px', borderRadius: 14 }}>Uniforme</span>
                   ) : (
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Sin uniforme</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>Sin uniforme</span>
                   )}
                 </div>
                 <button
                   onClick={toggleUniforme}
                   className="btn btn-ghost"
-                  style={{ fontSize: 12, padding: '6px 12px', whiteSpace: 'nowrap' }}
+                  style={{ padding: '6px 12px', whiteSpace: 'nowrap' }}
                 >
                   {editModal.uniform ? 'Quitar' : 'Asignar'}
                 </button>
@@ -400,25 +329,24 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
             )}
 
             {isSuperAdmin && !isPrivileged(editModal.role) && (
-              <button onClick={enviarRecuperacion} className="btn btn-ghost" style={{ width: '100%', fontSize: 12, marginBottom: 12 }}>
+              <button onClick={enviarRecuperacion} className="btn btn-ghost" style={{ width: '100%', marginBottom: 12 }}>
                 Enviar enlace para cambiar contraseña
               </button>
             )}
-            <button onClick={cerrarEdit} className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center' }}>Cerrar</button>
             {/* Danger zone — no aplica a admins: el API rechaza suspenderlos y
                 eliminarlos, así que mostrar los botones sería mentir. */}
             {!isPrivileged(editModal.role) && (
             <div style={{ marginTop: 28, borderTop: '1px solid var(--neg-deep)', paddingTop: 20 }}>
-              <SectionHeader title="Zona de riesgo" color="var(--red)" />
+              <SectionHeader title="Zona de riesgo" />
 
               {!editModal.baneado && (
                 <div style={{ marginBottom: 14 }}>
                   <button
                     onClick={() => { setEditSuspenderOpen(o => !o); setEditDeleteOpen(false) }}
                     className="btn btn-danger"
-                    style={{ fontSize: 12, padding: '8px 16px', width: '100%', justifyContent: 'center' }}
+                    style={{ padding: '8px 16px', width: '100%', justifyContent: 'center' }}
                   >
-                    {editSuspenderOpen ? '↑ Cancelar suspensión' : 'Suspender jugador'}
+                    {editSuspenderOpen ? 'Cancelar suspensión' : 'Suspender jugador'}
                   </button>
                   {editSuspenderOpen && (
                     <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 12, background: 'var(--neg-bg)', border: '1px solid var(--neg-deep)', borderRadius: 10, padding: 14 }}>
@@ -427,9 +355,9 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                         <input type="text" value={editBanRazon} onChange={e => setEditBanRazon(e.target.value)} placeholder="Multa pendiente, no asistió..." />
                       </div>
                       <div>
-                        <FormLabel label="FECHA DE LIBERACIÓN (opcional)" />
+                        <FormLabel label="Suspendido hasta (opcional)" />
                         <input type="date" value={editBanFecha} onChange={e => setEditBanFecha(e.target.value)} />
-                        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>Vacío = ban indefinido.</div>
+                        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>Vacío: hasta que un admin lo libere.</div>
                       </div>
                       <button onClick={confirmarSuspender} className="btn btn-danger" style={{ justifyContent: 'center', padding: '10px' }}>
                         Confirmar suspensión
@@ -442,17 +370,17 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
               {isSuperAdmin && <div>
                 <button
                   onClick={() => { setEditDeleteOpen(o => !o); setEditSuspenderOpen(false); setEditDeleteConfirm('') }}
-                  className="mono"
-                  style={{ fontSize: 12, padding: '8px 16px', width: '100%', textAlign: 'center', background: 'none', border: '1px solid var(--neg-line)', borderRadius: 10, color: 'var(--red)', cursor: 'pointer', }}
+                  className="btn btn-danger"
+                  style={{ width: '100%' }}
                 >
-                  {editDeleteOpen ? '↑ Cancelar' : 'Eliminar jugador permanentemente'}
+                  {editDeleteOpen ? 'Cancelar' : 'Eliminar jugador permanentemente'}
                 </button>
                 {editDeleteOpen && (
                   <div style={{ marginTop: 12, background: 'var(--neg-bg)', border: '1px solid var(--neg-line)', borderRadius: 10, padding: 14 }}>
-                    <p className="mono" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 12, lineHeight: 1.5 }}>
+                    <p className="mono" style={{ fontSize: 13, color: 'var(--red)', marginBottom: 12, lineHeight: 1.5 }}>
                       Esta acción es <strong>irreversible</strong>. Se eliminará la cuenta y todas sus inscripciones históricas.
                     </p>
-                    <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
+                    <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
                       Escribe <strong style={{ color: 'var(--red)' }}>{editModal.username}</strong> para confirmar
                     </label>
                     <input

@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { canalesClub } from '@/lib/notifications'
 import { sendPush, isDeadPushError } from '@/lib/push'
 import { sendInvitadoConfirmadoEmail, sendInvitadoEntraEmail } from '@/lib/email'
 
@@ -25,7 +26,7 @@ export async function notificarInvitadoConfirmado(
 ): Promise<{ notificado: boolean }> {
   const { data: inv } = await admin
     .from('invitados')
-    .select('id, nombre, email, player_id, partido_id, notif_confirmado_sent, partidos(fecha, dia_semana, hora, lugar, club_id)')
+    .select('id, club_id, nombre, email, player_id, partido_id, notif_confirmado_sent, partidos(fecha, dia_semana, hora, lugar, club_id)')
     .eq('id', invitado_id)
     .single()
 
@@ -50,10 +51,12 @@ export async function notificarInvitadoConfirmado(
     .from('profiles').select('email, username').eq('id', inv.player_id).single()
   const invitadorNombre = (invitador as { username?: string } | null)?.username ?? 'Un jugador'
 
+  const canales = await canalesClub(admin, inv.club_id, 'invitado')
+
   // ── Player who invited them: push ──
   const { data: subs } = await admin
     .from('push_subscriptions').select('endpoint, p256dh, auth, club_id').eq('player_id', inv.player_id)
-  for (const sub of subs ?? []) {
+  for (const sub of canales.push ? subs ?? [] : []) {
     try {
       await sendPush(sub, {
         title: '¡Tu invitado entró al partido!',
@@ -68,7 +71,7 @@ export async function notificarInvitadoConfirmado(
 
   // ── Player who invited them: email ──
   const invitadorEmail = (invitador as { email?: string } | null)?.email
-  if (invitadorEmail) {
+  if (canales.email && invitadorEmail) {
     try {
       await sendInvitadoConfirmadoEmail({
         email: invitadorEmail,
@@ -80,7 +83,7 @@ export async function notificarInvitadoConfirmado(
     } catch (err) { console.error('[invitados] sendInvitadoConfirmadoEmail failed:', err) }
   }
 
-  // ── The guest themselves, if we have an address ──
+  // ── The guest themselves, if we have an address: es su único aviso, no lo apaga el del jugador ──
   if (inv.email) {
     try {
       await sendInvitadoEntraEmail({

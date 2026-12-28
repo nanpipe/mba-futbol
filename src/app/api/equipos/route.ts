@@ -176,7 +176,9 @@ export async function POST(req: NextRequest) {
     const { sendPush, isDeadPushError } = await import('@/lib/push')
     const subsPlayerIds = new Set((subs ?? []).map((s: { player_id: string }) => s.player_id))
 
-    for (const sub of (subs ?? [])) {
+    const { canalesClub } = await import('@/lib/notifications')
+    const canales = await canalesClub(admin, clubId, 'equipos')
+    for (const sub of canales.push ? subs ?? [] : []) {
       const equipo = (jAll as unknown as JugadorRow[])?.find(j => j.player_id === sub.player_id)
       const colorEq = colorDe(equipo?.equipo_id)
       try {
@@ -195,7 +197,7 @@ export async function POST(req: NextRequest) {
     const { sendEquipoConfirmado } = await import('@/lib/email')
     const { slugDeClub } = await import('@/lib/push')
     const clubSlug = await slugDeClub(clubId)
-    const sinPush = (jAll as unknown as JugadorRow[])?.filter(j => !subsPlayerIds.has(j.player_id)) ?? []
+    const sinPush = !canales.email ? [] : (jAll as unknown as JugadorRow[])?.filter(j => !subsPlayerIds.has(j.player_id)) ?? []
     for (const jugador of sinPush) {
       const email = jugador.profiles?.email
       const username = jugador.profiles?.username ?? '?'
@@ -214,7 +216,8 @@ export async function POST(req: NextRequest) {
   // ── resetear: delete teams for a match ────────────────────────────────────
   if (accion === 'resetear') {
     // FK on delete set null clears invitados.equipo_id automatically
-    await admin.from('equipos').delete().eq('partido_id', partido_id as string).eq('club_id', clubId)
+    const { error } = await admin.from('equipos').delete().eq('partido_id', partido_id as string).eq('club_id', clubId)
+    if (error) return NextResponse.json({ error: 'No se pudieron eliminar los equipos. Intenta de nuevo.' }, { status: 500 })
     await admin.from('partidos').update({ equipos_confirmados: false }).eq('id', partido_id as string).eq('club_id', clubId)
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'resetear_equipos', detalles: { partido_id } })
     return NextResponse.json({ ok: true, mensaje: 'Equipos eliminados.' })

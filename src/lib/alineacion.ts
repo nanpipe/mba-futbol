@@ -33,7 +33,9 @@ type Admin = ReturnType<typeof createAdminClient>
 export async function sincronizarAlineacion(
   admin: Admin,
   partidoId: string,
-  clubId: string
+  clubId: string,
+  /** El partido ya empezó: se corrige sin escribirle a nadie. */
+  { silencio = false }: { silencio?: boolean } = {}
 ): Promise<{ cambios: number }> {
   try {
     const { data: equiposRows } = await admin
@@ -83,6 +85,8 @@ export async function sincronizarAlineacion(
     for (const [id, cols] of plan.equipos) {
       await admin.from('equipos').update(cols).eq('id', id).eq('club_id', clubId)
     }
+
+    if (silencio) return { cambios: plan.cambios.length + plan.sueltos.length }
 
     // Tamaño final por equipo, para el aviso de "juegan con 6".
     const tamFinal = new Map<string, number>()

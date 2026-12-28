@@ -6,7 +6,7 @@ import { safeError, isUUID, isString, isSingleLine, isEmail, isDate, isIntInRang
 import { internalFetch } from '@/lib/internalFetch'
 import { logActivity } from '@/lib/activityLog'
 import { sendTestEmail, sendAperturaEmail, sendRecuperacionEmail, APP_URL } from '@/lib/email'
-import { abrirEvaluaciones, guardarResultado, traeResultado, contarConfirmados } from '@/lib/partidoCierre'
+import { abrirEvaluaciones, guardarResultado, leerResultado, traeResultado, contarConfirmados } from '@/lib/partidoCierre'
 import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { fechaColombia } from '@/lib/promoHora'
 import { getClientIp, isRateLimited } from '@/lib/rateLimit'
@@ -15,10 +15,11 @@ import { AUSENCIA_MAX_DIAS, ausenteEn } from '@/lib/ausencia'
 import { resumenAsistencia } from '@/lib/asistencia'
 import { getClubNombre } from '@/lib/club'
 import { isPosicion } from '@/lib/posiciones'
-import { GAME_CONFIG_KEYS } from '@/lib/gameConfig'
-import { NOTIF_CHANNEL_KEYS } from '@/lib/notifications'
+import { GAME_CONFIG, GAME_CONFIG_KEYS } from '@/lib/gameConfig'
+import { NOTIF_CHANNEL_KEYS, canalesClub } from '@/lib/notifications'
 import { revertMatchRatings, applyMatchRatings } from '@/lib/rating'
 import { tallyAndAssign } from '@/app/api/evaluaciones/route'
+import { programaApertura, programaRecordatorio } from '@/lib/notifHorario'
 import { RECO_CONFIG_KEYS, quorumDeSettings } from '@/lib/reconocimientos'
 import { FALTAS_CONFIG_KEYS, getFaltasGap } from '@/lib/faltas'
 import { recalcularRatings } from '@/lib/recalcularRatings'
@@ -32,6 +33,7 @@ import {
 } from '@/lib/fondo'
 import { aporteDeSettings, FONDO_CONFIG_KEYS } from '@/lib/fondoConfig'
 import { sincronizarAlineacion } from '@/lib/alineacion'
+import { liberarCupos, renumerarEspera } from '@/lib/cupos'
 import { cancelarInvitadosDe } from '@/lib/invitados'
 import { TEMA_KEY, TEMA_DEFAULT, parseTema } from '@/lib/tema'
 import { olvidarTemaClub } from '@/lib/temaServidor'
@@ -78,6 +80,17 @@ async function borrarPerfil(
   // Ante la duda la cuenta se queda: una cuenta de más se puede borrar después.
   if (otros.error || operador.error || otros.count !== 0 || operador.data) return null
   return (await admin.auth.admin.deleteUser(userId)).error
+}
+
+/** Saca a alguien de los partidos que no han empezado: libera su cupo y el de sus invitados. */
+async function sacarDeFuturos(admin: ReturnType<typeof createAdminClient>, clubId: string, playerId: string, inscripciones: unknown[] | null) {
+  for (const i of (inscripciones ?? []) as { id: string; partido_id: string; estado: string; partidos: { fecha: string; hora: string | null } | null }[]) {
+    if (!i.partidos || new Date() >= calcularVentanaPartido(i.partidos).cierra) continue
+    await admin.from('inscripciones').delete().eq('id', i.id)
+    const { confirmadosLiberados } = await cancelarInvitadosDe(admin, i.partido_id, playerId)
+    const liberados = (i.estado === 'confirmado' ? 1 : 0) + confirmadosLiberados
+    if (liberados > 0) await liberarCupos(admin, i.partido_id, clubId, liberados)
+  }
 }
 
 // ── Fondo: validación compartida por las cuatro acciones ─────────────────
@@ -519,10 +532,12 @@ export async function POST(req: NextRequest) {
     const { player_id } = body
     if (!isUUID(player_id)) return NextResponse.json({ error: 'player_id inválido' }, { status: 400 })
 
-    const { data: info } = await admin.from('profiles').select('user_id, username, role').eq('club_id', clubId).eq('id', player_id as string).maybeSingle()
+    const { data: info } = await admin.from('profiles').select('user_id, username, role, aprobado').eq('club_id', clubId).eq('id', player_id as string).maybeSingle()
     // A miss means the id isn't in this admin's club.
     if (!info) return NextResponse.json({ error: 'Jugador no encontrado' }, { status: 404 })
     if (isPrivileged((info as { role?: string })?.role)) return ERR_PRIVILEGED()
+    // Borrar a alguien que ya es del club es `eliminar_jugador`, y es del superadmin.
+    if ((info as { aprobado?: boolean }).aprobado) return NextResponse.json({ error: 'Ese jugador ya fue aprobado' }, { status: 409 })
     const error = await borrarPerfil(admin, clubId, player_id as string, (info as { user_id: string }).user_id)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
 
@@ -541,24 +556,13 @@ export async function POST(req: NextRequest) {
     if (isPrivileged(infoTyped?.role)) return ERR_PRIVILEGED()
 
     // Remove from future matches
-    const hoy = new Date().toISOString().split('T')[0]
     const { data: ins } = await admin
       .from('inscripciones')
-      .select('id, partido_id, estado, partidos(fecha)')
+      .select('id, partido_id, estado, partidos(fecha, hora)')
       .eq('club_id', clubId)
       .eq('player_id', player_id as string)
 
-    for (const i of (ins ?? [])) {
-      const fecha = (i as unknown as { partidos: { fecha: string } }).partidos?.fecha ?? ''
-      if (fecha >= hoy) {
-        await admin.from('inscripciones').delete().eq('id', i.id)
-        const { confirmadosLiberados } = await cancelarInvitadosDe(admin, i.partido_id, player_id as string)
-        const liberados = (i.estado === 'confirmado' ? 1 : 0) + confirmadosLiberados
-        for (let k = 0; k < liberados; k++) {
-          await admin.rpc('promover_espera', { p_partido_id: i.partido_id })
-        }
-      }
-    }
+    await sacarDeFuturos(admin, clubId, player_id as string, ins)
 
     const error = await borrarPerfil(admin, clubId, player_id as string, infoTyped.user_id)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
@@ -591,25 +595,13 @@ export async function POST(req: NextRequest) {
 
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
 
-    const hoy = new Date().toISOString().split('T')[0]
     const { data: inscripciones } = await admin
       .from('inscripciones')
-      .select('id, partido_id, estado, partidos(fecha)')
+      .select('id, partido_id, estado, partidos(fecha, hora)')
       .eq('club_id', clubId)
       .eq('player_id', player_id)
 
-    for (const ins of (inscripciones ?? [])) {
-      const fecha = (ins as unknown as { partidos: { fecha: string } }).partidos?.fecha ?? ''
-      if (fecha >= hoy) {
-        await admin.from('inscripciones').delete().eq('id', ins.id)
-        const { confirmadosLiberados } = await cancelarInvitadosDe(admin, ins.partido_id, player_id as string)
-        const liberados = (ins.estado === 'confirmado' ? 1 : 0) + confirmadosLiberados
-        for (let k = 0; k < liberados; k++) {
-          await admin.rpc('promover_espera', { p_partido_id: ins.partido_id })
-        }
-        if (liberados > 0) await internalFetch('/api/notify', { method: 'POST' }).catch(() => {})
-      }
-    }
+    await sacarDeFuturos(admin, clubId, player_id as string, inscripciones)
 
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'banear', detalles: { player_id, username: (info as { username?: string })?.username, razon: razonSafe, fecha_liberacion: fechaSafe }, ip })
     return NextResponse.json({ ok: true, mensaje: 'Usuario suspendido y removido de partidos futuros.' })
@@ -655,12 +647,7 @@ export async function POST(req: NextRequest) {
     const cuposLiberados = (ins.estado === 'confirmado' ? 1 : 0) + invCancelados.confirmadosLiberados
 
     if (cuposLiberados > 0) {
-      for (let i = 0; i < cuposLiberados; i++) {
-        const { error: promErr } = await admin.rpc('promover_espera', { p_partido_id: partido_id })
-        if (promErr) { console.error('[admin] promover_espera failed:', promErr.message); break }
-      }
-      await internalFetch('/api/notify', { method: 'POST' })
-      await sincronizarAlineacion(admin, partido_id as string, clubId)
+      await liberarCupos(admin, partido_id as string, clubId, cuposLiberados)
     }
 
     const username = (ins as unknown as { profiles: { username: string } }).profiles?.username
@@ -726,15 +713,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'El jugador no está en espera' }, { status: 400 })
     }
 
-    const { count: confirmados } = await admin
-      .from('inscripciones')
-      .select('id', { count: 'exact', head: true })
-      .eq('partido_id', partido_id as string)
-      .eq('estado', 'confirmado')
-
+    const confirmados = await contarConfirmados(admin, partido_id as string)
     const { data: partidoData } = await admin.from('partidos').select('cupos_total').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
     const cupos = (partidoData as { cupos_total: number } | null)?.cupos_total ?? 14
-    const lleno = (confirmados ?? 0) >= cupos
+    const lleno = confirmados >= cupos
 
     if (lleno) {
       if (!isUUID(swap_player_id)) {
@@ -786,19 +768,11 @@ export async function POST(req: NextRequest) {
         fecha_partido: (promotedPartido as { fecha: string }).fecha,
         tipo: 'promovido',
       })
-      await internalFetch('/api/notify', { method: 'POST' })
+      await internalFetch('/api/notify', { method: 'POST' }).catch(() => {})   // si falla, lo manda el cron
     }
 
     // Renumber remaining espera queue
-    const { data: espera } = await admin
-      .from('inscripciones')
-      .select('id')
-      .eq('partido_id', partido_id as string)
-      .eq('estado', 'espera')
-      .order('posicion_espera', { ascending: true, nullsFirst: false })
-    for (let i = 0; i < (espera ?? []).length; i++) {
-      await admin.from('inscripciones').update({ posicion_espera: i + 1 }).eq('id', espera![i].id)
-    }
+    await renumerarEspera(admin, partido_id as string)
 
     // Con swap, el que cedió el cupo sale y el promovido ocupa su lugar en el
     // equipo. Sin swap (había cupo), el promovido va al equipo más corto.
@@ -840,11 +814,10 @@ export async function POST(req: NextRequest) {
       posicion_espera = pos
     } else {
       // Check cupos if confirming
-      const { count: confirmados } = await admin.from('inscripciones').select('id', { count: 'exact', head: true })
-        .eq('partido_id', partido_id as string).eq('estado', 'confirmado')
+      const confirmados = await contarConfirmados(admin, partido_id as string)
       const { data: partidoData } = await admin.from('partidos').select('cupos_total').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
       const cupos = (partidoData as { cupos_total: number } | null)?.cupos_total ?? 14
-      if ((confirmados ?? 0) >= cupos) {
+      if (confirmados >= cupos) {
         return NextResponse.json({ error: 'No hay cupos disponibles. Agrégalo a espera o libera un cupo primero.' }, { status: 400 })
       }
     }
@@ -858,6 +831,8 @@ export async function POST(req: NextRequest) {
       added_by: yo.id,
     })
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+
+    if (estado === 'confirmado') await sincronizarAlineacion(admin, partido_id as string, clubId)
 
     const targetUsername = (targetProfile as { username: string }).username
     await logActivity({
@@ -1071,11 +1046,25 @@ export async function POST(req: NextRequest) {
     const { partido_id, notif_apertura_at, notif_recordatorio_at } = body
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
 
+    if ([notif_apertura_at, notif_recordatorio_at].some(v => v && Number.isNaN(Date.parse(String(v))))) {
+      return NextResponse.json({ error: 'Hora inválida' }, { status: 400 })
+    }
+    const { data: actual } = await admin.from('partidos')
+      .select('fecha, hora, hora_apertura, dias_antes_apertura').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
+    if (!actual) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+
+    // Solo vuelve a salir el aviso cuya hora nueva no ha llegado: si no, cambiar
+    // el recordatorio repetía el de apertura a todo el club.
+    const futuro = (d: Date) => d > new Date()
     const { error } = await admin.from('partidos').update({
-      ...(notif_apertura_at !== undefined ? { notif_apertura_at: notif_apertura_at || null } : {}),
-      ...(notif_recordatorio_at !== undefined ? { notif_recordatorio_at: notif_recordatorio_at || null } : {}),
-      notif_apertura_sent: false,
-      notif_recordatorio_sent: false,
+      ...(notif_apertura_at !== undefined ? {
+        notif_apertura_at: notif_apertura_at || null,
+        ...(futuro(programaApertura(actual, notif_apertura_at as string | null).cuando) ? { notif_apertura_sent: false } : {}),
+      } : {}),
+      ...(notif_recordatorio_at !== undefined ? {
+        notif_recordatorio_at: notif_recordatorio_at || null,
+        ...(futuro(programaRecordatorio(actual, notif_recordatorio_at as string | null).cuando) ? { notif_recordatorio_sent: false } : {}),
+      } : {}),
     }).eq('id', partido_id as string).eq('club_id', clubId)
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -1116,6 +1105,10 @@ export async function POST(req: NextRequest) {
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
 
     const { data: p } = await admin.from('partidos').select('fecha, dia_semana').eq('id', partido_id as string).eq('club_id', clubId).single()
+    // El rating es la suma de los eventos, y los eventos se van con el partido.
+    if (p) await revertMatchRatings(admin, partido_id as string)
+    // Estados DEL partido: sin él no dicen nada, y la base no los deja quedar sueltos.
+    await admin.from('fondo_movimientos').delete().eq('partido_id', partido_id as string).eq('club_id', clubId).in('tipo', ['sin_recoger', 'pendiente'])
     const { error } = await admin.from('partidos').delete().eq('id', partido_id as string).eq('club_id', clubId)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
 
@@ -1164,7 +1157,8 @@ export async function POST(req: NextRequest) {
     if (!isUUID(player_id)) return NextResponse.json({ error: 'player_id inválido' }, { status: 400 })
 
     const { data: current } = await admin.from('profiles').select('uniform, username, role').eq('club_id', clubId).eq('id', player_id as string).single()
-    if (isPrivileged((current as { role?: string })?.role)) return ERR_PRIVILEGED()
+    // Admins incluidos, como la ausencia: también juegan, y sin la marca van siempre a la espera.
+    if (!current) return NextResponse.json({ error: 'Jugador no encontrado' }, { status: 404 })
     const nuevoValor = !((current as { uniform?: boolean })?.uniform ?? false)
 
     const { error } = await admin.from('profiles').update({ uniform: nuevoValor }).eq('club_id', clubId).eq('id', player_id as string)
@@ -1244,8 +1238,13 @@ export async function POST(req: NextRequest) {
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     if (typeof jugado !== 'boolean') return NextResponse.json({ error: 'jugado inválido' }, { status: 400 })
 
-    const { data: pOwn } = await admin.from('partidos').select('id').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
+    const { data: pOwn } = await admin.from('partidos').select('id, tipo').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
     if (!pOwn) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+    // Antes de tocar nada: un marcador malo dejaba el partido cerrado y los avisos enviados.
+    if (jugado && traeResultado(body)) {
+      const r = leerResultado((pOwn as { tipo?: string }).tipo === 'minitorneo', body)
+      if ('error' in r) return NextResponse.json({ error: r.error }, { status: 400 })
+    }
 
     if (!jugado) {
       const { error } = await admin.from('partidos')
@@ -1311,7 +1310,8 @@ export async function POST(req: NextRequest) {
     const diaSemana = (partido as { dia_semana?: string })?.dia_semana ?? ''
     const lugarPartido = (partido as { lugar?: string | null })?.lugar
     let enviados = 0
-    for (const sub of subs ?? []) {
+    const canales = await canalesClub(admin, clubId, 'apertura')
+    for (const sub of canales.push ? subs ?? [] : []) {
       try {
         await sendPush(sub, {
           title: '⚽ ¡Inscripciones abiertas!',
@@ -1330,7 +1330,7 @@ export async function POST(req: NextRequest) {
     const clubNombre = getClubNombre(req)
     const { slugDeClub } = await import('@/lib/push')
     const clubSlug = await slugDeClub(clubId)
-    for (const p of (clubProfiles ?? []) as { email?: string; username?: string }[]) {
+    for (const p of (canales.email ? clubProfiles ?? [] : []) as { email?: string; username?: string }[]) {
       if (!p.email) continue
       try {
         await sendAperturaEmail({ email: p.email, username: p.username ?? '', diaSemana, fechaPartido, hora: matchHora, lugar: lugarPartido, clubNombre, clubSlug })
@@ -1351,6 +1351,8 @@ export async function POST(req: NextRequest) {
     try { r = await abrirEvaluaciones(admin, partido_id as string, clubId) }
     catch (e) { return NextResponse.json({ error: safeError(e as Error) }, { status: 500 }) }
     if (!r.abiertas) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+    // Se vuelve a calcular al cerrar, con los reconocimientos nuevos.
+    try { await revertMatchRatings(admin, partido_id as string) } catch (e) { console.error('[rating] abrir_evaluaciones:', e) }
 
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'abrir_evaluaciones', detalles: { partido_id, push_enviados: r.push_enviados, jugadores_confirmados: r.jugadores }, ip })
     return NextResponse.json({ ok: true, mensaje: 'Evaluaciones abiertas y jugadores notificados.' })
@@ -1683,6 +1685,10 @@ export async function POST(req: NextRequest) {
     // Game configuration is superadmin-only
     if ((GAME_CONFIG_KEYS as readonly string[]).includes(key) && yo.role !== 'superadmin') {
       return NextResponse.json({ error: 'Configuración de juego reservada para superadmin' }, { status: 403 })
+    }
+    const juego = GAME_CONFIG.find(c => c.key === key)
+    if (juego && !('min' in juego ? isIntInRange(value, juego.min, juego.max) : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value)))) {
+      return NextResponse.json({ error: 'min' in juego ? `Debe ser un número entre ${juego.min} y ${juego.max}` : 'Hora inválida (HH:MM)' }, { status: 400 })
     }
     if (typeof value === 'string' && value.length > 500) {
       return NextResponse.json({ error: 'Valor demasiado largo (máx 500 caracteres)' }, { status: 400 })

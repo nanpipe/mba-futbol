@@ -7,6 +7,7 @@ import {
   FONDOS, MUESTRAS_ACENTO, MUESTRAS_PRIMARIO, TEMA_DEFAULT,
   chequeosTema, derivarTokens, esTemaDefault, superficies, type FondoTema, type Tema,
 } from '@/lib/tema'
+import { Icono } from '@/components/Icono'
 
 /**
  * Colores del club (Ajustes → Club, solo superadmin).
@@ -50,7 +51,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
 
   return (
     <Card padding="20px 24px">
-      <SectionHeader title="Colores del club" icon="🎨" color="var(--primary)" />
+      <SectionHeader title="Colores del club" icon="paleta" />
       <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 18 }}>
         El principal va en botones, selección y el nombre del club. El verde de &ldquo;subió&rdquo;,
         el rojo de &ldquo;bajó&rdquo; y los colores de equipo no cambian.
@@ -94,11 +95,11 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
           <span className="display" style={{ fontSize: 20, color: 'var(--text)' }}>
             {partes.join(' ')}{ultima && <> <span style={{ color: 'var(--primary)' }}>{ultima}</span></>}
           </span>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', }}>Admin</span>
+          <span className="mono" style={{ fontSize: 13, color: 'var(--accent)', }}>Admin</span>
         </div>
         <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, padding: 12 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>Cupos <span style={{ color: 'var(--primary)' }}>13</span>/14</div>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 8 }}>Cupos <span style={{ color: 'var(--primary)' }}>13</span>/14</div>
             <div style={{ display: 'flex', gap: 3 }}>
               {Array.from({ length: 14 }, (_, i) => (
                 <div key={i} style={{ flex: 1, height: 5, borderRadius: 14, background: i < 13 ? 'var(--primary)' : 'var(--border)' }} />
@@ -107,9 +108,9 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, background: 'var(--primary-soft)', border: '1px solid var(--primary-line)' }}>
             <span style={{ fontSize: 14, color: 'var(--text)', flex: 1 }}>juli9</span>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--primary)' }}>TÚ</span>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--pos)' }}>+0.02</span>
-            <span className="mono" style={{ fontSize: 12, color: 'var(--red)' }}>−0.02</span>
+            <span className="mono" style={{ fontSize: 13, color: 'var(--primary)' }}>TÚ</span>
+            <span className="mono" style={{ fontSize: 13, color: 'var(--pos)' }}>+0.02</span>
+            <span className="mono" style={{ fontSize: 13, color: 'var(--red)' }}>−0.02</span>
           </div>
           <button type="button" tabIndex={-1} className="btn btn-primary" style={{ width: '100%', minHeight: 44 }}>Inscribirse al partido</button>
         </div>
@@ -119,14 +120,14 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
         {chequeos.map(c => (
           <li key={c.texto} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, lineHeight: 1.4 }}>
             <span style={{ color: 'var(--text-muted)' }}>{c.texto}</span>
-            <span className="mono" style={{ fontSize: 12, color: c.ok ? 'var(--pos)' : 'var(--amber)', textAlign: 'right' }}>
-              {c.ok ? '✓' : '⚠'} {c.detalle}
+            <span className="mono" style={{ fontSize: 13, color: c.ok ? 'var(--pos)' : 'var(--amber)', textAlign: 'right' }}>
+              <Icono n={c.ok ? 'listo' : 'alerta'} /> {c.detalle}
             </span>
           </li>
         ))}
       </ul>
 
-      {error && <div className="mono" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 12 }}>{error}</div>}
+      {error && <div className="mono" style={{ fontSize: 13, color: 'var(--red)', marginBottom: 12 }}>{error}</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button
           onClick={guardar}
@@ -145,7 +146,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
           Restaurar
         </button>
       </div>
-      <p className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginTop: 12 }}>
+      <p className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6, marginTop: 12 }}>
         Los jugadores lo ven al abrir la app (puede tardar hasta un minuto). La barra del
         celular y el ícono de la app instalada cambian solo al reinstalarla.
       </p>
@@ -155,7 +156,7 @@ export function ColoresClub({ inicial, clubNombre }: { inicial: Tema; clubNombre
 
 function Etiqueta({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+    <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
       {children}
     </div>
   )

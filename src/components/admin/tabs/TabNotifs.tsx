@@ -3,38 +3,20 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { SectionHeader } from '@/components/SectionHeader'
-import { Card } from '@/components/Card'
 import type { Partido, Player } from '@/types/admin'
 import { useClub } from '@/hooks/useClub'
-
-const AUTO_NOTIFS = [
-  '🙋 Nuevo jugador solicita acceso → Admins',
-  '⚠️ Jugador se retira del partido → Admins',
-  '✅ Jugador promovido de lista de espera → ese jugador (email + push)',
-  '📋 Partido abierto para inscripciones → todos los jugadores',
-  '⏰ Recordatorio antes del partido → confirmados',
-  '🔔 Cupo disponible → lista de espera',
-  '🎭 Tu invitado entró al partido → invitador',
-  '⚽ Equipos confirmados → cada confirmado (su equipo)',
-  '📊 Evaluaciones abiertas → confirmados',
-]
-
-const DIAGNOSTICO = [
-  'El jugador tiene que haber tocado "🔔 Notificaciones" y aceptado el permiso',
-  'En iOS, la app debe estar agregada al Home Screen primero',
-  'La tabla push_subscriptions debe existir en Supabase',
-  'NEXT_PUBLIC_PUSHER_APP_KEY y PUSHER_APP_SECRET deben estar configurados',
-]
+import { Icono, type NombreIcono } from '@/components/Icono'
+import { Chip } from '@/components/Chip'
 
 type PushGroup = 'todos' | 'admins' | 'confirmados' | 'espera' | 'todos_partido' | 'individual'
 
-const GRUPOS: { id: PushGroup; label: string }[] = [
-  { id: 'todos',         label: '🌐 Todos' },
-  { id: 'admins',        label: '🛡️ Admins' },
-  { id: 'confirmados',   label: '✅ Confirmados' },
-  { id: 'espera',        label: '⏳ Lista de espera' },
-  { id: 'todos_partido', label: '⚽ Todos del partido' },
-  { id: 'individual',    label: '👤 Individual' },
+const GRUPOS: { id: PushGroup; icono: NombreIcono; label: string }[] = [
+  { id: 'todos',         icono: 'mundo', label: 'Todos' },
+  { id: 'admins',        icono: 'escudo', label: 'Admins' },
+  { id: 'confirmados',   icono: 'listo', label: 'Confirmados' },
+  { id: 'espera',        icono: 'reloj', label: 'Lista de espera' },
+  { id: 'todos_partido', icono: 'balon', label: 'Todos del partido' },
+  { id: 'individual',    icono: 'persona', label: 'Individual' },
 ]
 
 interface Props {
@@ -47,13 +29,18 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
   const supabase = createClient()
   const club = useClub()
   const [pushTitle, setPushTitle] = useState('')
-  const [pushBody, setPushBody] = useState('¡Hay cupo en el partido! Entra a inscribirte ⚽')
+  const [pushBody, setPushBody] = useState('')
   const [pushTarget, setPushTarget] = useState('')
-  const [pushGroup, setPushGroup] = useState<PushGroup>('todos')
+  const [pushGroup, setPushGroup] = useState<PushGroup | null>(null)
   const [pushPartidoId, setPushPartidoId] = useState('')
   const [pushSending, setPushSending] = useState(false)
 
+  const aQuien = pushGroup === 'todos' ? 'TODO el club'
+    : pushGroup === 'individual' ? (players.find(p => p.id === pushTarget)?.username ?? '')
+    : `"${GRUPOS.find(g => g.id === pushGroup)?.label}"`
+
   const enviarPush = async () => {
+    if (!pushGroup || !window.confirm(`¿Mandar este aviso a ${aQuien}?\n\n${pushBody}`)) return
     setPushSending(true)
     const { data: { session } } = await supabase.auth.getSession()
     const payload: Record<string, unknown> = { title: pushTitle || club.nombre, body: pushBody }
@@ -61,7 +48,7 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
       payload.player_id = pushTarget || undefined
     } else if (pushGroup !== 'todos') {
       payload.group = pushGroup
-      if (['confirmados', 'espera', 'todos_partido'].includes(pushGroup)) {
+      if (['confirmados', 'espera', 'todos_partido'].includes(pushGroup ?? '')) {
         payload.partido_id = pushPartidoId || partidos[0]?.id
       }
     }
@@ -74,43 +61,31 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
       body: JSON.stringify(payload),
     })
     const data = await res.json()
-    onFlash(data.mensaje ?? data.error ?? 'Error desconocido')
+    onFlash(data.mensaje ?? `Error: ${data.error ?? 'desconocido'}`)
+    if (data.mensaje) { setPushTitle(''); setPushBody(''); setPushGroup(null) }
     setPushSending(false)
   }
 
   return (
     <div id="tab-notifs" className="fade-in" style={{ display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: 480 }}>
-        <SectionHeader title="Enviar notificación" />
+        <SectionHeader title="Escribe el aviso" />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Grupo */}
           <div>
-            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 10 }}>Destinatarios</label>
+            <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 10 }}>Destinatarios</label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {GRUPOS.map(g => (
-                <button
-                  key={g.id}
-                  onClick={() => setPushGroup(g.id)}
-                  className="btn"
-                  style={{
-                    fontSize: 12, padding: '6px 12px',
-                    background: pushGroup === g.id ? 'var(--primary)' : 'var(--bg-card)',
-                    color: pushGroup === g.id ? '#000' : 'var(--text-muted)',
-                    border: `1px solid ${pushGroup === g.id ? 'var(--primary)' : 'var(--border)'}`,
-                    fontFamily: 'var(--font-ui)',
-                  }}
-                >
-                  {g.label}
-                </button>
+                <Chip key={g.id} activo={pushGroup === g.id} onClick={() => setPushGroup(g.id)}><Icono n={g.icono} /> {g.label}</Chip>
               ))}
             </div>
           </div>
 
           {/* Partido selector */}
-          {['confirmados', 'espera', 'todos_partido'].includes(pushGroup) && (
+          {['confirmados', 'espera', 'todos_partido'].includes(pushGroup ?? '') && (
             <div>
-              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Partido</label>
+              <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Partido</label>
               <select
                 value={pushPartidoId || partidos[0]?.id || ''}
                 onChange={e => setPushPartidoId(e.target.value)}
@@ -128,7 +103,7 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
           {/* Individual player */}
           {pushGroup === 'individual' && (
             <div>
-              <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Jugador</label>
+              <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Jugador</label>
               <select
                 value={pushTarget}
                 onChange={e => setPushTarget(e.target.value)}
@@ -143,55 +118,27 @@ export function TabNotifs({ partidos, players, onFlash }: Props) {
           )}
 
           <div>
-            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Título</label>
+            <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Título</label>
             <input type="text" value={pushTitle} onChange={e => setPushTitle(e.target.value)} placeholder={club.nombre} />
           </div>
           <div>
-            <label className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Mensaje</label>
-            <input type="text" value={pushBody} onChange={e => setPushBody(e.target.value)} />
+            <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Mensaje</label>
+            <input type="text" value={pushBody} onChange={e => setPushBody(e.target.value)} placeholder="Hay cupo en el partido. ¡Entra a inscribirte!" />
           </div>
 
           <button
             onClick={enviarPush}
-            disabled={pushSending || (pushGroup === 'individual' && !pushTarget)}
+            disabled={pushSending || !pushGroup || !pushBody.trim() || (pushGroup === 'individual' && !pushTarget)}
             className="btn btn-primary"
-            style={{ padding: '14px', fontSize: 13 }}
+            style={{ padding: '14px' }}
           >
-            {pushSending ? 'Enviando...' : 'Enviar notificación'}
+            {pushSending ? 'Enviando...' : 'Enviar aviso'}
           </button>
         </div>
 
-        {/* Auto-notifs info */}
-        <Card style={{ marginTop: 32, borderColor: '#1a2a1a' }}>
-          <SectionHeader title="Notificaciones automáticas" />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {AUTO_NOTIFS.map((item, i) => (
-              <div key={i} className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item}</div>
-            ))}
-          </div>
-        </Card>
-
-        {/* Diagnóstico */}
-        <Card style={{ marginTop: 16, borderColor: '#1a2a1a' }}>
-          <SectionHeader title="Diagnóstico" />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              <span style={{ color: 'var(--primary)' }}>·</span>{' '}
-              Emails (Resend): ver entregas, rebotes y aperturas en{' '}
-              <a href="https://resend.com/emails" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline' }}>resend.com/emails</a>
-            </div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              <span style={{ color: 'var(--primary)' }}>·</span>{' '}
-              Push y emails: cada envío queda registrado en el LOG de actividad
-            </div>
-            {DIAGNOSTICO.map((item, i) => (
-              <div key={i} className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', gap: 8 }}>
-                <span style={{ color: 'var(--primary)' }}>·</span>
-                <span>{item}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
+        <p style={{ marginTop: 24, fontSize: 15, color: 'var(--text-muted)' }}>
+          Solo le llega a quien activó los avisos en su celular. Los avisos automáticos se prenden y apagan en Configuración.
+        </p>
       </div>
     </div>
   )

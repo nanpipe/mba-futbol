@@ -67,6 +67,7 @@ export interface Partido {
   inscripciones: { estado: string }[]
   invitados: { estado: string }[]
   evaluaciones_abiertas?: boolean
+  evaluaciones_ya_abiertas?: boolean
   equipos_confirmados?: boolean
   resultado?: string | null
   goles_a?: number | null

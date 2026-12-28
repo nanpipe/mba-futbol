@@ -68,7 +68,7 @@ export default function MudanzaPage() {
           </button>
         </div>
 
-        <p role="status" className="mono" style={{ fontSize: 12, textAlign: 'center', color: 'var(--text-muted)', marginTop: 16, userSelect: 'text' }}>
+        <p role="status" className="mono" style={{ fontSize: 13, textAlign: 'center', color: 'var(--text-muted)', marginTop: 16, userSelect: 'text' }}>
           {copiado === 'fallo'
             ? `No se pudo copiar. Escríbelo así: ${DESTINO}`
             : 'Copia el enlace antes de borrar la app.'}

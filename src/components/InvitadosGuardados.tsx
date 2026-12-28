@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import type { InvitadoGuardado } from '@/components/MisInvitados'
+import { Icono } from '@/components/Icono'
 
 const EMPTY = { nombre: '', email: '' }
 
@@ -79,15 +80,15 @@ export function InvitadosGuardados() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6 }}>
+      <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.6 }}>
         Tus invitados frecuentes. Al agregar invitados a un partido los eliges con un toque.
         El correo es opcional — si lo pones, le avisamos a él cuando entre.
       </div>
 
       {cargando ? (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Cargando...</div>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>Cargando...</div>
       ) : lista.length === 0 ? (
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
           Aún no has guardado invitados.
         </div>
       ) : (
@@ -115,10 +116,10 @@ export function InvitadosGuardados() {
                   style={{ width: '100%', boxSizing: 'border-box' }}
                 />
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button onClick={guardarEdicion} disabled={ocupado || !edit.nombre.trim()} className="btn btn-primary" style={{ fontSize: 12, padding: '8px 16px' }}>
+                  <button onClick={guardarEdicion} disabled={ocupado || !edit.nombre.trim()} className="btn btn-primary" style={{ fontSize: 13, padding: '8px 16px' }}>
                     Guardar
                   </button>
-                  <button onClick={() => { setEditId(null); setError('') }} className="btn btn-ghost" style={{ fontSize: 12, padding: '8px 16px' }}>
+                  <button onClick={() => { setEditId(null); setError('') }} className="btn btn-ghost" style={{ fontSize: 13, padding: '8px 16px' }}>
                     Cancelar
                   </button>
                 </div>
@@ -129,14 +130,14 @@ export function InvitadosGuardados() {
                   <div style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {inv.nombre}
                   </div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {inv.email ?? 'sin correo'}
                   </div>
                 </div>
                 <button
                   onClick={() => empezarEdicion(inv)}
                   className="mono"
-                  style={{ fontSize: 12, padding: '5px 10px', background: 'none', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text-muted)', cursor: 'pointer', flexShrink: 0 }}
+                  style={{ fontSize: 13, padding: '5px 10px', background: 'none', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text-muted)', cursor: 'pointer', flexShrink: 0 }}
                 >
                   Editar
                 </button>
@@ -146,7 +147,7 @@ export function InvitadosGuardados() {
                   className="mono"
                   style={{ fontSize: 13, padding: '5px 9px', background: 'none', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--red)', cursor: 'pointer', flexShrink: 0 }}
                 >
-                  ✕
+                  <Icono n="borrar" />
                 </button>
               </div>
             )}
@@ -173,14 +174,14 @@ export function InvitadosGuardados() {
           onKeyDown={e => e.key === 'Enter' && crear()}
           style={{ width: '100%', boxSizing: 'border-box' }}
         />
-        <button onClick={crear} disabled={ocupado || !nuevo.nombre.trim()} className="btn btn-ghost" style={{ fontSize: 12, padding: '9px 16px' }}>
+        <button onClick={crear} disabled={ocupado || !nuevo.nombre.trim()} className="btn btn-ghost" style={{ fontSize: 13, padding: '9px 16px' }}>
           + Guardar invitado
         </button>
       </div>
 
       {error && (
         <div className="mono" style={{
-          fontSize: 12, padding: '8px 12px', borderRadius: 10,
+          fontSize: 13, padding: '8px 12px', borderRadius: 10,
           color: 'var(--red)', background: 'var(--neg-soft)', border: '1px solid var(--neg-line)',
         }}>
           {error}

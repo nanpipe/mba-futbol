@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
+import { fechaColombia } from '@/lib/promoHora'
 import { leerTodo } from '@/lib/paginar'
 import { moduloActivoClub } from '@/lib/modulosServidor'
 import {
@@ -149,7 +150,7 @@ export async function GET(req: NextRequest) {
   if (resultado && !jugador) return NextResponse.json({ error: 'El resultado necesita un jugador' }, { status: 400 })
   if (rival && !jugador) return NextResponse.json({ error: 'El rival necesita un jugador' }, { status: 400 })
 
-  const hoy = new Date().toISOString().split('T')[0]
+  const hoy = fechaColombia()
 
   // Fecha del primer partido del club: la UI arma con esto la lista de años y
   // de meses, en vez de inventarse un rango que puede no existir.

@@ -10,7 +10,7 @@ import { CASTIGO_NO_VOTAR_KEY } from '@/lib/reconocimientos'
 
 export const MODULOS = [
   { key: 'usar_invitados',        nombre: 'Invitados',          descripcion: 'Los jugadores pueden traer invitados',             defectoClubNuevo: true },
-  { key: 'usar_uniforme',         nombre: 'Uniforme',           descripcion: 'Preguntar si tienen camiseta blanca y negra',      defectoClubNuevo: false },
+  { key: 'usar_uniforme',         nombre: 'Uniforme',           descripcion: 'Quien tiene uniforme entra directo; el resto, a la espera',defectoClubNuevo: false },
   { key: 'usar_fondo',            nombre: 'Fondo',              descripcion: 'Caja del club: aportes, gastos y saldo',           defectoClubNuevo: false },
   { key: 'usar_votacion',         nombre: 'Votación',           descripcion: 'Evaluar y votar reconocimientos tras el partido',  defectoClubNuevo: true },
   { key: 'usar_pulgares',         nombre: 'Pulgares',           descripcion: 'Pulgar arriba o abajo dentro de la votación',      defectoClubNuevo: true },

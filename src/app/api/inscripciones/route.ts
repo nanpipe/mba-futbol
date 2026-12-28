@@ -3,11 +3,13 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
 import { calcularVentanaPartido } from '@/lib/partidos'
 import { safeError, isUUID } from '@/lib/validation'
-import { internalFetch } from '@/lib/internalFetch'
 import { logActivity } from '@/lib/activityLog'
 import { isRateLimited, getClientIp } from '@/lib/rateLimit'
 import { fechaColombia } from '@/lib/promoHora'
+import { liberarCupos } from '@/lib/cupos'
+import { contarConfirmados } from '@/lib/partidoCierre'
 import { sincronizarAlineacion } from '@/lib/alineacion'
+import { moduloActivoClub } from '@/lib/modulosServidor'
 import { cancelarInvitadosDe } from '@/lib/invitados'
 import { notifyAdmins } from '@/lib/notifyAdmins'
 import { ausenteEn } from '@/lib/ausencia'
@@ -100,16 +102,10 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const [{ count: totalJugadores }, { count: totalInvitados }, { data: uniformSetting }] = await Promise.all([
-    admin.from('inscripciones').select('id', { count: 'exact', head: true }).eq('partido_id', partido_id).eq('estado', 'confirmado'),
-    admin.from('invitados').select('id', { count: 'exact', head: true }).eq('partido_id', partido_id).eq('estado', 'confirmado'),
-    admin.from('app_settings').select('value').eq('club_id', clubId).eq('key', 'usar_uniforme').maybeSingle(),
+  const [totalConfirmados, usarUniforme] = await Promise.all([
+    contarConfirmados(admin, partido_id),
+    moduloActivoClub(admin, clubId, 'usar_uniforme'),
   ])
-
-  const totalConfirmados = (totalJugadores ?? 0) + (totalInvitados ?? 0)
-
-  // Check club setting: uniform priority enabled?
-  const usarUniforme = uniformSetting === null || (uniformSetting as { value: unknown })?.value !== false
 
   const tieneUniforme = usarUniforme ? ((profile as { uniform?: boolean })?.uniform ?? false) : true
   const spotsLibres = totalConfirmados < partido.cupos_total
@@ -173,11 +169,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Con equipos ya armados, el que entra va al más corto.
+    await sincronizarAlineacion(admin, partido_id, clubId)
     await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado' } })
     await pushAdmins('✅ Nueva inscripción', `${profile.username} se inscribió (confirmado) — ${dia}`)
     return NextResponse.json({ estado: 'confirmado' })
-  } else if (tieneUniforme && !spotsLibres && !equiposConfirmados) {
-    // Uniform + full → try to bump the most-recent non-uniform confirmed player
+  } else if (usarUniforme && !equiposConfirmados) {
+    // Uniform + full → solo con el módulo prendido: apagado, nadie le quita el cupo a nadie.
+    // Try to bump the most-recent non-uniform confirmed player
     const { data: confirmed } = await admin
       .from('inscripciones')
       .select('id, player_id, profiles!player_id(uniform)')
@@ -195,7 +194,8 @@ export async function POST(req: NextRequest) {
       const { error } = await admin.from('inscripciones').insert({ club_id: clubId, partido_id, player_id: yo.id, estado: 'confirmado' })
       if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
       await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado_prioridad' } })
-      await logActivity({ user_id: toBump.player_id, accion: 'bumped_espera', detalles: { partido_id, fecha: partido.fecha, bumped_by: profile.username } })
+      await sincronizarAlineacion(admin, partido_id, clubId)
+      await logActivity({ club_id: clubId, user_id: toBump.player_id, accion: 'bumped_espera', detalles: { partido_id, fecha: partido.fecha, bumped_by: profile.username } })
       await pushAdmins('✅ Nueva inscripción (uniforme)', `${profile.username} entró confirmado — ${dia}`)
       return NextResponse.json({ estado: 'confirmado', prioridad: true })
     }
@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
   if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
   await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'espera', posicion_espera: posicion } })
   await pushAdmins('⏳ Nueva inscripción (espera)', `${profile.username} en lista de espera #${posicion} — ${dia}`)
-  return NextResponse.json({ estado: 'espera', posicion_espera: posicion })
+  return NextResponse.json({ estado: 'espera', posicion_espera: posicion, ...(tieneUniforme ? {} : { razon: 'sin_uniforme' }) })
 }
 
 // DELETE /api/inscripciones — cancelar inscripción
@@ -239,10 +239,14 @@ export async function DELETE(req: NextRequest) {
 
   // Fetch info needed for admin notification before deletion
   const { data: partidoInfo } = await admin
-    .from('partidos').select('fecha, dia_semana').eq('id', partido_id as string).eq('club_id', clubId).single()
+    .from('partidos').select('fecha, hora, dia_semana').eq('id', partido_id as string).eq('club_id', clubId).single()
   if (!partidoInfo) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+  if (new Date() >= calcularVentanaPartido(partidoInfo).cierra) {
+    return NextResponse.json({ error: 'El partido ya empezó. Si no jugaste, avísale a un admin.' }, { status: 400 })
+  }
 
-  await admin.from('inscripciones').delete().eq('id', inscripcion.id)
+  const { error: errBaja } = await admin.from('inscripciones').delete().eq('id', inscripcion.id)
+  if (errBaja) return NextResponse.json({ error: safeError(errBaja) }, { status: 500 })
 
   const username = yo.username || 'Un jugador'
   const dia = (partidoInfo as { dia_semana?: string } | null)?.dia_semana ?? ''
@@ -256,24 +260,7 @@ export async function DELETE(req: NextRequest) {
   // confirmado que se fue con él.
   const cuposLiberados = (inscripcion.estado === 'confirmado' ? 1 : 0) + invCancelados.confirmadosLiberados
 
-  let promovidosNames: string[] = []
-  if (cuposLiberados > 0) {
-    for (let i = 0; i < cuposLiberados; i++) {
-      const { error: promErr } = await admin.rpc('promover_espera', { p_partido_id: partido_id })
-      if (promErr) { console.error('[inscripciones] promover_espera failed:', promErr.message); break }
-    }
-    // Find who got promoted: query notificaciones_pendientes for this partido (unsent rows)
-    const { data: pendientes } = await admin
-      .from('notificaciones_pendientes')
-      .select('username')
-      .eq('partido_id', partido_id)
-      .eq('enviado', false)
-    promovidosNames = (pendientes ?? []).map((p: { username: string }) => p.username)
-    await internalFetch('/api/notify', { method: 'POST' }).catch(() => {})
-    // Si ya había equipos, el que subió ocupa el lugar del que se bajó y se
-    // avisa del cambio. Ver lib/alineacion.
-    await sincronizarAlineacion(admin, partido_id as string, clubId)
-  }
+  const promovidosNames = cuposLiberados > 0 ? await liberarCupos(admin, partido_id, clubId, cuposLiberados) : []
 
   // Log synchronously — before return so Vercel doesn't kill it
   await logActivity({

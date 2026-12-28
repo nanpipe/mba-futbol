@@ -6,6 +6,7 @@ import { moduloActivo } from '@/lib/modulos'
 import { useState } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { formatDelta, explicarMotivo } from '@/lib/puntaje'
+import { CamisetaEquipo } from '@/components/Icono'
 
 export interface MatchBadge {
   badge_id: string
@@ -80,22 +81,23 @@ function MovimientoDelPartido({ movimientos, miId }: {
     <div style={{ border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>
       <button
         onClick={() => setAbierto(a => !a)}
+        aria-expanded={abierto}
         className="mono"
         style={{
           width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 8,
-          padding: '10px 12px', background: 'var(--bg-card)', border: 'none',
-          color: 'var(--text-muted)', fontSize: 12,
+          padding: '10px 12px', background: abierto ? undefined : 'var(--bg-card)', border: 'none',
+          color: abierto ? undefined : 'var(--text-muted)', fontSize: 13,
           cursor: 'pointer', textAlign: 'left',
         }}
       >
         <span style={{ flex: 1, minWidth: 0 }}>Puntaje del partido</span>
         {mio && (
-          <span style={{ letterSpacing: 0, fontSize: 12 }}>
+          <span style={{ letterSpacing: 0, fontSize: 13 }}>
             <span style={{ color: 'var(--text-dim)' }}>Tú </span>
             <span style={{ color: color(mio.delta) }}>{formatDelta(mio.delta)}</span>
           </span>
         )}
-        <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>{abierto ? '▲' : '▼'}</span>
+        <span style={{ color: 'var(--text-dim)', fontSize: 13 }}>{abierto ? '−' : '+'}</span>
       </button>
 
       {abierto && (
@@ -109,19 +111,19 @@ function MovimientoDelPartido({ movimientos, miId }: {
               }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {m.username}
                 </div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.5 }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2, lineHeight: 1.5 }}>
                   {m.motivos.map(explicarMotivo).join(' · ')}
                 </div>
               </div>
-              <span className="mono" style={{ fontSize: 12, color: color(m.delta), flexShrink: 0 }}>
+              <span className="mono" style={{ fontSize: 13, color: color(m.delta), flexShrink: 0 }}>
                 {formatDelta(m.delta)}
               </span>
             </div>
           ))}
-          <div className="mono" style={{ fontSize: 12, padding: '10px 12px', borderTop: '1px solid var(--border)' }}>
+          <div className="mono" style={{ fontSize: 13, padding: '10px 12px', borderTop: '1px solid var(--border)' }}>
             <a href="/puntaje#reglas" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>
               ¿Cómo se calcula? Simula tu puntaje →
             </a>
@@ -246,9 +248,9 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
         {(() => {
           if (esMinitorneo && p.puntos_blanco != null) {
             const pts = [
-              { label: 'Blancos 🤍', pts: p.puntos_blanco ?? 0 },
-              { label: 'Negros 🖤', pts: p.puntos_negro ?? 0 },
-              { label: 'Morados 💜', pts: p.puntos_morado ?? 0 },
+              { color: 'blanco' as const, label: 'Blancos', pts: p.puntos_blanco ?? 0 },
+              { color: 'negro' as const, label: 'Negros', pts: p.puntos_negro ?? 0 },
+              { color: 'morado' as const, label: 'Morados', pts: p.puntos_morado ?? 0 },
             ]
             const winner = pts.reduce((a, b) => b.pts > a.pts ? b : a)
             return (
@@ -256,7 +258,7 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
                 {pts.map(e => (
                   <div key={e.label} style={{ color: e === winner ? 'var(--text)' : 'var(--text-muted)' }}>
                     <div className="titulo">{e.pts}</div>
-                    <div style={{ fontWeight: 600 }}>{e.label}</div>
+                    <div style={{ fontWeight: 600 }}><CamisetaEquipo color={e.color} /> {e.label}</div>
                   </div>
                 ))}
               </div>
@@ -266,9 +268,9 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
             const color = (gano: boolean) => (gano ? 'var(--text)' : 'var(--text-muted)')
             return (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 12, fontWeight: 600 }}>
-                <span style={{ color: color(p.goles_a >= p.goles_b) }}>🤍 Blanco</span>
+                <span style={{ color: color(p.goles_a >= p.goles_b) }}><CamisetaEquipo color="blanco" /> Blanco</span>
                 <span className="mono salta" style={{ fontSize: 40, lineHeight: 1, fontWeight: 800, fontStretch: '125%' }}>{p.goles_a} : {p.goles_b}</span>
-                <span style={{ textAlign: 'right', color: color(p.goles_b >= p.goles_a) }}>Negro 🖤</span>
+                <span style={{ textAlign: 'right', color: color(p.goles_b >= p.goles_a) }}>Negro <CamisetaEquipo color="negro" /></span>
               </div>
             )
           }
@@ -314,7 +316,7 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
                     <div className="mono" style={{ fontSize: 13, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {c.ganadores.map(g => g.username).join(' · ')}
                     </div>
-                    <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {c.nombre}
                       {typeof c.votos === 'number' && ` · ${c.votos}`}
                       {empate && <span style={{ color: 'var(--amber)' }}> · Empate</span>}

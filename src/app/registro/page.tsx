@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { FormCenterLayout } from '@/components/FormCenterLayout'
 import { FormLabel } from '@/components/FormLabel'
 import { ErrorAlert } from '@/components/ErrorAlert'
+import { Icono } from '@/components/Icono'
 
 /** El club activo según el servidor; null si no se pudo preguntar. */
 const cargarClub = (): Promise<{ nombre: string; slug: string } | null> =>
@@ -132,12 +133,12 @@ export default function RegistroPage() {
     return (
       <FormCenterLayout>
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 48, marginBottom: 24 }}>⚽</div>
+          <div style={{ fontSize: 48, marginBottom: 24 }}><Icono n="balon" size={48} /></div>
           <h2 className="display" style={{ fontSize: 32, marginBottom: 16 }}>¡Registro exitoso!</h2>
           <p className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 32 }}>
             Tu solicitud fue enviada al administrador.<br />
             Recibirás acceso una vez que sea aprobada.<br />
-            <span style={{ color: 'var(--text-dim)', fontSize: 12 }}>Revisa tu email para confirmar tu cuenta.</span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 13 }}>Revisa tu email para confirmar tu cuenta.</span>
           </p>
           <Link href="/login" className="btn btn-primary">Ir al login</Link>
         </div>
@@ -152,7 +153,7 @@ export default function RegistroPage() {
           <div className="display" style={{ fontSize: 48, lineHeight: 1 }}>
             {clubNombre || 'Fútbol Club'}
           </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8 }}>
             Crear cuenta
           </div>
         </div>
@@ -168,7 +169,7 @@ export default function RegistroPage() {
               required
               autoComplete="username"
             />
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>
               Solo letras, números y _ · mínimo 3 caracteres
             </div>
           </div>
@@ -183,7 +184,7 @@ export default function RegistroPage() {
               required
               autoComplete="email"
             />
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>
               Te avisamos aquí si entras desde lista de espera
             </div>
           </div>
@@ -219,9 +220,9 @@ export default function RegistroPage() {
           </button>
         </form>
 
-        <p className="mono" style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-muted)', marginTop: 32 }}>
+        <p className="mono" style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', marginTop: 32 }}>
           ¿Ya tienes cuenta?{' '}
-          <Link href="/login" style={{ color: 'var(--primary)', textDecoration: 'none' }}>Inicia sesión</Link>
+          <Link href="/login" style={{ color: 'var(--primary)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>Inicia sesión</Link>
         </p>
       </div>
     </FormCenterLayout>

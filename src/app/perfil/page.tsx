@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 import { cargarMiembro, type MiembroCliente } from '@/lib/miembroCliente'
 import { ErrorReintentar } from '@/components/ErrorReintentar'
-import { posicionEmoji } from '@/lib/posiciones'
+import { POSICION_ICONO } from '@/lib/posiciones'
 import { Numero } from '@/components/Numero'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -21,6 +21,8 @@ import { RecorteFotoModal } from '@/components/admin/RecorteFotoModal'
 import { recortarAvatar } from '@/lib/imagen'
 
 import { POSICIONES, type Posicion } from '@/lib/posiciones'
+import { CuadroIcono, Icono, type NombreIcono } from '@/components/Icono'
+import { Aviso } from '@/components/Aviso'
 
 interface ProfileData {
   username: string
@@ -44,10 +46,10 @@ interface Badge {
 }
 
 /** Un ajuste por renglón, plegado: antes eran seis formularios abiertos en fila. */
-function Section({ title, children, abierto }: { title: string; children: React.ReactNode; abierto?: boolean }) {
+function Section({ title, icono, children, abierto }: { title: string; icono: NombreIcono; children: React.ReactNode; abierto?: boolean }) {
   return (
     <details open={abierto}>
-      <summary className="fila">{title}</summary>
+      <summary className="fila"><CuadroIcono n={icono} />{title}</summary>
       <div style={{ padding: '16px 0 24px' }}>{children}</div>
     </details>
   )
@@ -109,6 +111,7 @@ export default function PerfilPage() {
   const [newPass, setNewPass] = useState('')
   const [confirmPass, setConfirmPass] = useState('')
   const [savingPass, setSavingPass] = useState(false)
+  const [nuevoUsuario, setNuevoUsuario] = useState('')
 
   // Avatar
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -119,7 +122,6 @@ export default function PerfilPage() {
 
   const flash = (tipo: 'ok' | 'error', texto: string) => {
     setMensaje({ tipo, texto })
-    setTimeout(() => setMensaje(null), 5000)
   }
 
   // Ausencia — self-service only for admins/superadmins. Players get it from an
@@ -219,6 +221,20 @@ export default function PerfilPage() {
       flash('error', data.error)
     }
     setSavingPos(false)
+  }
+
+  const guardarUsuario = async () => {
+    const username = nuevoUsuario.trim()
+    const res = await fetch('/api/perfil', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    if (!res?.ok) { flash('error', data?.error ?? 'No se pudo guardar.'); return }
+    flash('ok', 'Usuario actualizado.')
+    setNuevoUsuario('')
+    await cargarDatos()
   }
 
   const cambiarEmail = async () => {
@@ -354,7 +370,7 @@ export default function PerfilPage() {
       if (res.ok) {
         const busted = `${publicUrl}?t=${Date.now()}`
         setProfile(p => p ? { ...p, avatar_url: busted } : p)
-        flash('ok', bgRemoved ? 'Foto actualizada. Fondo removido automáticamente ✓' : 'Foto actualizada ✓')
+        flash('ok', bgRemoved ? 'Foto actualizada. Fondo removido automáticamente' : 'Foto actualizada')
       } else {
         flash('error', 'Error guardando la foto.')
       }
@@ -384,22 +400,7 @@ export default function PerfilPage() {
       </nav>
 
       <div className="container" style={{ paddingTop: 20, maxWidth: 480 }}>
-        {mensaje && (
-          mensaje.tipo === 'error' ? (
-            <div className="fade-in" style={{ marginBottom: 24 }}>
-              <ErrorAlert message={mensaje.texto} />
-            </div>
-          ) : (
-            <div className="mono fade-in" style={{
-              fontSize: 13, padding: '12px 16px', borderRadius: 10, marginBottom: 24,
-              background: 'var(--pos-soft)',
-              color: 'var(--pos)',
-              border: '1px solid var(--pos-line)'
-            }}>
-              {mensaje.texto}
-            </div>
-          )
-        )}
+        <Aviso texto={mensaje?.texto ?? ''} error={mensaje?.tipo === 'error'} onCerrar={() => setMensaje(null)} />
 
         {/* Carné */}
         <div className="voltea brillo" style={{ position: 'relative', background: 'var(--text)', color: 'var(--nav)', borderRadius: 26, overflow: 'hidden', marginBottom: 24 }}>
@@ -453,11 +454,11 @@ export default function PerfilPage() {
 
         {esAdmin && (
           <Link href="/admin" className="fila" style={{ borderTop: '1px solid var(--border)', fontWeight: 600 }}>
-            Panel del club<span aria-hidden style={{ marginLeft: 'auto' }}>→</span>
+            <CuadroIcono n="ajustes" />Panel del club<span aria-hidden style={{ marginLeft: 'auto' }}>→</span>
           </Link>
         )}
 
-        <Section title="Mi foto" abierto={!profile?.avatar_url}>
+        <Section title="Mi foto" icono="camara" abierto={!profile?.avatar_url}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <label style={{ cursor: uploadingAvatar ? 'not-allowed' : 'pointer' }}>
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={elegirAvatar} disabled={uploadingAvatar} style={{ display: 'none' }} />
@@ -474,15 +475,15 @@ export default function PerfilPage() {
         </Section>
 
         {esAdmin && (
-          <Section title="Mi ausencia">
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 12 }}>
+          <Section title="Mi ausencia" icono="avion">
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 12 }}>
               ¿De viaje o lesionado? Mientras estés ausente {moduloActivo(club.settings, 'usar_rating') ? 'no pierdes puntaje por no inscribirte ni' : 'no'} te llegan avisos.
               No puedes inscribirte hasta quitarla, y si juegas, el partido cuenta normal.
             </div>
             {ausenteActiva ? (
               <>
                 <div className="mono" style={{ fontSize: 13, color: 'var(--info)', marginBottom: 12 }}>
-                  ✈️ Ausente hasta el {fechaLarga(profile!.ausente_hasta!)}
+                  <Icono n="avion" /> Ausente hasta el {fechaLarga(profile!.ausente_hasta!)}
                 </div>
                 <button
                   onClick={() => guardarAusencia('')}
@@ -496,7 +497,7 @@ export default function PerfilPage() {
             ) : null}
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', marginTop: ausenteActiva ? 16 : 0 }}>
               <div style={{ flex: 1, minWidth: 160 }}>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 4 }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}>
                   {ausenteActiva ? 'Cambiar fecha de regreso' : 'Ausente hasta'}
                 </div>
                 <input
@@ -521,22 +522,23 @@ export default function PerfilPage() {
 
         {/* Positions (up to 2) */}
         {moduloActivo(club.settings, 'usar_invitados') && (
-          <Section title="Mis invitados guardados">
+          <Section title="Mis invitados guardados" icono="personas">
             <InvitadosGuardados />
           </Section>
         )}
 
-        <Section title="Mis posiciones">
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10 }}>
+        <Section title="Mis posiciones" icono="cancha">
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 10 }}>
             Elige hasta 2 posiciones.
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(60px, 1fr))', gap: 6, marginBottom: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: 8, marginBottom: 14 }}>
             {POSICIONES.map(p => {
               const sel = posiciones.includes(p)
               return (
                 <button
                   key={p}
                   onClick={() => togglePos(p)}
+                  aria-pressed={sel}
                   style={{
                     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
                     padding: '10px 4px', borderRadius: 10, cursor: 'pointer',
@@ -546,8 +548,8 @@ export default function PerfilPage() {
                     transition: 'all 0.15s',
                   }}
                 >
-                  <span style={{ fontSize: 20 }}>{posicionEmoji(p)}</span>
-                  <span className="mono" style={{ fontSize: 12, textTransform: 'capitalize' }}>{p}</span>
+                  <Icono n={POSICION_ICONO[p]} size={24} />
+                  <span className="mono" style={{ fontSize: 13, textTransform: 'capitalize' }}>{p}</span>
                 </button>
               )
             })}
@@ -562,26 +564,19 @@ export default function PerfilPage() {
           </button>
         </Section>
 
-        {/* Username — read-only */}
-        <Section title="Nombre de usuario">
-          <div style={{
-            padding: '10px 14px', background: 'var(--bg-elevated)',
-            border: '1px solid var(--border)', borderRadius: 10,
-            fontFamily: 'var(--font-ui)', fontSize: 14, color: 'var(--text-muted)',
-          }}>
-            {profile?.username}
-          </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>
-            El nombre de usuario es permanente. Contacta al admin para cambiarlo.
-          </div>
-        </Section>
+        {club.settings?.usuarios_pueden_cambiar_username === true && (
+          <Section title="Mi usuario" icono="persona">
+            <input value={nuevoUsuario} onChange={e => setNuevoUsuario(e.target.value)} placeholder={profile?.username} aria-label="Usuario nuevo" maxLength={30} autoCapitalize="none" autoCorrect="off" style={{ marginBottom: 10 }} />
+            <button onClick={guardarUsuario} disabled={nuevoUsuario.trim().length < 3} className="btn btn-ghost">Cambiar usuario</button>
+          </Section>
+        )}
 
         {/* Email */}
-        <Section title="Email">
+        <Section title="Correo" icono="correo">
           <input type="email" value={newEmail} onChange={e => { setNewEmail(e.target.value); setEmailSent(false) }} placeholder="tu@email.com" />
           {emailSent
-            ? <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', marginTop: 8 }}>✉ Revisa tu bandeja para confirmar.</div>
-            : <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 6 }}>Se enviará un correo de verificación al nuevo email.</div>
+            ? <div className="mono" style={{ fontSize: 13, color: 'var(--amber)', marginTop: 8 }}><Icono n="correo" /> Revisa tu bandeja para confirmar.</div>
+            : <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>Se enviará un correo de verificación al nuevo email.</div>
           }
           <button onClick={cambiarEmail} disabled={savingEmail || !newEmail.trim() || newEmail.trim() === profile?.email || emailSent} className="btn btn-ghost" style={{ marginTop: 12, fontSize: 15 }}>
             {savingEmail ? 'Enviando...' : 'Cambiar email'}
@@ -589,7 +584,7 @@ export default function PerfilPage() {
         </Section>
 
         {/* Password */}
-        <Section title="Contraseña">
+        <Section title="Contraseña" icono="escudo">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <input type="password" value={newPass} onChange={e => setNewPass(e.target.value)} placeholder="Nueva contraseña (mín. 8)" autoComplete="new-password" />
             <input type="password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} placeholder="Confirmar contraseña" autoComplete="new-password" />

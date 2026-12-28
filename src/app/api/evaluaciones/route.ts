@@ -6,7 +6,7 @@ import { isUUID } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 import { getClubBadges } from '@/lib/categorias'
 import { getQuorum, getThumbsPaso, decidirCategoria, explicarSinAsignar } from '@/lib/reconocimientos'
-import { isRateLimited, getClientIp } from '@/lib/rateLimit'
+import { isRateLimited } from '@/lib/rateLimit'
 import { applyMatchRatings, revertMatchRatings } from '@/lib/rating'
 
 export const dynamic = 'force-dynamic'
@@ -155,13 +155,7 @@ export async function GET(req: NextRequest) {
   if (!inscripcion) return NextResponse.json({ error: 'No estás en la lista de este partido' }, { status: 403 })
 
   // Already voted?
-  const { count } = await admin
-    .from('votos_reconocimiento')
-    .select('id', { count: 'exact', head: true })
-    .eq('partido_id', partido_id)
-    .eq('votante_id', yo.id)
-
-  const yaVoto = (count ?? 0) > 0
+  const yaVoto = (await votantesDe(admin, partido_id)).has(yo.id)
 
   // Teammates to vote for (only needed when open)
   const { data: compañeros } = partido.evaluaciones_abiertas ? await admin
@@ -180,7 +174,8 @@ export async function GET(req: NextRequest) {
   let votantesTotal = 0
   let quorumInfo: { minVotos: number; minVotantes: number; minGanador: number } | null = null
 
-  if (!partido.evaluaciones_abiertas || yaVoto) {
+  // Con la votación abierta nadie ve cómo va: lo que ya votó el resto cambia el voto que falta.
+  if (!partido.evaluaciones_abiertas) {
     const [{ data: votosData }, { data: asignados }, { data: revocados }, quorum] = await Promise.all([
       admin.from('votos_reconocimiento').select('votante_id, votado_id, categoria').eq('partido_id', partido_id),
       admin.from('player_badges').select('badge_id, player_id').eq('partido_id', partido_id),
@@ -251,17 +246,12 @@ export async function GET(req: NextRequest) {
   // Voting progress (when open)
   let progreso: { votaron: number; total: number } | null = null
   if (partido.evaluaciones_abiertas) {
-    const { data: todosVotantes } = await admin
-      .from('votos_reconocimiento')
-      .select('votante_id')
-      .eq('partido_id', partido_id)
     const { count: totalConfirmados } = await admin
       .from('inscripciones')
       .select('id', { count: 'exact', head: true })
       .eq('partido_id', partido_id)
       .eq('estado', 'confirmado')
-    const uniqueVotantes = new Set((todosVotantes ?? []).map(v => v.votante_id)).size
-    progreso = { votaron: uniqueVotantes, total: totalConfirmados ?? 0 }
+    progreso = { votaron: (await votantesDe(admin, partido_id)).size, total: totalConfirmados ?? 0 }
   }
 
   return NextResponse.json({
@@ -281,15 +271,25 @@ export async function GET(req: NextRequest) {
   })
 }
 
+/** Quiénes ya entregaron: votos, "nadie se lo ganó" o solo pulgares. */
+async function votantesDe(admin: ReturnType<typeof createAdminClient>, partido_id: string): Promise<Set<string>> {
+  const r = await Promise.all([
+    admin.from('votos_reconocimiento').select('votante_id').eq('partido_id', partido_id),
+    admin.from('player_thumbs').select('votante_id').eq('partido_id', partido_id),
+  ])
+  const error = r.find(x => x.error)?.error
+  if (error) throw new Error(`No se pudo leer quién votó: ${error.message}`)
+  return new Set(r.flatMap(x => ((x.data ?? []) as { votante_id: string }[]).map(v => v.votante_id)))
+}
+
 // ── POST /api/evaluaciones — submit votes ─────────────────────────────────────
 export async function POST(req: NextRequest) {
-  const ip = getClientIp(req)
-  if (isRateLimited(`evaluaciones-post:${ip}`, 10, 60 * 60 * 1000)) {
-    return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
-  }
-
   const m = await miembroActual(req); if (!m.ok) return m.res
   const { yo } = m
+  // Por persona y no por IP: después del partido todos votan desde el mismo wifi.
+  if (isRateLimited(`evaluaciones-post:${yo.id}`, 10, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
+  }
   const admin = createAdminClient()
   const clubId = yo.club_id
   if (!(await moduloActivoClub(admin, clubId, 'usar_votacion'))) return moduloApagado()
@@ -321,13 +321,7 @@ export async function POST(req: NextRequest) {
 
   if (!inscripcion) return NextResponse.json({ error: 'No participaste en este partido.' }, { status: 403 })
 
-  const { count: yaVoto } = await admin
-    .from('votos_reconocimiento')
-    .select('id', { count: 'exact', head: true })
-    .eq('partido_id', partido_id)
-    .eq('votante_id', yo.id)
-
-  if ((yaVoto ?? 0) > 0) {
+  if ((await votantesDe(admin, partido_id)).has(yo.id)) {
     return NextResponse.json({ error: 'Ya enviaste tus votos.' }, { status: 409 })
   }
 
@@ -393,8 +387,10 @@ export async function POST(req: NextRequest) {
 
   if (thumbRows.length > 0) {
     const { error: thumbErr } = await admin.from('player_thumbs').insert(thumbRows)
-    if (thumbErr && thumbErr.code !== '23505') {
+    if (thumbErr) {
       console.error('[evaluaciones] thumbs insert error:', thumbErr.message)
+      // Solo pulgares y no entraron: no se le puede decir que votó.
+      if (rows.length === 0) return NextResponse.json({ error: 'Error guardando votos.' }, { status: 500 })
     }
   }
 
@@ -411,15 +407,9 @@ export async function POST(req: NextRequest) {
   })
 
   // ── Auto-close if all confirmed players have now voted ────────────────────
-  const { data: todosVotantes } = await admin
-    .from('votos_reconocimiento')
-    .select('votante_id')
-    .eq('partido_id', partido_id as string)
+  const votaron = await votantesDe(admin, partido_id)
 
-  const uniqueVotantes = new Set((todosVotantes ?? []).map(v => v.votante_id)).size
-  const totalConfirmados = confirmados?.length ?? 0
-
-  if (uniqueVotantes >= totalConfirmados && totalConfirmados > 0) {
+  if (validTargets.size > 0 && [...validTargets].every(id => votaron.has(id))) {
     await admin.from('partidos').update({ evaluaciones_abiertas: false }).eq('id', partido_id as string)
     const { badges_asignados } = await tallyAndAssign(admin, partido_id as string)
     // Recognitions are final — apply rating deltas (no-op if result not yet entered).

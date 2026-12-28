@@ -12,6 +12,7 @@ import {
   CAP_NORMAL, CAP_MINI, STEP, BASE_RATING,
   type Resultado, type SenalesPartido,
 } from '@/lib/puntaje'
+import { Icono } from '@/components/Icono'
 
 /**
  * Reglas del puntaje + simulador.
@@ -77,7 +78,7 @@ function Contador({ valor, set, max, label }: {
   }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-      <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', flex: 1, minWidth: 0 }}>{label}</span>
+      <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', flex: 1, minWidth: 0 }}>{label}</span>
       <button style={btn} onClick={() => set(Math.max(0, valor - 1))} aria-label="menos">−</button>
       <span className="display" style={{ fontSize: 18, width: 26, textAlign: 'center' }}>{valor}</span>
       <button style={btn} onClick={() => set(Math.min(max, valor + 1))} aria-label="más">+</button>
@@ -155,7 +156,7 @@ export default function PuntajePage() {
     return (
       <div className="container" style={{ paddingTop: 60, textAlign: 'center' }}>
         <div className="mono" style={{ fontSize: 13, color: 'var(--amber)' }}>{error}</div>
-        <Link href="/" className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', display: 'inline-block', marginTop: 20 }}>← Volver</Link>
+        <Link href="/" className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'inline-block', marginTop: 20 }}>← Volver</Link>
       </div>
     )
   }
@@ -220,12 +221,12 @@ export default function PuntajePage() {
         <div className="entra-der">
         {/* ── Cómo funciona, en cuatro líneas ── */}
         <div style={{ padding: '14px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 14, marginBottom: 24, lineHeight: 1.7 }}>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             Todos arrancan en <strong style={{ color: 'var(--text)' }}>{BASE_RATING.toFixed(2)}</strong> y el número se mueve
             de a poquito: cada señal de un partido vale <strong style={{ color: 'var(--text)' }}>{paso}</strong>.
             Sube y baja entre 1.00 y 5.00.
           </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 8 }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8 }}>
             Se aplica una sola vez, cuando cierran las votaciones del partido. Antes de eso nada se mueve.
           </div>
         </div>
@@ -257,7 +258,7 @@ export default function PuntajePage() {
 
             <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 5 }}>
               {calculo.lineas.map((l, i) => (
-                <div key={i} className="mono" style={{ fontSize: 12, display: 'flex', gap: 8 }}>
+                <div key={i} className="mono" style={{ fontSize: 13, display: 'flex', gap: 8 }}>
                   <span style={{ flex: 1, minWidth: 0, color: l.escalones === 0 ? 'var(--text-dim)' : 'var(--text-muted)' }}>
                     {explicarMotivo(l.motivo)}
                   </span>
@@ -269,14 +270,14 @@ export default function PuntajePage() {
             </div>
 
             {calculo.topado && (
-              <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', marginTop: 12, lineHeight: 1.6 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--amber)', marginTop: 12, lineHeight: 1.6 }}>
                 Te daba {formatDelta(calculo.bruto)}, pero el tope de {esMini ? 'un minitorneo' : 'un partido'} es
                 ±{tope.toFixed(3)}. Lo que sobra se pierde para este partido, no para siempre.
               </div>
             )}
 
             {despues !== round3(antes + calculo.delta) && (
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 10 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 10 }}>
                 Recortado al límite de la escala (1.00 – 5.00).
               </div>
             )}
@@ -285,7 +286,7 @@ export default function PuntajePage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ display: 'flex', gap: 6 }}>
               <Chip flex activo={!esMini} onClick={() => setEsMini(false)}>Partido normal</Chip>
-              <Chip flex activo={esMini} color="var(--mini)" onClick={() => setEsMini(true)}>🏆 Minitorneo</Chip>
+              <Chip flex activo={esMini} color="var(--mini)" onClick={() => setEsMini(true)}><Icono n="trofeo" /> Minitorneo</Chip>
             </div>
 
             <div style={{ display: 'flex', gap: 6 }}>
@@ -302,7 +303,7 @@ export default function PuntajePage() {
                 </div>
 
                 <div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 8 }}>
                     Reconocimientos que te ganaste
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -320,7 +321,7 @@ export default function PuntajePage() {
                 </div>
 
                 <div>
-                  <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginBottom: 8 }}>
+                  <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 8 }}>
                     Pulgares que te dieron — cada {reglas.thumbsPaso} valen {paso}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -331,7 +332,7 @@ export default function PuntajePage() {
 
                 {castigoActivo && (
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', flex: 1 }}>¿Evaluaste?</span>
+                    <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', flex: 1 }}>¿Evaluaste?</span>
                     <Chip activo={voto} onClick={() => setVoto(true)}>SÍ</Chip>
                     <Chip activo={!voto} color={ROJO} onClick={() => setVoto(false)}>NO</Chip>
                   </div>
@@ -369,7 +370,7 @@ export default function PuntajePage() {
               detalle="Te inscribiste; que no entraras no es culpa tuya. No baja nada." />
           </div>
 
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 12, lineHeight: 1.7, padding: '10px 12px', background: 'var(--bg-card)', borderRadius: 10, border: '1px solid var(--border)' }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 12, lineHeight: 1.7, padding: '10px 12px', background: 'var(--bg-card)', borderRadius: 10, border: '1px solid var(--border)' }}>
             <strong style={{ color: 'var(--amber)' }}>Hay un tope por partido.</strong> Sumes lo que sumes, un partido
             normal no te mueve más de <strong style={{ color: 'var(--text)' }}>±{CAP_NORMAL.toFixed(3)}</strong> y
             un minitorneo más de <strong style={{ color: 'var(--text)' }}>±{CAP_MINI.toFixed(2)}</strong>.
@@ -377,7 +378,7 @@ export default function PuntajePage() {
           </div>
         </Seccion>
 
-        <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 24, lineHeight: 1.7, textAlign: 'center' }}>
+        <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 24, lineHeight: 1.7, textAlign: 'center' }}>
           Esta cuenta la hace exactamente el mismo código que corre al cerrar las votaciones.
           <br />
           Si acá dice {formatDelta(calculo.delta)}, eso es lo que te va a quedar.
@@ -395,7 +396,7 @@ function Regla({ valor, texto, detalle }: { valor: number; texto: string; detall
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="mono" style={{ fontSize: 13, color: 'var(--text)' }}>{texto}</div>
         {detalle && (
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.6 }}>{detalle}</div>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4, lineHeight: 1.6 }}>{detalle}</div>
         )}
       </div>
       <div className="mono" style={{ fontSize: 13, color: colorDelta(valor), flexShrink: 0 }}>

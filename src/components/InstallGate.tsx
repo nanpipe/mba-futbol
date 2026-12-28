@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { Icono } from '@/components/Icono'
 
 // ── Install push ─────────────────────────────────────────────────────────────
 // A PWA install can't be forced: iOS has no install API at all (Share → Add to
@@ -92,9 +93,9 @@ function useCountdown(from: number, active: boolean): number {
 }
 
 const BENEFITS = [
-  { icon: '🔔', text: 'Aviso al instante cuando abren los cupos' },
-  { icon: '⚡', text: 'Entras de una, sin buscar el link' },
-  { icon: '📱', text: 'Pantalla completa, sin barra del navegador' },
+  { icon: 'campana' as const, text: 'Aviso al instante cuando abren los cupos' },
+  { icon: 'rayo' as const, text: 'Entras de una, sin buscar el link' },
+  { icon: 'celular' as const, text: 'Pantalla completa, sin barra del navegador' },
 ]
 
 function Benefits({ compact = false }: { compact?: boolean }) {
@@ -102,8 +103,8 @@ function Benefits({ compact = false }: { compact?: boolean }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: compact ? 8 : 12, width: '100%' }}>
       {BENEFITS.map(b => (
         <div key={b.text} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: compact ? 17 : 20, flexShrink: 0 }}>{b.icon}</span>
-          <span className="mono" style={{ fontSize: compact ? 11 : 12, color: 'var(--text-muted)', lineHeight: 1.5, textAlign: 'left' }}>
+          <span style={{ color: 'var(--primary)', flexShrink: 0 }}><Icono n={b.icon} size={compact ? 18 : 22} /></span>
+          <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.5, textAlign: 'left' }}>
             {b.text}
           </span>
         </div>
@@ -150,8 +151,8 @@ function HowTo({ state, big }: { state: InstallState; big: boolean }) {
   if (isInApp) {
     return (
       <div className="mono" style={{
-        fontSize: 12, color: 'var(--amber)', lineHeight: 1.7, textAlign: 'center',
-        background: '#2d2508', border: '1px solid var(--warn-line)', borderRadius: 14, padding: '14px 16px',
+        fontSize: 13, color: 'var(--amber)', lineHeight: 1.7, textAlign: 'center',
+        background: 'var(--warn-soft)', border: '1px solid var(--warn-line)', borderRadius: 14, padding: '14px 16px',
       }}>
         Estás en el navegador de otra app y aquí no se puede instalar.<br />
         Toca <strong>···</strong> y elige <strong>&quot;Abrir en {isIos ? 'Safari' : 'Chrome'}&quot;</strong>.
@@ -166,7 +167,7 @@ function HowTo({ state, big }: { state: InstallState; big: boolean }) {
         className="btn btn-primary"
         style={{ fontSize: big ? 15 : 13, padding: big ? '16px 32px' : '12px 24px', width: '100%' }}
       >
-        📲 Instalar ahora
+        <Icono n="instalar" /> Instalar ahora
       </button>
     )
   }
@@ -174,7 +175,7 @@ function HowTo({ state, big }: { state: InstallState; big: boolean }) {
   // No prompt available — manual steps, worded for the actual platform.
   return (
     <div className="mono" style={{
-      fontSize: 12, color: 'var(--primary)', lineHeight: 1.8, textAlign: 'center',
+      fontSize: 13, color: 'var(--primary)', lineHeight: 1.8, textAlign: 'center',
       background: 'var(--primary-soft)', border: '1px solid var(--primary-line)', borderRadius: 14, padding: '14px 16px',
     }}>
       {isIos ? (
@@ -214,14 +215,14 @@ export function InstallBanner({ state }: { state: InstallState }) {
   const puedeInstalarDirecto = state.canPrompt
 
   return (
-    <div style={{ background: '#0f1f0f', borderBottom: '1px solid #1a3a1a' }}>
+    <div style={{ background: 'var(--bg-card)', borderBottom: '1px solid var(--border)' }}>
       <style>{`@keyframes mbafcBounce { 0%,100% { transform: translateY(0) } 50% { transform: translateY(7px) } }`}</style>
       <div className="container" style={{ padding: '12px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 20, lineHeight: 1, flexShrink: 0 }}>📲</span>
+          <span style={{ fontSize: 20, lineHeight: 1, flexShrink: 0 }}><Icono n="instalar" /></span>
           <div style={{ flex: 1, minWidth: 140 }}>
             <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--primary)' }}>Instala la app</div>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
               Recibe los cupos al instante
             </div>
           </div>
@@ -280,12 +281,12 @@ export function InstallInterstitial({ state }: { state: InstallState }) {
       <style>{`@keyframes mbafcBounce { 0%,100% { transform: translateY(0) } 50% { transform: translateY(7px) } }`}</style>
 
       <div style={{ width: '100%', maxWidth: 360, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22, textAlign: 'center' }}>
-        <div style={{ fontSize: 52, lineHeight: 1 }}>📲</div>
+        <div style={{ fontSize: 52, lineHeight: 1 }}><Icono n="instalar" size={52} /></div>
         <div>
           <div className="display" style={{ fontSize: 28, lineHeight: 1.15 }}>
             Instala la app
           </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.6 }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.6 }}>
             Sin la app te vas a perder los cupos
           </div>
         </div>
@@ -301,8 +302,8 @@ export function InstallInterstitial({ state }: { state: InstallState }) {
           disabled={left > 0}
           className="mono"
           style={{
-            background: 'none', border: 'none', padding: '6px 10px',
-            fontSize: 12, color: 'var(--text-dim)',
+            background: 'none', border: 'none', minHeight: 44, padding: '6px 10px',
+            fontSize: 15, color: 'var(--text-dim)',
             cursor: left > 0 ? 'default' : 'pointer',
             opacity: left > 0 ? 0.4 : 0.75,
             textDecoration: left > 0 ? 'none' : 'underline',
@@ -359,12 +360,12 @@ export function InstallNagModal({
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, textAlign: 'center',
         }}
       >
-        <div style={{ fontSize: 40, lineHeight: 1 }}>🔔</div>
+        <div style={{ fontSize: 40, lineHeight: 1 }}><Icono n="campana" size={40} /></div>
         <div>
           <div className="display" style={{ fontSize: 20, lineHeight: 1.2 }}>
             Antes de inscribirte
           </div>
-          <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.6 }}>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.6 }}>
             Instala la app y no te quedas por fuera del próximo partido
           </div>
         </div>
@@ -380,7 +381,7 @@ export function InstallNagModal({
           disabled={left > 0}
           className="btn btn-ghost"
           style={{
-            fontSize: 12, padding: '10px 20px', width: '100%',
+            fontSize: 13, padding: '10px 20px', width: '100%',
             opacity: left > 0 ? 0.45 : 1,
             cursor: left > 0 ? 'default' : 'pointer',
           }}

@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Icono } from '@/components/Icono'
 
 /**
  * Empuja a quien no tiene foto de perfil a subir una, con tono creciente.
@@ -38,7 +39,7 @@ function mensaje(jugados: number): { texto: string; color: string; borde: string
   }
   return {
     texto: `Se te acabó el plazo. ${EDITORES} ya pueden elegirte la foto, y no la vas a poder cambiar. Todavía estás a tiempo.`,
-    color: 'var(--red)', borde: 'var(--neg-line)', fondo: '#2a0f0f',
+    color: 'var(--red)', borde: 'var(--neg-line)', fondo: 'var(--neg-bg)',
   }
 }
 
@@ -57,10 +58,10 @@ export function AvisoFoto({ tieneFoto, partidosJugados }: {
         display: 'flex', alignItems: 'center', gap: 10,
         padding: '10px 14px', marginBottom: 20,
         background: m.fondo, border: `1px solid ${m.borde}`, borderRadius: 10,
-        color: m.color, fontSize: 12, lineHeight: 1.5, textDecoration: 'none',
+        color: m.color, fontSize: 13, lineHeight: 1.5, textDecoration: 'none',
       }}
     >
-      <span style={{ fontSize: 18, flexShrink: 0 }} aria-hidden="true">📸</span>
+      <span style={{ fontSize: 18, flexShrink: 0 }} aria-hidden="true"><Icono n="camara" /></span>
       <span style={{ flex: 1, minWidth: 0 }}>{m.texto}</span>
       <span style={{ flexShrink: 0, opacity: 0.7 }}>→</span>
     </Link>

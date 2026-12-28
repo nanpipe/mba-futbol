@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
       .from('app_settings')
       .select('key, value')
       .eq('club_id', clubId)
-      .in('key', [...Object.keys(SCHEDULE_SETTINGS_DEFAULTS), TIERS_SETTING_KEY, ...MODULO_KEYS]),
+      .in('key', [...Object.keys(SCHEDULE_SETTINGS_DEFAULTS), TIERS_SETTING_KEY, ...MODULO_KEYS, 'usuarios_pueden_cambiar_username']),
   ])
 
   if (error || !club) {

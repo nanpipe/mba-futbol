@@ -60,7 +60,8 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export function isDate(val: unknown): val is string {
   if (typeof val !== 'string' || !DATE_RE.test(val)) return false
   const d = new Date(val + 'T12:00:00')
-  return !isNaN(d.getTime())
+  // 2026-02-30 se corre a marzo en vez de fallar.
+  return !isNaN(d.getTime()) && d.getDate() === Number(val.slice(8))
 }
 
 // ─── Integer in range ─────────────────────────────────────────────────────────

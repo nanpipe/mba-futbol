@@ -84,9 +84,11 @@ export async function persistirEquipos(
   const rowsB = makeRows(teams.equipoB ?? [], tB.id)
   const rowsC = esMinitorneo && tC ? makeRows(teams.equipoC ?? [], tC.id) : []
 
-  if (rowsA.length) await admin.from('equipo_jugadores').insert(rowsA)
-  if (rowsB.length) await admin.from('equipo_jugadores').insert(rowsB)
-  if (rowsC.length) await admin.from('equipo_jugadores').insert(rowsC)
+  const filas = [...rowsA, ...rowsB, ...rowsC]
+  if (filas.length) {
+    const { error } = await admin.from('equipo_jugadores').insert(filas)
+    if (error) return { ok: false, error: 'Los equipos quedaron vacíos. Vuelve a guardarlos.', totales: [] }
+  }
 
   const invA = (teams.equipoA ?? []).filter(p => invSet.has(p.id))
   const invB = (teams.equipoB ?? []).filter(p => invSet.has(p.id))

@@ -55,7 +55,7 @@ export function Cancha({ equipos, yoId, elegido, onTocar }: {
           )
           const resalta = j.id === elegido || j.id === yoId
           const ficha = <>
-            <span style={{ borderRadius: '50%', padding: 2, transition: 'background 0.25s', background: resalta ? 'var(--primary)' : e.color === 'blanco' ? '#fff' : '#000' }}>
+            <span style={{ borderRadius: '50%', padding: 2, transition: 'background 0.25s', background: resalta ? 'var(--primary)' : e.color === 'blanco' ? '#fff' : '#000', boxShadow: j.id === elegido ? '0 0 0 5px var(--primary)' : e.color === 'negro' && !resalta ? '0 0 0 1px var(--text-muted)' : undefined }}>
               <PlayerAvatar url={j.avatar_url} username={j.username} size={40} borderColor="transparent" />
             </span>
             {nombre}

@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { MatchResultCard, type MatchBadge, type MatchResult, type MovimientoPuntaje } from '@/components/MatchResultCard'
 import { RESULTADOS, MESES, rangoDeMes, mesesDelAnio, type Resultado, type Relacion, type Ficha } from '@/lib/historial'
+import { Icono } from '@/components/Icono'
 
 interface PartidoHistorial extends MatchResult {
   id: string
@@ -254,7 +255,7 @@ export default function HistorialPage() {
         {/* ── Ficha del jugador ── */}
         {f && !loading && (
           <div style={{ padding: '14px 16px', background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 14, marginBottom: 22 }}>
-            <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+            <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 8 }}>
               {nombre}
               {nombreRival && ` contra ${nombreRival}`}
               {anio && ` · ${mes ? `${MESES[Number(mes) - 1]} ` : ''}${anio}`}
@@ -262,7 +263,7 @@ export default function HistorialPage() {
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}>
               <div>
                 <span className="display" style={{ fontSize: 26 }}>{f.jugados}</span>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--text-dim)' }}> jugados</span>
+                <span className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}> jugados</span>
               </div>
               <div className="mono" style={{ fontSize: 13 }}>
                 <span style={{ color: COLOR['ganó'] }}>{f.ganados}G</span>
@@ -279,7 +280,7 @@ export default function HistorialPage() {
                 // Con tres partidos, un 0-1-2 saldría como "0.0%" y marcaría a
                 // alguien como el peor del club por pura mala suerte. Los
                 // conteos de arriba siguen ahí: son el dato sin interpretar.
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto', textAlign: 'right' }}>
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginLeft: 'auto', textAlign: 'right' }}>
                   pocos partidos<br />para un %
                 </div>
               ) : null}
@@ -288,7 +289,7 @@ export default function HistorialPage() {
             {/* Honestidad sobre la cobertura: no se disimulan los partidos en
                 los que no se guardaron equipos y no se puede saber quién ganó. */}
             {f.sin_datos > 0 && (
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.5 }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.5 }}>
                 {f.sin_datos} {f.sin_datos === 1 ? 'partido no cuenta' : 'partidos no cuentan'} para el marcador:
                 no quedaron guardados los equipos, así que no se puede saber quién ganó.
                 {f.pct_victorias !== null && ` El ${f.pct_victorias}% es sobre los ${f.ganados + f.perdidos + f.empatados} que sí se saben.`}
@@ -296,7 +297,7 @@ export default function HistorialPage() {
             )}
 
             {datos?.cruce && (
-              <div className="mono" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
                 Juntos <strong style={{ color: 'var(--text)' }}>{datos.cruce.con}</strong>
                 {' · '}En contra <strong style={{ color: 'var(--text)' }}>{datos.cruce.contra}</strong>
               </div>
@@ -308,10 +309,10 @@ export default function HistorialPage() {
         {loading ? (
           <LoadingSpinner text="Cargando..." />
         ) : error ? (
-          <div className="mono" style={{ fontSize: 12, color: 'var(--amber)', textAlign: 'center', paddingTop: 30 }}>{error}</div>
+          <div className="mono" style={{ fontSize: 13, color: 'var(--amber)', textAlign: 'center', paddingTop: 30 }}>{error}</div>
         ) : lista.length === 0 ? (
           <div style={{ textAlign: 'center', paddingTop: 30 }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>📭</div>
+            <div style={{ fontSize: 40, marginBottom: 12 }}><Icono n="buzon" size={40} /></div>
             <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
               {jugador
                 ? 'Ningún partido con esos filtros.'
@@ -324,7 +325,7 @@ export default function HistorialPage() {
               {lista.map(p => (
                 <div key={p.id} style={{ paddingBottom: 28, borderBottom: '1px solid var(--border)' }}>
                 <MatchResultCard
-                  titulo={`${p.tipo === 'minitorneo' ? '🏆 Minitorneo — ' : ''}${p.dia_semana}`}
+                  titulo={`${p.tipo === 'minitorneo' ? 'Minitorneo, ' : ''}${p.dia_semana}`}
                   partido={p}
                   badges={p.player_badges ?? []}
                   movimientos={p.movimientos}
@@ -340,7 +341,7 @@ export default function HistorialPage() {
             </div>
             {datos?.hay_mas && (
               <div style={{ textAlign: 'center', marginTop: 32 }}>
-                <button onClick={cargarMas} disabled={cargandoMas} className="btn btn-ghost" style={{ padding: '10px 24px', fontSize: 12 }}>
+                <button onClick={cargarMas} disabled={cargandoMas} className="btn btn-ghost" style={{ padding: '10px 24px', fontSize: 13 }}>
                   {cargandoMas ? 'Cargando...' : 'Cargar más'}
                 </button>
               </div>

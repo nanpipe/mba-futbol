@@ -218,7 +218,6 @@ Todo "registra X" es una fila en `activity_log` (`src/lib/activityLog.ts`).
 |---|---|---|
 | `usar_invitados` | se ocultan espera de invitados y ajustes | bloquea alta y confirmación; no el borrado |
 | `usar_faltas` | se oculta su bloque | faltar no resta |
-| `usar_aviso_foto` | — | el inicio no insiste con la foto |
 | `usar_uniforme` ("Exigir uniforme propio") | se ocultan filtro y control | sin prioridad; `toggle_uniform` sigue aceptando |
 | `usar_fondo` | se oculta Fondo | 403 en GET y 4 POST |
 | `usar_votacion` | se ocultan votación e insignias | 403 en abrir/quitar/restaurar/cerrar/reabrir; el cierre de partido no abre |

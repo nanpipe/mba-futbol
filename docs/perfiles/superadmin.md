@@ -141,7 +141,6 @@ Todas las claves se guardan en `app_settings` (salvo nombre y ciudad). "Sin guar
 | `usar_minitorneo` | Partidos de tres equipos | `api/admin/route.ts:964`; cron `:171,186`; `TabPartidos.tsx:135,900` | Prendido | Apagado | La recurrencia convierte la plantilla en partido normal pero conserva sus cupos de minitorneo |
 | `usar_uniforme` → "Exigir uniforme propio" | Regla propia | `api/inscripciones` | Prendido | Apagado | Lo normal es que la cancha preste petos |
 | `usar_faltas` | Regla propia: faltar seguido baja el puntaje | `lib/faltas.ts` | Prendido | Apagado | — |
-| `usar_aviso_foto` | Regla propia: el inicio insiste con la foto | `app/page.tsx` | Prendido | Apagado | — |
 
 #### "Uniforme": qué hace en realidad
 

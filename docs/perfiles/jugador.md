@@ -33,7 +33,7 @@ Menú inferior solo en `/`, `/puntaje`, `/historial`, `/perfil` (`components/Men
 
 ### `/` (inicio, `app/page.tsx`)
 
-Siempre (con sesión): nombre del club (lleva a `/clubes` si tiene varios), "Panel" solo admins, campana si faltan permisos de push, aviso de instalar la app, aviso de foto si no tiene (`components/AvisoFoto.tsx`), versión al pie.
+Siempre (con sesión): nombre del club (lleva a `/clubes` si tiene varios), "Panel" solo admins, campana si faltan permisos de push, aviso de instalar la app, versión al pie.
 
 | Estado | Qué ve | Qué puede tocar |
 |---|---|---|

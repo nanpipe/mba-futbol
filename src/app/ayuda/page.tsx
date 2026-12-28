@@ -42,7 +42,7 @@ const PASOS: Record<Rol, Paso[]> = {
   ],
   superadmin: [
     { icono: 'modulos', titulo: 'Prende solo lo que uses', texto: 'En Club → Configuración → Funciones decides si hay invitados, votación, puntaje, fondo o minitorneos. Lo apagado desaparece y no se borra nada.' },
-    { icono: 'escudo', titulo: 'Las reglas de tu club', texto: 'En Reglas propias están las costumbres que no todos tienen: exigir uniforme, que faltar baje el puntaje o insistir con la foto.' },
+    { icono: 'escudo', titulo: 'Las reglas de tu club', texto: 'En Reglas propias están las costumbres que no todos tienen: exigir uniforme o que faltar baje el puntaje.' },
     { icono: 'reloj', titulo: 'Cupos y horarios', texto: 'Lo que sale puesto al crear un partido: cupos, hora y cuándo abre la inscripción.' },
     { icono: 'paleta', titulo: 'Nombre y colores', texto: 'Cambia el nombre, la ciudad y los colores. Ves cómo queda antes de guardar.' },
     { icono: 'correo', titulo: 'Ayuda a entrar', texto: 'Si alguien no puede con su contraseña, desde su ficha le mandas el enlace para cambiarla.' },

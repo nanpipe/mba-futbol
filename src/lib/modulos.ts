@@ -19,7 +19,6 @@ export const MODULOS = [
   { key: 'usar_minitorneo',       nombre: 'Minitorneo',         descripcion: 'Partidos de tres equipos',                         defectoClubNuevo: false },
   { key: 'usar_uniforme',         nombre: 'Exigir uniforme propio', descripcion: 'Quien no lo tiene va a la lista de espera. Apagado, todos entran directo y se juega con los petos de la cancha', defectoClubNuevo: false, regla: true },
   { key: 'usar_faltas',           nombre: 'Faltar baja el puntaje', descripcion: 'No inscribirse a varios partidos seguidos resta',  defectoClubNuevo: false, regla: true },
-  { key: 'usar_aviso_foto',       nombre: 'Insistir con la foto',   descripcion: 'Un aviso en el inicio, cada vez más serio, hasta que suban la foto de perfil', defectoClubNuevo: false, regla: true },
 ] as const
 
 export type ModuloKey = (typeof MODULOS)[number]['key']

@@ -17,7 +17,6 @@ import { useInstallState, InstallInterstitial, InstallNagModal, InstallBanner } 
 import { MisInvitados } from '@/components/MisInvitados'
 import { esHoraDePartido, fechaColombia } from '@/lib/promoHora'
 import { CierrePartidoCard } from '@/components/admin/CierrePartidoCard'
-import { AvisoFoto } from '@/components/AvisoFoto'
 import { Numero } from '@/components/Numero'
 import { festejo } from '@/lib/festejo'
 import { Tiquete } from '@/components/Tiquete'
@@ -105,7 +104,6 @@ export default function HomePage() {
   const [vista, setVista] = useState<'convocatoria' | 'equipos'>('convocatoria')
   const [misEquipos, setMisEquipos] = useState<(EquipoCancha & { id: string })[] | null>(null)
   const [partidosAbiertos, setPartidosAbiertos] = useState<Partido[]>([])
-  const [partidosJugados, setPartidosJugados] = useState(0)
   const partidoSelIdRef = useRef<string | null>(null)
   const abreEnRef = useRef<Date | null>(null)
   const [pushPermission, setPushPermission] = useState<NotificationPermission | null>(null)
@@ -231,17 +229,6 @@ export default function HomePage() {
     // cargarMiembro: un corte de red al volver a la app taparía la pantalla con el error.
     supabase.from('profiles').select('username, role, baneado, avatar_url').eq('id', m.perfil.id).single()
       .then(({ data }) => { if (data) setProfile(data) })
-
-    // Cuántos partidos lleva jugados: es lo que decide el tono del aviso de la
-    // foto de perfil. Solo hace falta el número, así que va con `head: true` y
-    // no trae filas.
-    supabase
-      .from('inscripciones')
-      .select('id', { count: 'exact', head: true })
-      .eq('club_id', clubId)
-      .eq('player_id', m.perfil.id)
-      .eq('estado', 'confirmado')
-      .then(({ count }) => setPartidosJugados(count ?? 0))
 
     // partidos.fecha is a Colombia date. The UTC date rolls over at 7 PM
     // Colombia — exactly kickoff — which is what made tonight's match vanish
@@ -644,10 +631,6 @@ export default function HomePage() {
       />
 
       <div className="container" style={{ paddingTop: 24 }}>
-        {/* Molesta hasta que suba la foto. No se puede cerrar: quien lo cierra
-            una vez no lo vuelve a ver y nunca la sube. */}
-        <AvisoFoto tieneFoto={Boolean(profile?.avatar_url) || !moduloActivo(club.settings, 'usar_aviso_foto')} partidosJugados={partidosJugados} />
-
         {/* El "MBA / FC" de 64 px que iba acá ocupaba 250 px de la primera
             pantalla y repetía el nombre de la barra. Sin él, el partido y tu
             estado entran sin desplazar. */}

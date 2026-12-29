@@ -7,6 +7,9 @@ import { useState } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { formatDelta, explicarMotivo } from '@/lib/puntaje'
 import { CamisetaEquipo, Icono } from '@/components/Icono'
+import { nombreColor } from '@/lib/planAlineacion'
+import { COLORES_CAMISETA, esColorCamiseta } from '@/lib/camiseta'
+import { esPorGoles } from '@/lib/categorias'
 
 export interface MatchBadge {
   badge_id: string
@@ -14,7 +17,7 @@ export interface MatchBadge {
   badge_nombre: string
   /** Votos con los que se ganó. null en reconocimientos anteriores al conteo guardado. */
   votos?: number | null
-  profiles: { username: string; avatar_url?: string | null } | null
+  profiles: { username: string; avatar_url?: string | null; numero?: number | null } | null
   /** Color del equipo en que jugó. Opcional: no toda pantalla lo carga. */
   equipo_color?: string | null
 }
@@ -28,7 +31,8 @@ const COLOR_EQUIPO: Record<string, { fondo: string; borde: string }> = {
 }
 
 function PuntoEquipo({ color }: { color?: string | null }) {
-  const c = color ? COLOR_EQUIPO[color] : undefined
+  const c = !color ? undefined : COLOR_EQUIPO[color]
+    ?? (esColorCamiseta(color) ? { fondo: COLORES_CAMISETA[color], borde: 'rgba(255,255,255,0.25)' } : undefined)
   if (!c) return null
   return (
     <span
@@ -143,11 +147,10 @@ export interface MatchResult {
   foto_url?: string | null
   goles_a?: number | null
   goles_b?: number | null
+  colores?: string[]
   tipo?: string | null
   lugar?: string | null
-  puntos_blanco?: number | null
-  puntos_negro?: number | null
-  puntos_morado?: number | null
+  puntos?: number[] | null
 }
 
 /**
@@ -162,25 +165,27 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
   marca?: React.ReactNode
   /** Cuánto subió o bajó cada quien. Vacío mientras las votaciones no cierren. */
   movimientos?: MovimientoPuntaje[]
-  /** Goleadores del partido. */
-  goles?: { player_id: string; username: string; goles: number }[]
+  /** Goles y asistencias del partido. */
+  goles?: { player_id: string; username: string; goles: number; asistencias: number }[]
   /** Para resaltar la fila propia. */
   miId?: string | null
 }) {
   const p = partido
   const ajustes = useClub().settings
-  const badges = moduloActivo(ajustes, 'usar_votacion') ? badgesGuardados : []
+  const conGoles = moduloActivo(ajustes, 'usar_goles')
+  const badges = moduloActivo(ajustes, 'usar_votacion') ? badgesGuardados : badgesGuardados.filter(b => conGoles && esPorGoles(b.badge_id))
   const movimientos = moduloActivo(ajustes, 'usar_rating') ? movGuardados : undefined
   // Un empate son DOS filas en player_badges, una por ganador. Sin agrupar, la
   // tarjeta repetía la categoría ("La más perrota" dos veces con nombres
   // distintos) y parecía un error de conteo. Agrupadas se lee lo que es.
-  type Ganador = { username: string; avatar_url: string | null; color: string | null }
+  type Ganador = { username: string; avatar_url: string | null; numero?: number | null; color: string | null }
   const categorias = (() => {
     const porId = new Map<string, { badge_id: string; emoji: string; nombre: string; votos: number | null; ganadores: Ganador[] }>()
     for (const b of badges) {
       const g: Ganador = {
         username: b.profiles?.username ?? '?',
         avatar_url: b.profiles?.avatar_url ?? null,
+        numero: b.profiles?.numero,
         color: b.equipo_color ?? null,
       }
       const prev = porId.get(b.badge_id)
@@ -248,46 +253,45 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
           </div>
         )}
         {(() => {
-          if (esMinitorneo && p.puntos_blanco != null) {
-            const pts = [
-              { color: 'blanco' as const, label: 'Blancos', pts: p.puntos_blanco ?? 0 },
-              { color: 'negro' as const, label: 'Negros', pts: p.puntos_negro ?? 0 },
-              { color: 'morado' as const, label: 'Morados', pts: p.puntos_morado ?? 0 },
-            ]
-            const winner = pts.reduce((a, b) => b.pts > a.pts ? b : a)
+          if (esMinitorneo && p.puntos && p.colores) {
+            const max = Math.max(...p.puntos)
             return (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', textAlign: 'center' }}>
-                {pts.map(e => (
-                  <div key={e.label} style={{ color: e === winner ? 'var(--text)' : 'var(--text-muted)' }}>
-                    <div className="titulo">{e.pts}</div>
-                    <div style={{ fontWeight: 600 }}><CamisetaEquipo color={e.color} /> {e.label}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${p.colores.length === 4 ? 2 : 3}, 1fr)`, gap: '12px 4px', textAlign: 'center' }}>
+                {p.colores.map((c, i) => (
+                  <div key={c} style={{ color: p.puntos![i] === max ? 'var(--text)' : 'var(--text-muted)' }}>
+                    <div className="titulo">{p.puntos![i]}</div>
+                    <div style={{ fontWeight: 600 }}><CamisetaEquipo color={c} /> {nombreColor(c)}</div>
                   </div>
                 ))}
               </div>
             )
           }
           if (!esMinitorneo && p.goles_a != null && p.goles_b != null) {
+            const [a, b] = p.colores ?? ['blanco', 'negro']
             const color = (gano: boolean) => (gano ? 'var(--text)' : 'var(--text-muted)')
             return (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 12, fontWeight: 600 }}>
-                <span style={{ color: color(p.goles_a >= p.goles_b) }}><CamisetaEquipo color="blanco" /> Blanco</span>
+                <span style={{ color: color(p.goles_a >= p.goles_b) }}><CamisetaEquipo color={a} /> {nombreColor(a)}</span>
                 <span className="mono salta" style={{ fontSize: 40, lineHeight: 1, fontWeight: 800, fontStretch: '125%' }}>{p.goles_a} : {p.goles_b}</span>
-                <span style={{ textAlign: 'right', color: color(p.goles_b >= p.goles_a) }}>Negro <CamisetaEquipo color="negro" /></span>
+                <span style={{ textAlign: 'right', color: color(p.goles_b >= p.goles_a) }}>{nombreColor(b)} <CamisetaEquipo color={b} /></span>
               </div>
             )
           }
           return null
         })()}
-        {!!goles?.length && !esMinitorneo && (
-          <div style={{ fontSize: 15, lineHeight: 1.5 }}>
-            <Icono n="balon" />{' '}
-            {goles.map((g, i) => (
-              <span key={g.player_id} style={g.player_id === miId ? { color: 'var(--primary)', fontWeight: 700 } : undefined}>
-                {i > 0 && ', '}{g.username}{g.goles > 1 && ` ×${g.goles}`}
-              </span>
-            ))}
-          </div>
-        )}
+        {!esMinitorneo && ([['goles', 'balon', 'Goles'], ['asistencias', 'pase', 'Asistencias']] as const).map(([campo, icono, texto]) => {
+          const quienes = (goles ?? []).filter(g => g[campo] > 0).sort((a, b) => b[campo] - a[campo])
+          return quienes.length > 0 && (
+            <div key={campo} style={{ fontSize: 15, lineHeight: 1.5 }}>
+              <span style={{ color: 'var(--text-muted)' }}><Icono n={icono} /> {texto}: </span>
+              {quienes.map((g, i) => (
+                <span key={g.player_id} style={g.player_id === miId ? { color: 'var(--primary)', fontWeight: 700 } : undefined}>
+                  {i > 0 && ', '}{g.username}{g[campo] > 1 && ` ×${g[campo]}`}
+                </span>
+              ))}
+            </div>
+          )
+        })}
         {/* Los reconocimientos van en rejilla y no en una fila por categoría.
             Con cinco reconocimientos la lista medía 282 px y empujaba el resto
             del partido fuera de pantalla; así mide 126 px, medido en Chromium
@@ -320,7 +324,7 @@ export function MatchResultCard({ titulo, partido, badges: badgesGuardados, marc
                   <div style={{ display: 'flex', flexShrink: 0 }}>
                     {c.ganadores.map((g, i) => (
                       <span key={g.username} style={{ marginLeft: i ? -9 : 0, display: 'inline-flex' }}>
-                        <PlayerAvatar url={g.avatar_url} username={g.username} size={26} />
+                        <PlayerAvatar url={g.avatar_url} username={g.username} numero={g.numero} size={26} />
                       </span>
                     ))}
                   </div>

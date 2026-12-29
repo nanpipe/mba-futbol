@@ -8,9 +8,11 @@ import {
   BASE_RATING, type Resultado, type SenalesPartido,
 } from '@/lib/puntaje'
 import { moduloActivoClub } from '@/lib/modulosServidor'
+import { temporadaDesde } from '@/lib/temporada'
+import { conAutomaticos } from '@/lib/goles'
 
 // ── Player rating (v2) ───────────────────────────────────────────────────────
-// Stateful 1–5 rating stored on profiles.habilidad. Everyone starts at 3.0 and
+// Stateful 1–5 rating stored on profiles.habilidad. Everyone starts at BASE_RATING and
 // the number is earned on the field: small per-match deltas, clamped so no
 // single game swings it wildly and no one can sit at the top untouched.
 //
@@ -69,7 +71,7 @@ type Admin = ReturnType<typeof createAdminClient>
 
 /** Badge id → sign, from the club's configured badges. */
 async function badgeSigns(admin: Admin, clubId: string): Promise<{ pos: Set<string>; neg: Set<string> }> {
-  const badges = await getClubBadges(admin, clubId)
+  const badges = conAutomaticos(await getClubBadges(admin, clubId))
   return {
     pos: new Set(badges.filter(b => b.signo === 'positivo').map(b => b.id)),
     neg: new Set(badges.filter(b => b.signo === 'negativo').map(b => b.id)),
@@ -100,13 +102,15 @@ export async function applyMatchRatings(
 ): Promise<{ applied: number; skipped?: string }> {
   const { data: partido } = await admin
     .from('partidos')
-    .select('id, club_id, fecha, tipo, evaluaciones_abiertas, evaluaciones_ya_abiertas, goles_a, goles_b, puntos_blanco, puntos_negro, puntos_morado')
+    .select('id, club_id, fecha, tipo, evaluaciones_abiertas, evaluaciones_ya_abiertas, goles_a, goles_b, colores, puntos')
     .eq('id', partido_id)
     .single()
 
   if (!partido?.club_id) return { applied: 0, skipped: 'sin_partido' }
   if (!(await moduloActivoClub(admin, partido.club_id as string, 'usar_rating'))) return { applied: 0, skipped: 'modulo_apagado' }
   if (partido.evaluaciones_abiertas) return { applied: 0, skipped: 'evaluaciones_abiertas' }
+  const temporada = await temporadaDesde(admin, partido.club_id as string)
+  if (temporada && (partido.fecha as string) < temporada) return { applied: 0, skipped: 'temporada_cerrada' }
 
   // A match the admins marked as not played moves nobody's rating. Read on its
   // own so a missing column degrades to "apply" instead of silently skipping
@@ -118,9 +122,9 @@ export async function applyMatchRatings(
 
   const esMini = partido.tipo === 'minitorneo'
   const gA = partido.goles_a, gB = partido.goles_b
-  const pB = partido.puntos_blanco, pN = partido.puntos_negro, pM = partido.puntos_morado
+  const puntos = (partido.puntos ?? []) as number[]
   const hasResult = esMini
-    ? [pB, pN, pM].every(p => typeof p === 'number')
+    ? puntos.length > 0
     : typeof gA === 'number' && typeof gB === 'number'
   if (!hasResult) return { applied: 0, skipped: 'sin_resultado' }
 
@@ -258,14 +262,11 @@ export async function applyMatchRatings(
   const outcome = (team: Team | undefined): Outcome => {
     if (!team) return null
     if (esMini) {
-      const pts: Record<string, number> = {
-        blanco: pB as number, negro: pN as number, morado: pM as number,
-      }
-      const own = pts[team.color]
+      const own = puntos[(partido.colores as string[]).indexOf(team.color)]
       if (typeof own !== 'number') return null
-      const max = Math.max(pB as number, pN as number, pM as number)
+      const max = Math.max(...puntos)
       if (own < max) return 'loss'
-      const atMax = [pB, pN, pM].filter(p => p === max).length
+      const atMax = puntos.filter(p => p === max).length
       return atMax === 1 ? 'win' : 'draw'
     }
     const a = gA as number, b = gB as number
@@ -345,10 +346,14 @@ export async function revertMatchRatings(
   partido_id: string
 ): Promise<{ reverted: number }> {
   const { data: evs } = await admin
-    .from('rating_events').select('player_id, delta, club_id').eq('partido_id', partido_id)
+    .from('rating_events').select('player_id, delta, club_id, partidos(fecha)').eq('partido_id', partido_id)
   if (!evs || evs.length === 0) return { reverted: 0 }
   // Con el puntaje apagado no se toca lo ya guardado (nada volvería a aplicarlo).
-  if (!(await moduloActivoClub(admin, (evs[0] as { club_id: string }).club_id, 'usar_rating'))) return { reverted: 0 }
+  const { club_id, partidos } = evs[0] as unknown as { club_id: string; partidos: { fecha: string } | null }
+  if (!(await moduloActivoClub(admin, club_id, 'usar_rating'))) return { reverted: 0 }
+  // Lo de una temporada cerrada ya no está en el puntaje de nadie.
+  const temporada = await temporadaDesde(admin, club_id)
+  if (temporada && partidos && partidos.fecha < temporada) return { reverted: 0 }
 
   const playerIds = evs.map(e => (e as { player_id: string }).player_id)
   const { data: profs } = await admin

@@ -26,6 +26,16 @@ Antes de dar por terminado cualquier cambio en `src/app/api`, `src/lib`,
 3. No se sube nada sin `PASA: 0 fugas, 0 fallos` en `node scripts/aislamiento/correr.mjs`.
 4. En el reporte final, decir qué se validó y qué no.
 
+## Funciones que se apagan: el cambio llega a todas partes
+Cada club prende y apaga funciones (`MODULOS` en `src/lib/modulos.ts`). Antes de
+crear, cambiar o quitar una opción, decir de qué función depende. Si esa función
+se apaga o se borra, la opción deja de verse **y** de aplicarse en todos lados:
+1. **Una sola fuente:** `moduloActivo` en la pantalla, `moduloActivoClub` en el servidor. Función que depende de otra: `requiere` en `MODULOS`, no dos preguntas en cada sitio. Ajuste de `GAME_CONFIG`: `modulo`.
+2. **Recorrer la lista:** pantallas, panel, Ajustes, rutas y acciones, cron (también lo que se repite cada semana), avisos y correos, puntaje y simulador, textos y `/ayuda`.
+3. **Apagar no borra datos:** al prenderla otra vez, todo vuelve. Lo que ya estaba andando sigue de la forma más simple (una serie de minitorneos pasa a partidos normales).
+4. **Quitarla del código:** `grep` de su clave y de sus ajustes en `src`, `scripts`, `supabase` y `docs` hasta que no quede nada.
+5. **Prueba:** un `paso('dependencias: …')` en `scripts/aislamiento/correr.mjs` con la función apagada.
+
 ## Windows File Path Requirements (local Windows sessions only)
 Applies only when running on the user's Windows machine. Cloud/Linux sessions use normal POSIX paths.
 - All file paths MUST use drive letters (e.g., `C:\Users\TuNombre\...`)

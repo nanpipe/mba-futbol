@@ -15,7 +15,10 @@ import { cierreAutomatico } from '@/lib/reconocimientos'
 import { GolesPartido } from '@/components/admin/GolesPartido'
 import { RecorteFotoModal } from '@/components/admin/RecorteFotoModal'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { CamposMarcador, cuerpoMarcador, marcadorCompleto, marcadorDe } from '@/components/admin/CamposMarcador'
 import { CamisetaEquipo, Icono } from '@/components/Icono'
+import { nombreColor } from '@/lib/planAlineacion'
+import { esPorGoles } from '@/lib/categorias'
 import { Chip } from '@/components/Chip'
 import { Aviso } from '@/components/Aviso'
 
@@ -28,7 +31,7 @@ interface InscripcionHistorial {
   id: string
   estado: string
   player_id: string
-  profiles: { username: string; id: string; avatar_url?: string | null }
+  profiles: { username: string; id: string; avatar_url?: string | null; numero?: number | null }
 }
 
 interface PlayerBasic {
@@ -77,12 +80,6 @@ function ProgresoVotacion({ progreso, cerrada }: {
   </>)
 }
 
-const EQUIPO_LABEL: Record<string, { titulo: React.ReactNode; color: string }> = {
-  blanco: { titulo: <><CamisetaEquipo color="blanco" /> Blancos</>, color: 'var(--text)' },
-  negro: { titulo: <><CamisetaEquipo color="negro" /> Negros</>, color: 'var(--text)' },
-  morado: { titulo: <><CamisetaEquipo color="morado" /> Morados</>, color: 'var(--text)' },
-}
-
 /**
  * Quiénes jugaron, en rejilla y agrupados por equipo.
  *
@@ -106,16 +103,15 @@ function ListaJugadores({ inscripciones, equipoDe }: {
   }
   // Orden estable: equipos primero, luego los que no quedaron asignados, y la
   // espera al final.
-  const orden = ['blanco', 'negro', 'morado', 'sin', 'espera']
-  const claves = [...grupos.keys()].sort((a, b) => orden.indexOf(a) - orden.indexOf(b))
+  const orden = (c: string) => (c === 'espera' ? 2 : c === 'sin' ? 1 : 0)
+  const claves = [...grupos.keys()].sort((a, b) => orden(a) - orden(b) || a.localeCompare(b))
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {claves.map(clave => {
         const lista = grupos.get(clave)!
-        const meta = EQUIPO_LABEL[clave]
-        const titulo = meta?.titulo ?? (clave === 'espera' ? 'En espera' : 'Sin equipo')
-        const color = meta?.color ?? (clave === 'espera' ? 'var(--amber)' : 'var(--text-dim)')
+        const titulo = clave === 'espera' ? 'En espera' : clave === 'sin' ? 'Sin equipo' : <><CamisetaEquipo color={clave} /> {nombreColor(clave)}</>
+        const color = clave === 'espera' ? 'var(--amber)' : clave === 'sin' ? 'var(--text-dim)' : 'var(--text)'
         return (
           <div key={clave}>
             <div className="mono" style={{ fontSize: 13, color, marginBottom: 6 }}>
@@ -134,7 +130,7 @@ function ListaJugadores({ inscripciones, equipoDe }: {
                   border: '1px solid var(--border)', borderRadius: 999,
                   opacity: clave === 'espera' ? 0.65 : 1,
                 }}>
-                  <PlayerAvatar url={ins.profiles.avatar_url ?? null} username={ins.profiles.username} size={20} />
+                  <PlayerAvatar url={ins.profiles.avatar_url ?? null} username={ins.profiles.username} numero={ins.profiles.numero} size={20} />
                   <span className="mono" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                     {ins.profiles.username}
                   </span>
@@ -152,6 +148,7 @@ export function TabHistorial({ active, clubId }: Props) {
   const supabase = createClient()
   const ajustes = useClub().settings
   const conVotacion = moduloActivo(ajustes, 'usar_votacion')
+  const conGoles = moduloActivo(ajustes, 'usar_goles')
   const conRating = moduloActivo(ajustes, 'usar_rating')
   const [historial, setHistorial] = useState<HistorialPartido[]>([])
   const [loading, setLoading] = useState(false)
@@ -171,11 +168,7 @@ export function TabHistorial({ active, clubId }: Props) {
   const [savingAdd, setSavingAdd] = useState(false)
 
   // Result form state
-  const [golesA, setGolesA] = useState('')
-  const [golesB, setGolesB] = useState('')
-  const [ptsBlancos, setPtsBlancos] = useState('')
-  const [ptsNegros, setPtsNegros] = useState('')
-  const [ptsMorados, setPtsMorados] = useState('')
+  const [valores, setValores] = useState<string[]>([])
   const [savingResultado, setSavingResultado] = useState(false)
   const [savingConfirmar, setSavingConfirmar] = useState(false)
   const [savingEval, setSavingEval] = useState(false)
@@ -218,7 +211,7 @@ export function TabHistorial({ active, clubId }: Props) {
     const hoy = fechaColombia()
     const { data } = await supabase
       .from('partidos')
-      .select('id, fecha, dia_semana, hora, jugado, resultado, goles_a, goles_b, puntos_blanco, puntos_negro, puntos_morado, equipos_confirmados, evaluaciones_abiertas, foto_url, cupos_total, tipo, inscripciones(estado), player_badges(badge_id, player_id, badge_emoji, badge_nombre, votos, profiles!player_badges_player_id_fkey(username))')
+      .select('id, fecha, dia_semana, hora, jugado, resultado, goles_a, goles_b, colores, puntos, votacion_desde, equipos_confirmados, evaluaciones_abiertas, foto_url, cupos_total, tipo, inscripciones(estado), player_badges(badge_id, player_id, badge_emoji, badge_nombre, votos, profiles!player_badges_player_id_fkey(username))')
       .eq('club_id', clubId)
       .lte('fecha', hoy)
       .order('fecha', { ascending: false })
@@ -257,7 +250,7 @@ export function TabHistorial({ active, clubId }: Props) {
     const [{ data }, { data: eqj }, { data: eqs }] = await Promise.all([
       supabase
         .from('inscripciones')
-        .select('id, estado, player_id, profiles!player_id(username, id, avatar_url)')
+        .select('id, estado, player_id, profiles!player_id(username, id, avatar_url, numero)')
         .eq('club_id', clubId)
         .eq('partido_id', partidoId)
         .order('estado')
@@ -282,14 +275,7 @@ export function TabHistorial({ active, clubId }: Props) {
 
   /** Deja el formulario con lo que ya está guardado. */
   const prefillResultado = (p: HistorialPartido) => {
-    if (p.tipo === 'minitorneo') {
-      setPtsBlancos(p.puntos_blanco != null ? String(p.puntos_blanco) : '')
-      setPtsNegros(p.puntos_negro != null ? String(p.puntos_negro) : '')
-      setPtsMorados(p.puntos_morado != null ? String(p.puntos_morado) : '')
-    } else {
-      setGolesA(p.goles_a != null ? String(p.goles_a) : '')
-      setGolesB(p.goles_b != null ? String(p.goles_b) : '')
-    }
+    setValores(marcadorDe(p))
   }
 
   const handleExpand = (id: string, p: HistorialPartido) => {
@@ -317,26 +303,12 @@ export function TabHistorial({ active, clubId }: Props) {
 
   const handleResultado = async (p: HistorialPartido) => {
     // Vacío no es cero: guardaba 0-0 un marcador que nadie había escrito.
-    if ((p.tipo === 'minitorneo' ? [ptsBlancos, ptsNegros, ptsMorados] : [golesA, golesB]).some(v => v.trim() === '')) {
+    if (!marcadorCompleto(valores)) {
       showFlash('Error: escribe el marcador completo')
       return
     }
     setSavingResultado(true)
-    let r
-    if (p.tipo === 'minitorneo') {
-      r = await adminAction('registrar_resultado', {
-        partido_id: p.id,
-        puntos_blanco: parseInt(ptsBlancos) || 0,
-        puntos_negro: parseInt(ptsNegros) || 0,
-        puntos_morado: parseInt(ptsMorados) || 0,
-      })
-    } else {
-      r = await adminAction('registrar_resultado', {
-        partido_id: p.id,
-        goles_a: parseInt(golesA) || 0,
-        goles_b: parseInt(golesB) || 0,
-      })
-    }
+    const r = await adminAction('registrar_resultado', { partido_id: p.id, ...cuerpoMarcador(p.tipo, valores) })
     if (r.ok) {
       await cargar()
       showFlash(r.mensaje ?? 'Resultado guardado')
@@ -354,7 +326,7 @@ export function TabHistorial({ active, clubId }: Props) {
    */
   const handleCerrarVotacion = async (partido_id: string) => {
     const p = historial.find(x => x.id === partido_id)
-    const c = p ? cierreAutomatico(p.fecha) : null
+    const c = p ? cierreAutomatico(p.fecha, p.votacion_desde) : null
     const dia = (f: string) =>
       new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })
     const pr = progreso[partido_id]
@@ -476,7 +448,8 @@ export function TabHistorial({ active, clubId }: Props) {
       const data = await res.json().catch(() => ({}))
       if (res.ok && data.foto_url) {
         setHistorial(prev => prev.map(p => p.id === partidoId ? { ...p, foto_url: data.foto_url } : p))
-        showFlash('Foto guardada')
+        showFlash(data.votacion_abierta ? 'Foto guardada. Votación abierta.' : 'Foto guardada')
+        if (data.votacion_abierta) await cargar()
       } else {
         showFlash(`Error: ${data.error ?? 'No se pudo subir la foto'}`)
       }
@@ -550,11 +523,14 @@ export function TabHistorial({ active, clubId }: Props) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {historial.map(p => {
             const confirmados = (p.inscripciones ?? []).filter((i: { estado: string }) => i.estado === 'confirmado').length
-            const badges = p.player_badges ?? []
+            const badges = (p.player_badges ?? []).filter(b => conVotacion || (conGoles && esPorGoles(b.badge_id)))
             const esMinitorneo = p.tipo === 'minitorneo'
-            const score = esMinitorneo
-              ? (p.puntos_blanco != null ? `B${p.puntos_blanco}·N${p.puntos_negro}·M${p.puntos_morado}` : null)
-              : (p.goles_a != null && p.goles_b != null ? `${p.goles_a} – ${p.goles_b}` : p.resultado ?? null)
+            const guardado = marcadorDe(p)
+            const score = marcadorCompleto(guardado)
+              ? esMinitorneo
+                ? <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>{p.colores.map((c, i) => <span key={c}><CamisetaEquipo color={c} /> {guardado[i]}</span>)}</span>
+                : guardado.join(' – ')
+              : p.resultado
             const isExpanded = expandedId === p.id
 
             // Players not yet in this match (for add dropdown)
@@ -580,7 +556,7 @@ export function TabHistorial({ active, clubId }: Props) {
                         una lista larga, y en gris se perdía entre el resto. */}
                     <div className="display" style={{ fontSize: 20, color: 'var(--primary)' }}>
                       {p.dia_semana.charAt(0).toUpperCase() + p.dia_semana.slice(1)}
-                      {esMinitorneo && <span style={{ fontSize: 13, marginLeft: 6, verticalAlign: 'middle' }}><CamisetaEquipo color="morado" /></span>}
+                      {esMinitorneo && <span style={{ fontSize: 13, marginLeft: 6, verticalAlign: 'middle' }}><Icono n="trofeo" size={16} /></span>}
                       <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginLeft: 10 }}>
                         {new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
@@ -608,7 +584,7 @@ export function TabHistorial({ active, clubId }: Props) {
                 </button>
 
                 {/* Badges */}
-                {conVotacion && badges.length > 0 && (
+                {badges.length > 0 && (
                   <div style={{ paddingLeft: 20, paddingRight: 20, paddingBottom: isExpanded ? 0 : 12, maxWidth: '100%', overflowX: 'auto' }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {badges.map((b, i) => {
@@ -700,9 +676,9 @@ export function TabHistorial({ active, clubId }: Props) {
                       </div>
                     </div>
 
-                    {moduloActivo(ajustes, 'usar_goles') && !esMinitorneo && p.jugado !== false && p.goles_a != null && !loadingIns && (
+                    {conGoles && !esMinitorneo && p.jugado !== false && p.goles_a != null && !loadingIns && (
                       // La clave lo recarga si cambia el marcador o quién jugó.
-                      <GolesPartido key={`${p.goles_a}-${p.goles_b}-${inscripciones.length}`} partidoId={p.id} />
+                      <GolesPartido key={`${p.goles_a}-${p.goles_b}-${inscripciones.length}`} partidoId={p.id} onGuardado={cargar} />
                     )}
 
                     {/* ── Player list ── */}
@@ -821,7 +797,7 @@ export function TabHistorial({ active, clubId }: Props) {
                           {savingConfirmar ? '...' : <><Icono n="listo" /> Marcar como jugado</>}
                         </button>
                         <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6, lineHeight: 1.5 }}>
-                          Abre las votaciones y avisa a los confirmados.
+                          {conVotacion ? `La votación se abre sola con el marcador${conGoles && !esMinitorneo ? ', los goles' : ''} y la foto.` : 'Queda en la historia del club.'}
                         </div>
                       </div>
                     )}
@@ -840,9 +816,7 @@ export function TabHistorial({ active, clubId }: Props) {
                             Resultado
                           </div>
                           <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                            {esMinitorneo
-                              ? `B${p.puntos_blanco} · N${p.puntos_negro} · M${p.puntos_morado}`
-                              : `${p.goles_a} – ${p.goles_b}`}
+                            {score}
                           </div>
                           <button
                             onClick={() => { prefillResultado(p); setEditandoResultado(p.id) }}
@@ -854,60 +828,12 @@ export function TabHistorial({ active, clubId }: Props) {
                       ) : (
                       <>
                       <SectionHeader title={score ? 'Editar resultado' : 'Registrar resultado'} />
-                      {esMinitorneo ? (
-                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                          {([
-                            { color: 'blanco', label: 'Blancos', val: ptsBlancos, set: setPtsBlancos },
-                            { color: 'negro', label: 'Negros', val: ptsNegros, set: setPtsNegros },
-                            { color: 'morado', label: 'Morados', val: ptsMorados, set: setPtsMorados },
-                          ] as { color: 'blanco' | 'negro' | 'morado'; label: string; val: string; set: (v: string) => void }[]).map(({ color, label, val, set }) => (
-                            <div key={label}>
-                              <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}><CamisetaEquipo color={color} /> {label}</div>
-                              <input
-                                type="number" min="0" max="99" value={val}
-                                onChange={e => set(e.target.value)}
-                                style={{ width: '4rem', padding: '8px 10px', textAlign: 'center', fontSize: 18, fontWeight: 700 }}
-                              />
-                            </div>
-                          ))}
-                          <button
-                            onClick={() => handleResultado(p)}
-                            disabled={savingResultado}
-                            className="btn btn-primary"
-                            style={{ padding: '9px 18px' }}
-                          >
-                            {savingResultado ? '...' : 'Guardar'}
-                          </button>
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                          <div>
-                            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}><CamisetaEquipo color="blanco" /> Blancos</div>
-                            <input
-                              type="number" min="0" max="99" value={golesA}
-                              onChange={e => setGolesA(e.target.value)}
-                              style={{ width: '4rem', padding: '8px 10px', textAlign: 'center', fontSize: 22, fontWeight: 700 }}
-                            />
-                          </div>
-                          <div className="mono" style={{ fontSize: 20, color: 'var(--text-dim)', paddingBottom: 8 }}>–</div>
-                          <div>
-                            <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }}><CamisetaEquipo color="negro" /> Negros</div>
-                            <input
-                              type="number" min="0" max="99" value={golesB}
-                              onChange={e => setGolesB(e.target.value)}
-                              style={{ width: '4rem', padding: '8px 10px', textAlign: 'center', fontSize: 22, fontWeight: 700 }}
-                            />
-                          </div>
-                          <button
-                            onClick={() => handleResultado(p)}
-                            disabled={savingResultado}
-                            className="btn btn-primary"
-                            style={{ padding: '9px 18px' }}
-                          >
-                            {savingResultado ? '...' : 'Guardar'}
-                          </button>
-                        </div>
-                      )}
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                        <CamposMarcador colores={p.colores} valores={valores} onChange={setValores} />
+                        <button onClick={() => handleResultado(p)} disabled={savingResultado || !marcadorCompleto(valores)} className="btn btn-primary" style={{ padding: '9px 18px' }}>
+                          {savingResultado ? '...' : 'Guardar'}
+                        </button>
+                      </div>
                       </>
                       )}
                     </div>

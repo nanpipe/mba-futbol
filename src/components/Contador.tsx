@@ -1,8 +1,8 @@
 'use client'
 
 /** −/+ para contar sin teclado: esto se usa en el celular. */
-export function Contador({ valor, set, max, label, de = '' }: {
-  valor: number; set: (n: number) => void; max: number; label: React.ReactNode
+export function Contador({ valor, set, min = 0, max, label, de = '' }: {
+  valor: number; set: (n: number) => void; min?: number; max: number; label: React.ReactNode
   /** Para el lector de pantalla cuando hay varios contadores juntos: "a pipes22". */
   de?: string
 }) {
@@ -13,7 +13,7 @@ export function Contador({ valor, set, max, label, de = '' }: {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <span className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', flex: 1, minWidth: 0 }}>{label}</span>
-      <button type="button" style={btn} disabled={valor <= 0} onClick={() => set(Math.max(0, valor - 1))} aria-label={`menos ${de}`.trim()}>−</button>
+      <button type="button" style={btn} disabled={valor <= min} onClick={() => set(Math.max(min, valor - 1))} aria-label={`menos ${de}`.trim()}>−</button>
       <span key={valor} className="display salta" style={{ fontSize: 18, width: 26, textAlign: 'center' }}>{valor}</span>
       <button type="button" style={btn} disabled={valor >= max} onClick={() => set(Math.min(max, valor + 1))} aria-label={`más ${de}`.trim()}>+</button>
     </div>

@@ -12,6 +12,7 @@ import { ModalOverlay } from '@/components/ModalOverlay'
 import { PerfilJugadorModal } from '@/components/admin/PerfilJugadorModal'
 import type { Player, AdminAction } from '@/types/admin'
 import { ratingTierStyle, formatRating } from '@/lib/tier'
+import { BASE_RATING } from '@/lib/puntaje'
 import { fechaColombia } from '@/lib/promoHora'
 import { AUSENCIA_MAX_DIAS } from '@/lib/ausencia'
 import { colorDeRol } from '@/lib/roles'
@@ -69,7 +70,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
       // Por puntaje el rol no manda: la pregunta es quién juega mejor, y un
       // admin en la mitad de la tabla debe salir en la mitad de la tabla.
       if (porPuntaje && conRating) {
-        const d = (b.habilidad ?? 3) - (a.habilidad ?? 3)
+        const d = (b.habilidad ?? BASE_RATING) - (a.habilidad ?? BASE_RATING)
         if (d !== 0) return d
         return a.username.localeCompare(b.username)
       }
@@ -77,6 +78,13 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
       if (ro !== 0) return ro
       return a.username.localeCompare(b.username)
     })
+
+  const [numero, setNumero] = useState('')
+  const guardarNumero = async () => {
+    if (!editModal) return
+    const ok = await accionAdmin('guardar_numero', { player_id: editModal.id, numero })
+    if (ok) setEditModal(prev => prev ? { ...prev, numero: numero === '' ? null : Number(numero) } : prev)
+  }
 
   const toggleUniforme = async () => {
     if (!editModal) return
@@ -104,6 +112,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
 
   const abrirEdit = (p: Player) => {
     setEditModal(p)
+    setNumero(p.numero == null ? '' : String(p.numero))
     setEditSuspenderOpen(false)
     setEditBanRazon('')
     setEditBanFecha('')
@@ -224,13 +233,13 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
           <div>
             {activos.map(p => (
               <button key={p.id} className="fila" onClick={() => setPerfilId(p.id)} aria-label={`Ver la ficha de ${p.username}`}>
-                <PlayerAvatar url={p.avatar_url} username={p.username} size={48} />
+                <PlayerAvatar url={p.avatar_url} username={p.username} numero={p.numero} size={48} />
                 <span style={{ minWidth: 0, flex: 1 }}>
                   <span style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{p.username}</span>
                     {p.role !== 'player' && <span style={{ fontSize: 13, fontWeight: 600, color: colorDeRol(p.role).acento }}>{p.role === 'superadmin' ? 'Superadmin' : 'Admin'}</span>}
                   </span>
-                  {conRating && <span style={{ display: 'block', fontSize: 14, color: 'var(--text-muted)' }}>{formatRating(p.habilidad)} · {ratingTierStyle(p.habilidad ?? 3).label}</span>}
+                  {conRating && <span style={{ display: 'block', fontSize: 14, color: 'var(--text-muted)' }}>{formatRating(p.habilidad)} · {ratingTierStyle(p.habilidad ?? BASE_RATING).label}</span>}
                   {ausenteActiva(p) && <span style={{ display: 'block', fontSize: 14, color: 'var(--info)' }}><Icono n="avion" size={14} /> Ausente hasta el {fechaCorta(p.ausente_hasta!)}</span>}
                 </span>
                 {/* Solo cuando sí tiene: lo normal no necesita icono. */}
@@ -248,7 +257,7 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
         <ModalOverlay onCerrar={cerrarEdit}>
           <Card style={{ width: '100%', maxWidth: 420, margin: 'auto', overflowY: 'auto', maxHeight: '80vh' }} padding={24}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
-              <PlayerAvatar url={editModal.avatar_url} username={editModal.username} size={48} />
+              <PlayerAvatar url={editModal.avatar_url} username={editModal.username} numero={editModal.numero} size={48} />
               <div>
                 <div className="display" style={{ fontSize: 20 }}>{editModal.username}</div>
                 <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{editModal.email}</div>
@@ -302,6 +311,14 @@ export function TabJugadores({ players, playerIdsWithPush, accionAdmin, isSuperA
                   </button>
                 )}
               </ButtonGroup>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, marginBottom: 20 }}>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="numero-camiseta" className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Número de camiseta</label>
+                <input id="numero-camiseta" inputMode="numeric" maxLength={2} placeholder="Sin número" value={numero} onChange={e => setNumero(e.target.value.replace(/\D/g, ''))} />
+              </div>
+              <button onClick={guardarNumero} disabled={numero === String(editModal.numero ?? '')} className="btn btn-ghost">Guardar</button>
             </div>
 
             {usarUniforme && (

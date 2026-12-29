@@ -7,13 +7,14 @@ import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { programaApertura, programaRecordatorio } from '@/lib/notifHorario'
 import { RECURRENCIA_KEY, parsePlantillas, fechasPorCrear, DIAS_SEMANA } from '@/lib/recurrencia'
-import { abrirEvaluaciones, contarConfirmados } from '@/lib/partidoCierre'
+import { DIAS_CIERRE, abrirSiListo, contarConfirmados } from '@/lib/partidoCierre'
 import { ausenteEn, type Ausencia } from '@/lib/ausencia'
 import { logActivity } from '@/lib/activityLog'
 import { sendAperturaEmail, sendRecordatorioEmail, sendRecordatorioVotarEmail } from '@/lib/email'
 import { tallyAndAssign } from '@/app/api/evaluaciones/route'
+import { coloresBase, MIN_EQUIPOS_MINI, queLlevar } from '@/lib/camiseta'
 import { channelsFor, canalesClub } from '@/lib/notifications'
-import { quorumDeSettings, HORA_RECORDATORIO_VOTAR } from '@/lib/reconocimientos'
+import { quorumDeSettings, cierreAutomatico, HORA_RECORDATORIO_VOTAR } from '@/lib/reconocimientos'
 import { applyMatchRatings } from '@/lib/rating'
 import { notificarInvitadoConfirmado } from '@/lib/invitados'
 import { notifyAdmins } from '@/lib/notifyAdmins'
@@ -173,6 +174,9 @@ export async function GET(req: NextRequest) {
       const actualizadas = plantillas.map(pl => {
         const fechas = fechasPorCrear(pl, hoyCol, ocupadas)
         if (fechas.length === 0) return pl
+        // Minitorneo apagado: la serie sigue, como partido normal de dos equipos.
+        const mini = conMini && pl.tipo === 'minitorneo'
+        const tipoYColores = { tipo: mini ? 'minitorneo' : 'normal', colores: (pl.colores ?? coloresBase(mini ? MIN_EQUIPOS_MINI : 2)).slice(0, mini ? undefined : 2) }
         for (const f of fechas) {
           porCrear.push({
             club_id: fila.club_id,
@@ -183,8 +187,9 @@ export async function GET(req: NextRequest) {
             hora_apertura: pl.hora_apertura,
             dias_antes_apertura: pl.dias_antes,
             inscripcion_abierta: false,
-            tipo: conMini ? pl.tipo : 'normal',
+            ...tipoYColores,
             ...(pl.lugar ? { lugar: pl.lugar } : {}),
+            ...(pl.camiseta_propia ? { camiseta_propia: true } : {}),
           })
           // Se marca ocupada de una: dos plantillas del mismo día no pueden
           // crear el mismo partido dos veces en la misma pasada.
@@ -254,18 +259,18 @@ export async function GET(req: NextRequest) {
   // ── Match close-out: one hour after kickoff ──────────────────────────────
   // The match leaves the home screen and needs an answer to "¿se jugó?". A full
   // match (minimoAutoJugado of its own cupos, guests included) is taken as
-  // played: votes open straight away and admins are only asked for score and
-  // photo. Anything smaller is the admins' call, so they get the question.
+  // played and admins are only asked for score, goals and photo: votes open when
+  // the three are in. Anything smaller is the admins' call, so they get the question.
   {
     const { data: porCerrar, error: cierreErr } = await admin
       .from('partidos')
-      .select('id, club_id, fecha, hora, dia_semana, cupos_total, jugado')
+      .select('id, club_id, fecha, hora, dia_semana, cupos_total, jugado, tipo')
       .match(soloClub)
       .in('fecha', [ayerStr, hoyCol])
       .eq('cierre_procesado', false)
     if (cierreErr) console.error('[cron] cierre query FAILED:', cierreErr.message)
 
-    type PorCerrar = { id: string; club_id: string; fecha: string; hora: string | null; dia_semana: string; cupos_total: number; jugado: boolean | null }
+    type PorCerrar = { id: string; club_id: string; fecha: string; hora: string | null; dia_semana: string; cupos_total: number; jugado: boolean | null; tipo: string }
     for (const p of (porCerrar ?? []) as PorCerrar[]) {
       if (now < calcularVentanaPartido(p, now).termina) continue
 
@@ -290,15 +295,13 @@ export async function GET(req: NextRequest) {
 
       if (confirmados >= minimoAutoJugado(p.cupos_total)) {
         await admin.from('partidos').update({ jugado: true }).eq('id', p.id).is('jugado', null)
-        let pushEnviados = 0
-        try { pushEnviados = (await abrirEvaluaciones(admin, p.id, p.club_id, { soloPrimeraVez: true })).push_enviados }
-        catch (e) { console.error('[cron] abrirEvaluaciones (auto jugado):', e) }
-        await logActivity({ club_id: p.club_id, accion: 'auto_partido_jugado', detalles: { partido_id: p.id, fecha: p.fecha, confirmados, push_enviados: pushEnviados } })
+        await logActivity({ club_id: p.club_id, accion: 'auto_partido_jugado', detalles: { partido_id: p.id, fecha: p.fecha, confirmados } })
         const conVotacion = moduloActivo(settings, 'usar_votacion')
+        const conGoles = moduloActivo(settings, 'usar_goles') && p.tipo !== 'minitorneo'
         await notifyAdmins(
           admin, p.club_id, 'cierre',
           `✅ Partido del ${p.dia_semana} jugado`,
-          `Hubo ${confirmados} confirmados, así que lo marcamos como jugado${conVotacion ? ' y abrimos las votaciones' : ''}. Falta el marcador y la foto.`
+          `Hubo ${confirmados} confirmados, así que lo marcamos como jugado. Sube el marcador${conGoles ? ', los goles' : ''} y la foto${conVotacion ? ' para abrir la votación' : ''}.`
         )
       } else {
         await logActivity({ club_id: p.club_id, accion: 'cierre_pendiente', detalles: { partido_id: p.id, fecha: p.fecha, confirmados } })
@@ -344,23 +347,24 @@ export async function GET(req: NextRequest) {
     results.cierres_votacion++
   }
 
-  const { data: pasados } = await admin
-    .from('partidos')
-    .select('id, club_id, fecha, hora, hora_apertura, dias_antes_apertura, jugado, evaluaciones_abiertas, evaluaciones_ya_abiertas')
-    .match(soloClub)
-    .in('fecha', [hoyCol, ayerStr])
+  // Una votación puede abrir días después, cuando llega la foto, y un admin puede
+  // reabrir la de un partido viejo: también tienen que cerrar solas.
+  const desdeRecientes = fechaColombia(new Date(now.getTime() - (DIAS_CIERRE + 2) * 86400000))
+  const camposPasados = 'id, club_id, fecha, hora, hora_apertura, dias_antes_apertura, jugado, evaluaciones_abiertas, evaluaciones_ya_abiertas, votacion_desde'
+  const [recientes, reabiertos] = await Promise.all([
+    admin.from('partidos').select(camposPasados).match(soloClub).gte('fecha', desdeRecientes).lte('fecha', hoyCol),
+    admin.from('partidos').select(camposPasados).match(soloClub).lt('fecha', desdeRecientes).eq('evaluaciones_abiertas', true).not('votacion_desde', 'is', null),
+  ])
+  if (recientes.error || reabiertos.error) console.error('[cron] pasados:', recientes.error ?? reabiertos.error)
+  const pasados = [...(recientes.data ?? []), ...(reabiertos.data ?? [])]
 
-  for (const p of pasados ?? []) {
-    // Red de seguridad. Las votaciones abren en cuanto el partido se marca
-    // jugado (por un admin, o por el cierre de arriba); esto atrapa un partido
-    // jugado cuya apertura falló a medias. Nunca abre un partido sin responder,
-    // y `evaluaciones_ya_abiertas` mantiene final el cierre de un admin.
+  for (const p of pasados) {
+    // Red de seguridad. La votación abre al guardar lo último que faltaba
+    // (marcador, goles o foto); esto atrapa una apertura que falló a medias.
+    // `evaluaciones_ya_abiertas` mantiene final el cierre de un admin.
     //
-    // Corre el MISMO día del partido y ya no al día siguiente: desde que la
-    // votación cierra a las 00:00 de D+1, abrirla en D+1 sería abrir algo que
-    // el bloque de abajo cierra en el tic siguiente.
+    // `abrirSiListo` no toca partidos de hace más de DIAS_CIERRE.
     if (
-      p.fecha === hoyCol &&
       now >= calcularVentanaPartido(p as { fecha: string; hora?: string | null }, now).termina &&
       (p as { jugado?: boolean | null }).jugado === true &&
       !(p.evaluaciones_abiertas as boolean) &&
@@ -368,22 +372,16 @@ export async function GET(req: NextRequest) {
     ) {
       const clubIdP = (p as { club_id: string }).club_id
       try {
-        const r = await abrirEvaluaciones(admin, p.id, clubIdP, { soloPrimeraVez: true })
+        const r = await abrirSiListo(admin, p.id, clubIdP)
         if (r.abiertas) await logActivity({ club_id: clubIdP, accion: 'auto_abrir_evaluaciones', detalles: { partido_id: p.id, fecha: p.fecha, confirmados: r.jugadores } })
       } catch (e) {
-        console.error('[cron] abrirEvaluaciones (red de seguridad):', e)
+        console.error('[cron] abrirSiListo (red de seguridad):', e)
       }
     }
-    // Cierre por plazo: a las 00:00 del día siguiente al partido, o sea que se
-    // vota la misma noche (ver `cierreAutomatico` en lib/reconocimientos).
-    //
-    // La ventana horaria no es decorativa. Sin ella, un admin que marque el
-    // partido como jugado al otro día abriría las votaciones y el cron se las
-    // cerraría al minuto siguiente, dejando a todo el mundo sin votar. Con el
-    // límite, después de las 6 AM el cron ya no cierra por plazo y esa votación
-    // tardía alcanza a usarse. El cron corre cada minuto, así que seis horas
-    // son de sobra para el caso normal.
-    if (p.fecha === ayerStr && horaColombia(now) < 6 && (p.evaluaciones_abiertas as boolean)) {
+    // Cierre por plazo: la medianoche que le toca según cuándo abrió (ver
+    // `cierreAutomatico` en lib/reconocimientos).
+    const plazo = cierreAutomatico(p.fecha as string, (p as { votacion_desde?: string | null }).votacion_desde)
+    if ((p.evaluaciones_abiertas as boolean) && plazo && hoyCol >= plazo.cierra) {
       await cerrarVotacion(p.id, (p as { club_id?: string }).club_id, p.fecha, 'plazo')
     }
   }
@@ -396,12 +394,9 @@ export async function GET(req: NextRequest) {
   // Solo cuenta a los inscritos confirmados: los invitados no tienen cuenta y
   // por lo tanto no votan. Si no hay confirmados, no se cierra nada — un
   // partido sin gente no es un partido con quórum completo.
-  // Solo el día del partido. Este bloque hace tres consultas por partido
-  // abierto y el cron corre cada minuto: acotarlo a las ~4 horas de la ventana
-  // real son ~700 consultas por partido, en vez de seguir sondeando todo el día
-  // siguiente una votación que ya debería estar cerrada.
-  for (const p of (pasados ?? []) as { id: string; club_id?: string; fecha: string; evaluaciones_abiertas: boolean }[]) {
-    if (!p.evaluaciones_abiertas || p.fecha !== hoyCol) continue
+  // Solo mientras esté abierta.
+  for (const p of pasados as { id: string; club_id?: string; fecha: string; evaluaciones_abiertas: boolean }[]) {
+    if (!p.evaluaciones_abiertas) continue
     try {
       const [{ data: confirmados }, { data: votos }, { data: thumbs }] = await Promise.all([
         admin.from('inscripciones').select('player_id').eq('partido_id', p.id).eq('estado', 'confirmado'),
@@ -438,13 +433,14 @@ export async function GET(req: NextRequest) {
     try {
       const { data: abiertos } = await admin
         .from('partidos')
-        .select('id, club_id, fecha, dia_semana, notif_votar_sent')
+        .select('id, club_id, fecha, dia_semana, notif_votar_sent, votacion_desde')
         .match(soloClub)
-        .eq('fecha', hoyCol)
+        .gte('fecha', desdeRecientes)
         .eq('evaluaciones_abiertas', true)
 
-      for (const p of (abiertos ?? []) as { id: string; club_id: string; fecha: string; dia_semana: string; notif_votar_sent: boolean }[]) {
-        if (p.notif_votar_sent) continue
+      for (const p of (abiertos ?? []) as { id: string; club_id: string; fecha: string; dia_semana: string; notif_votar_sent: boolean; votacion_desde: string | null }[]) {
+        // Solo la noche en que cierra.
+        if (p.notif_votar_sent || cierreAutomatico(p.fecha, p.votacion_desde)?.ultimoDia !== hoyCol) continue
 
         const settings = await getClubSettings(admin, p.club_id, settingsCache)
         if (!settings) continue
@@ -624,7 +620,7 @@ export async function GET(req: NextRequest) {
   // Sin tope: era global y un club con muchos partidos dejaba a otro sin aviso.
   const recordatorioCandidates = await leerTodo<RecordatorioCandidates>((desde, hasta) => admin
     .from('partidos')
-    .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_recordatorio_at, tipo, lugar')
+    .select('id, club_id, fecha, dia_semana, hora, hora_apertura, dias_antes_apertura, notif_recordatorio_at, tipo, lugar, equipos_confirmados, camiseta_propia, colores')
     .match(soloClub)
     .gte('fecha', hoyCol)
     .eq('notif_recordatorio_sent', false)
@@ -662,9 +658,13 @@ export async function GET(req: NextRequest) {
 
         const recLugar = (partido as { lugar?: string | null }).lugar
         const recMini = (partido as { tipo?: string }).tipo === 'minitorneo'
+        // Con equipos confirmados ya les llegó su color.
+        const rec = partido as unknown as { equipos_confirmados: boolean; camiseta_propia: boolean; colores: string[] }
+        const camiseta = !rec.equipos_confirmados && (rec.camiseta_propia || moduloActivo(settings, 'usar_uniforme'))
+          ? ` ${queLlevar(null, rec.colores)}` : ''
         results.recordatorio += await sendToMany(admin, subs ?? [], {
           title: recMini ? '🏆 Minitorneo hoy' : '⏰ Partido hoy',
-          body: `Recuerda: ${recMini ? 'minitorneo' : 'partido'} del ${partido.dia_semana} a las ${matchHora}${recLugar ? ` en 📍 ${recLugar}` : ''}. ¡Nos vemos!`,
+          body: `Recuerda: ${recMini ? 'minitorneo' : 'partido'} del ${partido.dia_semana} a las ${matchHora}${recLugar ? ` en 📍 ${recLugar}` : ''}.${camiseta} ¡Nos vemos!`,
           url: '/',
         })
       }

@@ -2,7 +2,7 @@
 
 /** Selector de vistas. Cada opción es [valor, texto]. */
 export function Segmentado<T extends string>({ opciones, valor, onChange, label }: {
-  opciones: readonly (readonly [T, string])[]
+  opciones: readonly (readonly [T, React.ReactNode])[]
   valor: T
   onChange: (v: T) => void
   label: string

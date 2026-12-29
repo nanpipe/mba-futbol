@@ -12,7 +12,7 @@ código de la ruta.
 ## Al escribir una ruta o una acción
 1. **Quién es:** `miembroActual(req, { rol? })`. Nunca leer el rol, el club o el jugador del body.
 2. **De qué club:** toda consulta con `createAdminClient()` lleva `.eq('club_id', clubId)`, o antes se comprobó que ese id es del club. Un id ajeno responde 404.
-3. **Módulo:** si pertenece a una función que se apaga, la ruta también la mira (`moduloActivoClub`). Esconder el botón no basta.
+3. **Módulo:** si pertenece a una función que se apaga, la ruta también la mira (`moduloActivoClub`). Esconder el botón no basta; la lista completa está en `CLAUDE.md`, «Funciones que se apagan».
 4. **Entradas:** `isUUID`, `isString(min, max)`, listas de valores permitidos. Nada del body pasa entero a un `insert` o `update`.
 5. **Errores:** `safeError(error)`, nunca `error.message`.
 6. **Respuesta mínima:** ni correo, ni IP, ni motivo de suspensión, ni `votante_id`. El voto es anónimo también para los admins, y con pocos votantes los totales delatan.

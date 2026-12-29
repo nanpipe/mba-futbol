@@ -1,5 +1,8 @@
 // ── El número de camiseta sale del username ─────────────────────────────────
 //
+// Desde 2027 el número se guarda en `profiles.numero`. Quien no lo ha puesto
+// sigue con el de su username, que es lo que explica lo de abajo.
+//
 // En este club la convención es que el username termina en el dorsal:
 // `alexis16` → 16, `guerrero44` → 44, `ortiz97` → 97. No hay columna en la
 // base y no hace falta: el dato ya está escrito, solo había que leerlo.
@@ -36,7 +39,8 @@ export function numeroDeUsername(username: string | null | undefined): string | 
 }
 
 /** Lo que va dentro del círculo cuando no hay foto: el dorsal, o la inicial. */
-export function inicialONumero(username: string | null | undefined): string {
+export function inicialONumero(username: string | null | undefined, numero?: number | null): string {
+  if (numero != null) return String(numero)
   const n = numeroDeUsername(username)
   if (n) return n
   const u = typeof username === 'string' ? username.trim() : ''

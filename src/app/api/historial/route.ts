@@ -44,10 +44,10 @@ async function equiposDe(admin: Admin, clubId: string, playerId: string): Promis
 }
 
 const CAMPOS_PARTIDO =
-  'id, fecha, dia_semana, hora, resultado, goles_a, goles_b, tipo, lugar, ' +
-  'puntos_blanco, puntos_negro, puntos_morado, foto_url, ' +
+  'id, fecha, dia_semana, hora, resultado, goles_a, goles_b, colores, puntos, tipo, lugar, ' +
+  'foto_url, ' +
   'player_badges(badge_id, badge_emoji, badge_nombre, votos, player_id, ' +
-  'profiles!player_badges_player_id_fkey(username, avatar_url))'
+  'profiles!player_badges_player_id_fkey(username, avatar_url, numero))'
 
 /**
  * Color del equipo de cada jugador, por partido: `${partido_id}:${player_id}`.
@@ -123,15 +123,15 @@ async function movimientosPorPartido(
   return m
 }
 
-interface GolesDe { player_id: string; username: string; goles: number }
+interface GolesDe { player_id: string; username: string; goles: number; asistencias: number }
 
 async function golesPorPartido(admin: Admin, clubId: string, partidoIds: string[]): Promise<Map<string, GolesDe[]>> {
   const m = new Map<string, GolesDe[]>()
   if (partidoIds.length === 0 || !(await moduloActivoClub(admin, clubId, 'usar_goles'))) return m
-  const { data } = await admin.from('goles').select('partido_id, player_id, goles, profiles!inner(username)')
+  const { data } = await admin.from('goles').select('partido_id, player_id, goles, asistencias, profiles!inner(username)')
     .eq('club_id', clubId).in('partido_id', partidoIds).order('goles', { ascending: false })
-  for (const g of (data ?? []) as unknown as { partido_id: string; player_id: string; goles: number; profiles: { username: string } }[]) {
-    m.set(g.partido_id, [...(m.get(g.partido_id) ?? []), { player_id: g.player_id, username: g.profiles.username, goles: g.goles }])
+  for (const g of (data ?? []) as unknown as { partido_id: string; player_id: string; goles: number; asistencias: number; profiles: { username: string } }[]) {
+    m.set(g.partido_id, [...(m.get(g.partido_id) ?? []), { player_id: g.player_id, username: g.profiles.username, goles: g.goles, asistencias: g.asistencias }])
   }
   return m
 }

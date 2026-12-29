@@ -13,6 +13,7 @@ import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { ErrorAlert } from '@/components/ErrorAlert'
 import { useClub } from '@/hooks/useClub'
+import { BASE_RATING } from '@/lib/puntaje'
 import { ratingTierStyle, formatRating } from '@/lib/tier'
 import { agruparBadges } from '@/lib/categorias'
 import { InvitadosGuardados } from '@/components/InvitadosGuardados'
@@ -29,6 +30,7 @@ interface ProfileData {
   username: string
   email: string
   avatar_url: string | null
+  numero: number | null
   created_at: string
   posicion: Posicion
   posiciones?: Posicion[]
@@ -88,6 +90,8 @@ export default function PerfilPage() {
   const [puntaje, setPuntaje] = useState<{ puesto: number; de: number; puntos: number[] } | null>(null)
   const [ganados, setGanados] = useState<number | null>(null)
   const [goles, setGoles] = useState<number | null>(null)
+  const [asistencias, setAsistencias] = useState<number | null>(null)
+  const [numero, setNumero] = useState('')
   const [loading, setLoading] = useState(true)
   const [fallo, setFallo] = useState(false)
 
@@ -167,7 +171,7 @@ export default function PerfilPage() {
     const [{ data: prof }, { data: badgesData }, { count }] = await Promise.all([
       supabase
         .from('profiles')
-        .select('username, avatar_url, created_at, posicion, posiciones, habilidad, role, ausente_desde, ausente_hasta')
+        .select('username, avatar_url, numero, created_at, posicion, posiciones, habilidad, role, ausente_desde, ausente_hasta')
         .eq('id', m.perfil.id)
         .single(),
       supabase
@@ -189,6 +193,7 @@ export default function PerfilPage() {
       const pos = (prof.posiciones as Posicion[] | null)
       setPosiciones(pos?.length ? pos : (prof.posicion ? [prof.posicion as Posicion] : []))
       setNewEmail(user.email ?? '')
+      setNumero(prof.numero == null ? '' : String(prof.numero))
     }
     setBadges((badgesData as Badge[]) ?? [])
     setTotalMatches(count ?? 0)
@@ -202,7 +207,12 @@ export default function PerfilPage() {
       .then(d => setGanados(d?.ficha?.ganados ?? null)).catch(() => {})
 
     fetch('/api/goles').then(r => (r.ok ? r.json() : null))
-      .then(d => { if (d) setGoles(d.tabla.find((f: { id: string }) => f.id === d.mi_id)?.goles ?? 0) }).catch(() => {})
+      .then(d => {
+        if (!d) return
+        const mio = (lista: { id: string; goles: number; asistencias: number }[]) => lista.find(f => f.id === d.mi_id)
+        setGoles(mio(d.tabla)?.goles ?? 0)
+        setAsistencias(mio(d.asistidores)?.asistencias ?? 0)
+      }).catch(() => {})
 
     setLoading(false)
   }, [supabase])
@@ -226,6 +236,18 @@ export default function PerfilPage() {
       flash('error', data.error)
     }
     setSavingPos(false)
+  }
+
+  const guardarNumero = async () => {
+    const res = await fetch('/api/perfil', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ numero: numero === '' ? null : Number(numero) }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    if (!res?.ok) { flash('error', data?.error ?? 'No se pudo guardar.'); return }
+    flash('ok', 'Número guardado.')
+    setProfile(p => p ? { ...p, numero: numero === '' ? null : Number(numero) } : p)
   }
 
   const guardarUsuario = async () => {
@@ -384,9 +406,9 @@ export default function PerfilPage() {
           </div>
           {conRating && (
             <div style={{ padding: '22px 20px 16px' }}>
-              <div style={{ fontSize: 'min(34vw, 138px)', lineHeight: 0.95, fontWeight: 800, fontStretch: '112%', letterSpacing: '-0.06em', marginLeft: -6 }}><Numero valor={profile?.habilidad ?? 3} desde={1} formato={formatRating} /></div>
+              <div style={{ fontSize: 'min(34vw, 138px)', lineHeight: 0.95, fontWeight: 800, fontStretch: '112%', letterSpacing: '-0.06em', marginLeft: -6 }}><Numero valor={profile?.habilidad ?? BASE_RATING} desde={1} formato={formatRating} /></div>
               <div style={{ fontWeight: 600, fontSize: 15, marginTop: 10 }}>
-                {ratingTierStyle(profile?.habilidad ?? 3, club?.tiers).label}{puntaje && `, puesto ${puntaje.puesto} de ${puntaje.de}`}
+                {ratingTierStyle(profile?.habilidad ?? BASE_RATING, club?.tiers).label}{puntaje && `, puesto ${puntaje.puesto} de ${puntaje.de}`}
               </div>
             </div>
           )}
@@ -397,12 +419,12 @@ export default function PerfilPage() {
                 {(profile?.posiciones?.length ? profile.posiciones : [profile?.posicion ?? 'cualquiera']).join(', ')}
               </div>
             </div>
-            <PlayerAvatar url={profile?.avatar_url ?? null} username={profile?.username ?? ''} size={64} borderColor="transparent" />
+            <PlayerAvatar url={profile?.avatar_url ?? null} username={profile?.username ?? ''} numero={profile?.numero} size={64} borderColor="transparent" />
           </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))', gap: 8, marginBottom: 28 }}>
-          {([[totalMatches, 'Partidos'], [ganados, 'Ganados'], ...(moduloActivo(club.settings, 'usar_goles') ? [[goles, 'Goles del año'] as const] : []), ...(conVotacion ? [[badges.length, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
+          {([[totalMatches, 'Partidos'], [ganados, 'Ganados'], ...(moduloActivo(club.settings, 'usar_goles') ? [[goles, 'Goles del año'], [asistencias, 'Pases de gol del año']] as const : []), ...(conVotacion ? [[badges.length, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
             <div key={texto}>
               <div className="titulo">{n == null ? '—' : <Numero valor={n} />}</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>{texto}</div>
@@ -503,6 +525,14 @@ export default function PerfilPage() {
             <InvitadosGuardados />
           </Section>
         )}
+
+        <Section title="Mi número" icono="camiseta">
+          <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 10 }}>El de tu camiseta. Sale en la cancha y en las listas cuando no tienes foto.</div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <input inputMode="numeric" maxLength={2} value={numero} onChange={e => setNumero(e.target.value.replace(/\D/g, ''))} placeholder="Sin número" aria-label="Número de camiseta" style={{ flex: 1, minWidth: 0 }} />
+            <button onClick={guardarNumero} disabled={numero === String(profile?.numero ?? '')} className="btn btn-ghost">Guardar</button>
+          </div>
+        </Section>
 
         <Section title="Mis posiciones" icono="cancha">
           <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 10 }}>

@@ -1,6 +1,7 @@
 'use client'
 
 import { moduloActivo } from '@/lib/modulos'
+import { BASE_RATING } from '@/lib/puntaje'
 import { useClub } from '@/hooks/useClub'
 import { useState, useEffect } from 'react'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
@@ -20,6 +21,7 @@ interface PerfilData {
     username: string
     email: string
     avatar_url: string | null
+    numero: number | null
     created_at: string
     posicion: string | null
     posiciones: string[] | null
@@ -105,7 +107,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
   const p = data?.perfil
   const hoy = fechaColombia()
   const ausente = !!p?.ausente_hasta && p.ausente_hasta >= hoy
-  const tier = p ? ratingTierStyle(p.habilidad ?? 3) : null
+  const tier = p ? ratingTierStyle(p.habilidad ?? BASE_RATING) : null
   const rol = colorDeRol(p?.role ?? 'player')
 
   // ── Estado actual ─────────────────────────────────────────────────────────
@@ -165,7 +167,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
           <>
             {/* Cabecera */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 18 }}>
-              <PlayerAvatar url={p.avatar_url} username={p.username} size={56} />
+              <PlayerAvatar url={p.avatar_url} username={p.username} numero={p.numero} size={56} />
               <div style={{ minWidth: 0 }}>
                 <div className="display" style={{ fontSize: 22 }}>{p.username}</div>
                 <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 3 }}>

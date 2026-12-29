@@ -8,6 +8,7 @@ import { getClubBadges } from '@/lib/categorias'
 import { getQuorum, getThumbsPaso, decidirCategoria, explicarSinAsignar } from '@/lib/reconocimientos'
 import { isRateLimited } from '@/lib/rateLimit'
 import { applyMatchRatings, revertMatchRatings } from '@/lib/rating'
+import { cuentaGoles, premiosPorGoles, sinAutomaticos } from '@/lib/goles'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +33,8 @@ export interface ResultadoAPI {
   abstenciones: number
   asignado: boolean
   empate: boolean
+  /** Salió de la cuenta de goles, no de los votos: `votos` va en 0. */
+  cuenta?: string
   /** Por qué la categoría quedó sin dueño. null si se asignó. */
   motivo: string | null
 }
@@ -44,7 +47,7 @@ export async function tallyAndAssign(
   // Fetch club_id from partidos (required for player_badges NOT NULL constraint)
   const { data: partidoInfo } = await admin
     .from('partidos')
-    .select('club_id')
+    .select('club_id, tipo, goles_listos')
     .eq('id', partido_id)
     .single()
 
@@ -56,7 +59,12 @@ export async function tallyAndAssign(
     .select('votante_id, votado_id, categoria')
     .eq('partido_id', partido_id)
 
-  if (!votos || votos.length === 0) return { badges_asignados: 0, sin_quorum: 0 }
+  // Con los goles anotados, Goleador y Asistidor salen de la cuenta aunque nadie vote.
+  const porCuenta = partidoInfo.goles_listos && await cuentaGoles(admin, club_id, partidoInfo.tipo)
+  if (!votos?.length && !porCuenta) return { badges_asignados: 0, sin_quorum: 0 }
+  // Antes de borrar nada: si no se pueden leer, se queda lo que había.
+  const clubBadges = await getClubBadges(admin, club_id)
+  const premios = porCuenta ? await premiosPorGoles(admin, club_id, partido_id, clubBadges) : []
 
   // Clear this match's badges first so a re-tally fully recomputes — otherwise a
   // category whose winner changed keeps BOTH winners (upsert only dedups per
@@ -76,7 +84,7 @@ export async function tallyAndAssign(
 
   const tally: Record<string, Record<string, number>> = {}
   const votantes = new Set<string>()
-  for (const v of votos) {
+  for (const v of votos ?? []) {
     // Una abstención ("No aplica") cuenta como votante del partido y no le
     // suma a nadie: el jugador respondió, solo que no señaló a nadie.
     votantes.add(v.votante_id)
@@ -87,7 +95,18 @@ export async function tallyAndAssign(
 
   let badges_asignados = 0
   let sin_quorum = 0
-  for (const cat of await getClubBadges(admin, club_id)) {
+
+  for (const { badge, ids } of premios) {
+    const filas = ids.filter(id => !vetados.has(`${badge.id}:${id}`)).map(id => ({
+      club_id, player_id: id, badge_id: badge.id, badge_emoji: badge.emoji, badge_nombre: badge.nombre, partido_id, votos: null,
+    }))
+    if (!filas.length) continue
+    const { error } = await admin.from('player_badges').upsert(filas, { onConflict: 'player_id,badge_id,partido_id' })
+    if (error) console.error('[tallyAndAssign] por goles', badge.id, ':', error.message)
+    else badges_asignados += filas.length
+  }
+
+  for (const cat of porCuenta ? sinAutomaticos(clubBadges) : clubBadges) {
     const catVotes = tally[cat.id]
     if (!catVotes) continue
 
@@ -136,7 +155,7 @@ export async function GET(req: NextRequest) {
 
   const { data: partido } = await admin
     .from('partidos')
-    .select('evaluaciones_abiertas, fecha, dia_semana')
+    .select('evaluaciones_abiertas, fecha, dia_semana, tipo, goles_listos, votacion_desde')
     .eq('club_id', clubId)
     .eq('id', partido_id)
     .single()
@@ -165,7 +184,10 @@ export async function GET(req: NextRequest) {
     .eq('estado', 'confirmado')
     .neq('player_id', yo.id) : { data: null }
 
-  const clubBadges = await getClubBadges(admin, clubId)
+  const todos = await getClubBadges(admin, clubId)
+  const cuenta = await cuentaGoles(admin, clubId, partido.tipo)
+  // En la papeleta no va lo que dice el marcador; en un partido viejo, votado antes, sí.
+  const clubBadges = cuenta && (partido.evaluaciones_abiertas || partido.goles_listos) ? sinAutomaticos(todos) : todos
 
   // Results: winners, vote counts, and why a category ended up empty (when
   // closed or just voted). Se arma desde los votos y no desde player_badges:
@@ -198,9 +220,10 @@ export async function GET(req: NextRequest) {
     votantesTotal = votantes.size
     quorumInfo = quorum
 
-    if (votosData && votosData.length > 0) {
+    const premios = cuenta && partido.goles_listos ? await premiosPorGoles(admin, clubId, partido_id, todos) : []
+    if (votosData?.length || premios.length) {
       // Usernames for everyone who topped a category.
-      const topIds = new Set<string>()
+      const topIds = new Set<string>(premios.flatMap(p => p.ids))
       for (const cat of clubBadges) {
         for (const id of decidirCategoria(tally[cat.id] ?? {}, votantes.size, quorum).ids) topIds.add(id)
       }
@@ -218,7 +241,21 @@ export async function GET(req: NextRequest) {
         ((revocados ?? []) as { badge_id: string; player_id: string }[]).map(r => `${r.badge_id}:${r.player_id}`)
       )
 
-      resultados = clubBadges
+      const deLaCuenta: ResultadoAPI[] = premios.map(({ badge, ids, cuantos }) => {
+        const ganadores = ids.map(id => ({
+          username: nombrePorId.get(id) ?? '?',
+          asignado: asignadoSet.has(`${badge.id}:${id}`),
+          revocado: revocadoSet.has(`${badge.id}:${id}`),
+        }))
+        return {
+          categoria: badge.id, emoji: badge.emoji, nombre: badge.nombre,
+          ganador: ganadores.map(g => g.username).join(' y '), ganadores,
+          votos: 0, abstenciones: 0, asignado: ganadores.some(g => g.asignado), empate: ids.length > 1, motivo: null,
+          cuenta: `${cuantos} ${badge.id === 'goleador' ? (cuantos === 1 ? 'gol' : 'goles') : cuantos === 1 ? 'asistencia' : 'asistencias'}`,
+        }
+      })
+
+      resultados = [...deLaCuenta, ...clubBadges
         .filter(cat => tally[cat.id] || abstenciones[cat.id])
         .map(cat => {
           const d = decidirCategoria(tally[cat.id] ?? {}, votantes.size, quorum)
@@ -246,7 +283,7 @@ export async function GET(req: NextRequest) {
             empate: d.empate,
             motivo: d.asignado ? null : explicarSinAsignar(d, votantes.size, quorum),
           }
-        })
+        })]
     }
   }
 
@@ -265,7 +302,7 @@ export async function GET(req: NextRequest) {
     ok: true,
     abierto: partido.evaluaciones_abiertas,
     yaVoto,
-    partido: { fecha: partido.fecha, dia_semana: partido.dia_semana },
+    partido: { fecha: partido.fecha, dia_semana: partido.dia_semana, votacion_desde: partido.votacion_desde },
     compañeros: (compañeros ?? []).map(c => (c as unknown as { profiles: object }).profiles),
     badges: clubBadges,
     resultados,
@@ -309,7 +346,7 @@ export async function POST(req: NextRequest) {
 
   const { data: partido } = await admin
     .from('partidos')
-    .select('evaluaciones_abiertas')
+    .select('evaluaciones_abiertas, tipo')
     .eq('club_id', clubId)
     .eq('id', partido_id)
     .single()
@@ -340,7 +377,8 @@ export async function POST(req: NextRequest) {
 
   const validTargets = new Set((confirmados ?? []).map((c: { player_id: string }) => c.player_id))
 
-  const validCategorias = new Set((await getClubBadges(admin, clubId)).map(b => b.id))
+  const delClub = await getClubBadges(admin, clubId)
+  const validCategorias = new Set((await cuentaGoles(admin, clubId, partido.tipo) ? sinAutomaticos(delClub) : delClub).map(b => b.id))
 
   const rows: object[] = []
   const seen = new Set<string>()
@@ -498,7 +536,7 @@ export async function PATCH(req: NextRequest) {
 
   // ya_abiertas stops the cron from auto-reopening these once they're closed.
   await admin.from('partidos')
-    .update({ evaluaciones_abiertas: true, evaluaciones_ya_abiertas: true })
+    .update({ evaluaciones_abiertas: true, evaluaciones_ya_abiertas: true, votacion_desde: new Date().toISOString() })
     .eq('id', partido_id as string).eq('club_id', clubId)
   await admin.from('player_badges').delete().eq('partido_id', partido_id as string).eq('club_id', clubId)
   // Reabrir es empezar de cero: los vetos de admin también se van, si no

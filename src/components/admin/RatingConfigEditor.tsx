@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { moduloActivo } from '@/lib/modulos'
 import { Icono } from '@/components/Icono'
 import { useClub } from '@/hooks/useClub'
 import { MBAFC_CLUB_ID } from '@/lib/club'
@@ -38,7 +39,9 @@ function Feedback({ result }: { result: { ok: boolean; msg: string } | null }) {
 // ── Insignias ────────────────────────────────────────────────────────────────
 export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: (b: Badge[]) => void }) {
   // Los de chiste (Desaparecido, Aizaga…) son de MBA; a los demás no se les proponen.
-  const deFabrica = useClub().id === MBAFC_CLUB_ID ? DEFAULT_BADGES : RECONOCIMIENTOS_NEUTROS
+  const club = useClub()
+  const conGoles = moduloActivo(club.settings, 'usar_goles')
+  const deFabrica = club.id === MBAFC_CLUB_ID ? DEFAULT_BADGES : RECONOCIMIENTOS_NEUTROS
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null)
 
@@ -93,6 +96,12 @@ export function BadgesEditor({ badges, onChange }: { badges: Badge[]; onChange: 
         Reconocimientos que los jugadores votan después del partido. Las positivas suben
         el puntaje, las negativas lo bajan y las neutrales solo decoran.
       </div>
+
+      {conGoles && (
+        <div style={{ fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.5, marginBottom: 12 }}>
+          Goleador y Mejor Asistidor salen de los goles y asistencias que anotas, sin voto. Si hay empate, lo ganan todos.
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {badges.map((b, i) => (

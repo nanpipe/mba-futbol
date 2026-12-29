@@ -391,8 +391,8 @@ await paso('ids de otro club: 404/400, no 500', async () => {
   const g = await pedir({ m: 'PATCH', url: '/api/invitados-guardados', body: { id: IB.guardado, nombre: 'Ajeno' }, quien: 'jug', club: SLUG.a })
   assert.equal(g.status, 404, g.texto)
   for (const [body, estado] of [
-    [{ partido_id: IB.futuro, equipoA: [{ id: IA.jug }], equipoB: [{ id: IA.jug2 }] }, 404],
-    [{ partido_id: IA.futuro, equipoA: [{ id: IB.jug }], equipoB: [{ id: IA.jug2 }] }, 400],
+    [{ partido_id: IB.futuro, equipos: [{ jugadores: [{ id: IA.jug }] }, { jugadores: [{ id: IA.jug2 }] }] }, 404],
+    [{ partido_id: IA.futuro, equipos: [{ jugadores: [{ id: IB.jug }] }, { jugadores: [{ id: IA.jug2 }] }] }, 400],
   ]) {
     const r = await pedir({ m: 'POST', url: '/api/equipos', body: { accion: 'guardar', ...body }, quien: 'admin', club: SLUG.a })
     assert.equal(r.status, estado, r.texto)
@@ -539,6 +539,115 @@ await paso('goles: no más que el marcador, solo quien jugó, y guardar reemplaz
   await db.exec(`insert into app_settings (club_id, key, value) values ('${A}', 'usar_goles', 'false')`)
   assert.equal((await enA('GET', '/api/goles', undefined, 'jug')).status, 403)
   await db.exec(`delete from app_settings where club_id='${A}' and key='usar_goles'`)
+})
+const ajuste = (key, v) => db.exec(`insert into app_settings (club_id, key, value) values ('${A}', '${key}', '${v}') on conflict (club_id, key) do update set value = excluded.value`)
+const cron = async () => { const r = await pedir({ url: `/api/cron/notificaciones?club=${A}`, cabeceras: { authorization: 'Bearer cron-falso' } }); assert.equal(r.status, 200, r.texto) }
+const votacion = () => fila(`select evaluaciones_abiertas a, votacion_desde d from partidos where id='${IA.votacion}'`)
+const sinCerrar = () => db.exec(`update partidos set jugado=null, evaluaciones_abiertas=false, evaluaciones_ya_abiertas=false where id='${IA.votacion}'`)
+await paso('cierre: la votación abre sola con marcador, goles y foto; empate, premio para los dos', async () => {
+  await sinCerrar()
+  const goles = [{ player_id: IA.jug, goles: 1, asistencias: 0 }, { player_id: IA.jug2, goles: 1, asistencias: 1 }]
+  const r = await adminA({ accion: 'cerrar_partido', partido_id: IA.votacion, jugado: true, goles_a: 2, goles_b: 1, goles })
+  assert.equal(r.status, 200, r.texto)
+  assert.ok(r.texto.includes('falta la foto'), r.texto)
+  assert.equal((await votacion()).a, false)
+  // Sin votación todavía, los premios de la cuenta ya están repartidos.
+  const premios = async () => (await sql(`select badge_id b, player_id p from player_badges where partido_id='${IA.votacion}' order by 1, 2`)).map(x => [x.b, x.p])
+  assert.deepEqual(await premios(), [['asistidor', IA.jug2], ['goleador', IA.jug], ['goleador', IA.jug2]])
+  await db.exec(`update partidos set foto_url='https://x.test/f.webp' where id='${IA.votacion}'`)
+  assert.equal((await adminA({ accion: 'guardar_goles', partido_id: IA.votacion, goles })).status, 200)
+  const v = await votacion()
+  assert.deepEqual([v.a, !!v.d], [true, true])
+  // Ya abrió una vez: guardar de nuevo no la reabre.
+  await db.exec(`update partidos set evaluaciones_abiertas=false where id='${IA.votacion}'`)
+  await adminA({ accion: 'guardar_goles', partido_id: IA.votacion, goles })
+  assert.equal((await votacion()).a, false)
+})
+await paso('cierre: el plazo cuenta desde que abrió, también en un partido viejo reabierto', async () => {
+  // jug2 ya votó; jug y super no: no cierra por "votaron todos".
+  await db.exec(`update partidos set votacion_desde = now() where id='${IA.votacion}'`)
+  await cron()
+  assert.equal((await votacion()).a, true)
+  await db.exec(`update partidos set votacion_desde = now() - interval '3 days', fecha = current_date - 40 where id='${IA.votacion}'`)
+  await cron()
+  assert.equal((await votacion()).a, false)
+})
+await paso('goles: más pases que goles no pasa; número de 0 a 99', async () => {
+  await db.exec(`update partidos set goles_a=1, goles_b=0, jugado=true where id='${IA.pasado}'`)
+  assert.equal((await adminA({ accion: 'guardar_goles', partido_id: IA.pasado, goles: [{ player_id: IA.jug, goles: 1, asistencias: 2 }] })).status, 400)
+  const numero = n => adminA({ accion: 'guardar_numero', player_id: IA.jug, numero: n })
+  assert.deepEqual([(await numero(100)).status, (await numero(-1)).status, (await numero(0)).status], [400, 400, 200])
+  assert.equal((await fila(`select numero n from profiles where id='${IA.jug}'`)).n, 0)
+})
+await paso('colores: válidos, distintos, y repintan los equipos ya armados', async () => {
+  const p = { accion: 'editar_partido', partido_id: IA.futuro, fecha: '2030-02-02', hora: '19:00:00', cupos_total: 4, hora_apertura: '10:00:00', dias_antes_apertura: 2 }
+  for (const colores of [['rojo'], ['rojo', 'rojo'], ['rojo', 'fucsia'], ['rojo', 'azul', 'verde'], 'rojo'])
+    assert.equal((await adminA({ ...p, colores })).status, 400, JSON.stringify(colores))
+  assert.equal((await adminA({ ...p, colores: ['rojo', 'azul'] })).status, 200)
+  assert.deepEqual((await sql(`select color from equipos where partido_id='${IA.futuro}' order by nombre`)).map(e => e.color), ['rojo', 'azul'])
+})
+await paso('minitorneo: cuatro equipos, sus puntos, y no cambia cuántos son si ya están armados', async () => {
+  const p = { hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, fecha: '2030-01-05', tipo: 'minitorneo' }
+  const colores = ['rojo', 'azul', 'verde', 'gris']
+  assert.equal((await adminA({ accion: 'crear_partido', ...p, cupos_total: 20, colores: ['rojo', 'azul'] })).status, 400)
+  assert.equal((await adminA({ accion: 'crear_partido', ...p, cupos_total: 20, colores })).status, 200)
+  const { id } = await fila(`select id from partidos where club_id='${A}' and fecha='2030-01-05'`)
+  const gente = [IA.jug, IA.jug2, IA.jug3, IA.super]
+  await db.exec(gente.map(g => `insert into inscripciones (club_id, partido_id, player_id, estado) values ('${A}', '${id}', '${g}', 'confirmado');`).join(''))
+  const guardar = equipos => enA('POST', '/api/equipos', { accion: 'guardar', partido_id: id, equipos }, 'admin')
+  const cuatro = gente.map(g => ({ jugadores: [{ id: g }] }))
+  assert.equal((await guardar(cuatro.slice(0, 3))).status, 400)
+  assert.equal((await guardar(cuatro)).status, 200)
+  assert.equal((await enA('POST', '/api/equipos', { accion: 'confirmar', partido_id: id }, 'admin')).status, 200)
+  const editar = c => adminA({ accion: 'editar_partido', partido_id: id, ...p, cupos_total: 20, colores: c })
+  assert.equal((await editar(colores.slice(0, 3))).status, 409)
+  assert.equal((await editar([...colores].reverse())).status, 200)
+  assert.equal((await adminA({ accion: 'registrar_resultado', partido_id: id, puntos: [1, 2, 3] })).status, 400)
+  await db.exec(`update partidos set fecha = current_date - 30, jugado = true where id='${id}'`)
+  const r = await adminA({ accion: 'registrar_resultado', partido_id: id, puntos: [1, 5, 2, 0] })
+  assert.ok(r.status === 200 && r.texto.includes('Ganó verde'), r.texto)
+  const salio = Object.fromEntries((await sql(`select player_id, motivos from rating_events where partido_id='${id}'`)).map(e => [e.player_id, JSON.stringify(e.motivos)]))
+  assert.deepEqual(gente.map(g => /ganó/.test(salio[g])), [false, true, false, false])
+})
+await paso('dependencias: apagar una función apaga lo que cuelga de ella', async () => {
+  await ajuste('usar_minitorneo', false)
+  assert.equal((await adminA({ accion: 'crear_partido', hora: '19:00:00', hora_apertura: '10:00:00', dias_antes_apertura: 2, fecha: '2030-01-06', tipo: 'minitorneo', cupos_total: 20, colores: ['rojo', 'azul', 'verde'] })).status, 403)
+  // La serie semanal de minitorneo sigue, como partido normal de dos equipos.
+  await db.exec(`update app_settings set value = jsonb_build_array(value->0 || '{"tipo":"minitorneo","colores":["rojo","azul","verde"],"creado_hasta":null}') where club_id='${A}' and key='partidos_recurrentes';
+    delete from partidos where club_id='${A}' and fecha > current_date`)
+  await cron()
+  const nuevos = await sql(`select tipo, colores from partidos where club_id='${A}' and fecha > current_date`)
+  assert.ok(nuevos.length)
+  for (const n of nuevos) assert.deepEqual([n.tipo, n.colores], ['normal', ['rojo', 'azul']])
+  // Pulgares cuelga de Votación; Faltas, de Puntaje.
+  await ajuste('usar_faltas', true)
+  await ajuste('usar_votacion', false)
+  const d = json(await enA('GET', '/api/puntaje', undefined, 'jug'))
+  assert.equal(d.castigo.activo, false)
+  assert.ok(d.badges.every(b => ['goleador', 'asistidor'].includes(b.id)), JSON.stringify(d.badges))
+})
+await paso('temporada: corregir un partido de antes no mueve el puntaje nuevo', async () => {
+  await ajuste('temporada_desde', JSON.stringify(new Date().toISOString().slice(0, 10)))
+  const h = async () => Number((await fila(`select habilidad h from profiles where id='${IA.jug}'`)).h)
+  assert.equal((await adminA({ accion: 'registrar_resultado', partido_id: IA.pasado, goles_a: 0, goles_b: 9 })).status, 200)
+  assert.equal(await h(), 3.111)
+  assert.equal((await fila(`select count(*)::int n from rating_events where partido_id='${IA.pasado}'`)).n, 2)
+})
+await paso('datos de ejemplo: el SQL corre dos veces, se borra entero y se niega en producción', async () => {
+  await db.exec(`alter table auth.users ${['instance_id uuid', 'aud text', 'role text', 'encrypted_password text', 'email_confirmed_at timestamptz', 'created_at timestamptz', 'updated_at timestamptz', 'raw_app_meta_data jsonb', 'confirmation_token text', 'recovery_token text', 'email_change text', 'email_change_token_new text'].map(c => 'add column if not exists ' + c).join(', ')}`)
+  const correr = async f => { try { await db.exec(fs.readFileSync(path.join(REPO, 'supabase/staging', f), 'utf8')) } catch (e) { await db.exec('rollback'); throw e } }
+  const cuantos = () => fila(`select (select count(*)::int from profiles where email like '%@demo.invalid') j, (select count(*)::int from partidos where lugar='Cancha demo') p`)
+  const antes = [await huella(A), await huella(B)]
+  await correr('datos_demo.sql'); await correr('datos_demo.sql')
+  assert.deepEqual(await cuantos(), { j: 20, p: 9 })
+  assert.deepEqual(await sql(`select p.id from partidos p left join goles g on g.partido_id=p.id left join equipo_jugadores ej on ej.player_id=g.player_id and ej.equipo_id in (select id from equipos where partido_id=p.id) left join equipos e on e.id=ej.equipo_id
+    where p.lugar='Cancha demo' and p.goles_a is not null group by p.id having coalesce(sum(g.goles) filter (where e.nombre='A'),0) <> p.goles_a or coalesce(sum(g.goles) filter (where e.nombre='B'),0) <> p.goles_b`), [])
+  assert.ok((await enA('GET', '/api/historial', undefined, 'jug')).texto.includes('Cancha demo'))
+  await correr('datos_demo_borrar.sql')
+  assert.deepEqual(await cuantos(), { j: 0, p: 0 })
+  assert.deepEqual([cambios(antes[0], await huella(A)), cambios(antes[1], await huella(B))], [[], []])
+  await db.exec(`insert into auth.users (email) select 'real' || g || '@x.test' from generate_series(1, 11) g; update profiles set aprobado = true`)
+  await assert.rejects(correr('datos_demo.sql'), /parece producción/)
 })
 await paso('calendario: rechaza saltos de línea y horas falsas', async () => {
   for (const q of ['fecha=2027-01-07&hora=19:00&lugar=x%0D%0AATTENDEE:y', 'fecha=2027-01-07&hora=99:00', 'fecha=ayer&hora=19:00'])

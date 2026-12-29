@@ -6,7 +6,7 @@ import { safeError, isUUID, isString, isSingleLine, isDate, isIntInRange } from 
 import { internalFetch } from '@/lib/internalFetch'
 import { logActivity } from '@/lib/activityLog'
 import { sendAperturaEmail, sendRecuperacionEmail, APP_URL } from '@/lib/email'
-import { abrirEvaluaciones, guardarResultado, leerResultado, traeResultado, contarConfirmados } from '@/lib/partidoCierre'
+import { abrirEvaluaciones, abrirSiListo, faltaParaVotar, guardarResultado, leerResultado, traeResultado, contarConfirmados, DIAS_CIERRE } from '@/lib/partidoCierre'
 import { calcularVentanaPartido, minimoAutoJugado } from '@/lib/partidos'
 import { fechaColombia } from '@/lib/promoHora'
 import { getClientIp, isRateLimited } from '@/lib/rateLimit'
@@ -39,7 +39,9 @@ import { olvidarTemaClub } from '@/lib/temaServidor'
 import {
   RECURRENCIA_KEY, parsePlantillas, diaDeFecha, nombreDia, DIAS_SEMANA, MAX_PLANTILLAS,
 } from '@/lib/recurrencia'
-import { leerGoles } from '@/lib/goles'
+import { leerGoles, golesNoCuadran, guardarGoles, cuentaGoles, type GolesDe } from '@/lib/goles'
+import { coloresBase, leerColores, MAX_EQUIPOS, MIN_EQUIPOS_MINI, NOMBRES_EQUIPO } from '@/lib/camiseta'
+import { MAX_TITULARES } from '@/lib/formacion'
 import { randomUUID } from 'crypto'
 
 export const dynamic = 'force-dynamic'
@@ -82,6 +84,27 @@ async function borrarPerfil(
   if (otros.error || operador.error || otros.count !== 0 || operador.data) return null
   return (await admin.auth.admin.deleteUser(userId)).error
 }
+
+/**
+ * Después de guardar marcador o goles: abre la votación si ya está todo y, si no
+ * hay nada abierto, deja repartidos Goleador y Asistidor con su puntaje.
+ */
+async function despuesDelMarcador(admin: ReturnType<typeof createAdminClient>, partidoId: string, clubId: string, repartir: boolean) {
+  const r = await abrirSiListo(admin, partidoId, clubId)
+  if (!r.abiertas && repartir) {
+    const { data, error } = await admin.from('partidos').select('evaluaciones_abiertas').eq('id', partidoId).eq('club_id', clubId).single()
+    if (error) throw new Error(error.message)
+    if (!data.evaluaciones_abiertas) {
+      await tallyAndAssign(admin, partidoId)
+      await revertMatchRatings(admin, partidoId)
+      await applyMatchRatings(admin, partidoId)
+    }
+  }
+  return r
+}
+
+const ERR_COLORES = () => NextResponse.json({ error: `Escoge colores distintos: dos en un partido normal, de ${MIN_EQUIPOS_MINI} a ${MAX_EQUIPOS} en un minitorneo.` }, { status: 400 })
+const MAX_CUPOS = MAX_EQUIPOS * MAX_TITULARES
 
 /** Saca a alguien de los partidos que no han empezado: libera su cupo y el de sus invitados. */
 async function sacarDeFuturos(admin: ReturnType<typeof createAdminClient>, clubId: string, playerId: string, inscripciones: unknown[] | null) {
@@ -150,7 +173,7 @@ export async function GET(req: NextRequest) {
     const jugadores = await leerTodo(async (d, h) => {
       const res = await admin
         .from('profiles')
-        .select('id, username, email, role, baneado, aprobado, uniform, fecha_liberacion, razon_ban, ip_registro, created_at, avatar_url, habilidad, ausente_desde, ausente_hasta')
+        .select('id, username, email, role, baneado, aprobado, uniform, fecha_liberacion, razon_ban, ip_registro, created_at, avatar_url, numero, habilidad, ausente_desde, ausente_hasta')
         .eq('club_id', clubId)
         .order('created_at', { ascending: false }).order('id')
         .range(d, h)
@@ -172,24 +195,28 @@ export async function GET(req: NextRequest) {
   }
 
   // The match the admins still owe a close-out for: over (kickoff + 1h), from
-  // the last few days, and either unanswered or played without a score.
+  // the last few days, and either unanswered or missing something (score, goals,
+  // and the photo when there's a vote waiting for it).
   if (accion === 'cierre_pendiente') {
     const now = new Date()
     const { data, error } = await admin
       .from('partidos')
-      .select('id, fecha, dia_semana, hora, cupos_total, tipo, jugado, resultado, foto_url, evaluaciones_abiertas')
+      .select('id, fecha, dia_semana, hora, cupos_total, tipo, jugado, resultado, goles_a, goles_b, puntos, colores, goles_listos, foto_url, evaluaciones_abiertas, evaluaciones_ya_abiertas')
       .eq('club_id', clubId)
-      .gte('fecha', fechaColombia(new Date(now.getTime() - 3 * 86400000)))
+      .gte('fecha', fechaColombia(new Date(now.getTime() - DIAS_CIERRE * 86400000)))
       .lte('fecha', fechaColombia(now))
       .order('fecha', { ascending: false })
     if (error) {
       console.error('[admin] cierre_pendiente:', error.message)
       return NextResponse.json({ ok: true, partido: null })
     }
-    type Row = { id: string; fecha: string; hora: string | null; cupos_total: number; jugado: boolean | null; resultado: string | null }
+    type Row = { id: string; fecha: string; hora: string | null; cupos_total: number; jugado: boolean | null; resultado: string | null; tipo: string; foto_url: string | null; goles_listos: boolean; evaluaciones_ya_abiertas: boolean }
+    const [conVotacion, conGoles] = await Promise.all([moduloActivoClub(admin, clubId, 'usar_votacion'), moduloActivoClub(admin, clubId, 'usar_goles')])
+    const leFalta = (p: Row) => faltaParaVotar(p, conGoles && p.tipo !== 'minitorneo')
+      .some(f => f === 'el marcador' || ((conVotacion ? !p.evaluaciones_ya_abiertas : f !== 'la foto')))
     const partido = ((data ?? []) as Row[]).find(p =>
       now >= calcularVentanaPartido(p, now).termina &&
-      (p.jugado === null || (p.jugado === true && !p.resultado))
+      (p.jugado === null || (p.jugado === true && leFalta(p)))
     )
     if (!partido) return NextResponse.json({ ok: true, partido: null })
     const confirmados = await contarConfirmados(admin, partido.id)
@@ -206,7 +233,7 @@ export async function GET(req: NextRequest) {
 
     const { data: perfil } = await admin
       .from('profiles')
-      .select('id, username, email, avatar_url, created_at, posicion, posiciones, habilidad, role, uniform, aprobado, baneado, ausente_desde, ausente_hasta')
+      .select('id, username, email, avatar_url, created_at, posicion, posiciones, habilidad, numero, role, uniform, aprobado, baneado, ausente_desde, ausente_hasta')
       .eq('club_id', clubId)
       .eq('id', playerId)
       .maybeSingle()
@@ -350,15 +377,18 @@ export async function GET(req: NextRequest) {
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     const [{ data: p }, { data: ins }, { data: gs }, { data: eq }] = await Promise.all([
       admin.from('partidos').select('goles_a, goles_b').eq('club_id', clubId).eq('id', partido_id).maybeSingle(),
-      admin.from('inscripciones').select('player_id, profiles!player_id(username)').eq('club_id', clubId).eq('partido_id', partido_id).eq('estado', 'confirmado'),
-      admin.from('goles').select('player_id, goles').eq('club_id', clubId).eq('partido_id', partido_id),
+      admin.from('inscripciones').select('player_id, profiles!player_id(username, avatar_url, numero)').eq('club_id', clubId).eq('partido_id', partido_id).eq('estado', 'confirmado'),
+      admin.from('goles').select('player_id, goles, asistencias').eq('club_id', clubId).eq('partido_id', partido_id),
       admin.from('equipo_jugadores').select('player_id, equipos!inner(partido_id, color)').eq('club_id', clubId).eq('equipos.partido_id', partido_id),
     ])
     if (!p) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
-    const goles = new Map(((gs ?? []) as { player_id: string; goles: number }[]).map(g => [g.player_id, g.goles]))
+    const goles = new Map(((gs ?? []) as GolesDe[]).map(g => [g.player_id, g]))
     const color = new Map(((eq ?? []) as unknown as { player_id: string; equipos: { color: string | null } }[]).map(e => [e.player_id, e.equipos.color]))
-    const jugadores = ((ins ?? []) as unknown as { player_id: string; profiles: { username: string } | null }[])
-      .map(i => ({ id: i.player_id, username: i.profiles?.username ?? '?', color: color.get(i.player_id) ?? null, goles: goles.get(i.player_id) ?? 0 }))
+    const jugadores = ((ins ?? []) as unknown as { player_id: string; profiles: { username: string; avatar_url: string | null; numero: number | null } | null }[])
+      .map(i => ({
+        id: i.player_id, username: i.profiles?.username ?? '?', avatar_url: i.profiles?.avatar_url ?? null, numero: i.profiles?.numero ?? null,
+        color: color.get(i.player_id) ?? null, goles: goles.get(i.player_id)?.goles ?? 0, asistencias: goles.get(i.player_id)?.asistencias ?? 0,
+      }))
       .sort((a, b) => (a.color ?? 'z').localeCompare(b.color ?? 'z') || a.username.localeCompare(b.username))
     return NextResponse.json({ ok: true, total: (p.goles_a ?? 0) + (p.goles_b ?? 0), jugadores })
   }
@@ -911,6 +941,7 @@ export async function POST(req: NextRequest) {
 
     const RAZON: Record<string, string> = {
       evaluaciones_abiertas: 'las votaciones siguen abiertas; se calcula al cerrarlas',
+      temporada_cerrada: 'es de una temporada que ya cerró y su puntaje no cambia',
       no_jugado: 'el partido está marcado como no jugado',
       sin_resultado: 'el partido no tiene marcador',
       sin_jugadores: 'no hay jugadores para calificar',
@@ -935,7 +966,7 @@ export async function POST(req: NextRequest) {
     const { fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, tipo, notif_apertura_at, notif_recordatorio_at, lugar, camiseta_propia, repetir_semanal } = body
 
     if (!isDate(fecha)) return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 })
-    if (!isIntInRange(cupos_total, 2, 40)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 40' }, { status: 400 })
+    if (!isIntInRange(cupos_total, 2, MAX_CUPOS)) return NextResponse.json({ error: `Cupos debe ser entre 2 y ${MAX_CUPOS}` }, { status: 400 })
     if (!isIntInRange(dias_antes_apertura, 0, 14)) return NextResponse.json({ error: 'Días antes debe ser entre 0 y 14' }, { status: 400 })
 
     // Repetir cada semana. Ya NO crea N partidos de una: guarda una plantilla
@@ -946,6 +977,8 @@ export async function POST(req: NextRequest) {
 
     const tipoPartido = tipo === 'minitorneo' ? 'minitorneo' : 'normal'
     if (tipoPartido === 'minitorneo' && !(await moduloActivoClub(admin, clubId, 'usar_minitorneo'))) return moduloApagado()
+    const colores = leerColores(body.colores ?? coloresBase(tipoPartido === 'minitorneo' ? MIN_EQUIPOS_MINI : 2), tipoPartido === 'minitorneo')
+    if (!colores) return ERR_COLORES()
     const dia_semana = DIAS_SEMANA[diaDeFecha(fecha as string)]
     const horaFinal = isString(hora, 4, 8) ? (hora as string) : '19:00:00'
     const aperturaFinal = isString(hora_apertura, 4, 8) ? (hora_apertura as string) : '10:00:00'
@@ -964,6 +997,7 @@ export async function POST(req: NextRequest) {
         inscripcion_abierta: false,
         tipo: tipoPartido,
         ...(camiseta_propia === true ? { camiseta_propia } : {}),
+        colores,
         ...(lugarFinal ? { lugar: lugarFinal } : {}),
         ...(notif_apertura_at ? { notif_apertura_at } : {}),
         ...(notif_recordatorio_at ? { notif_recordatorio_at } : {}),
@@ -991,6 +1025,8 @@ export async function POST(req: NextRequest) {
           cupos: parseInt(String(cupos_total), 10),
           tipo: tipoPartido,
           lugar: lugarFinal,
+          colores,
+          ...(camiseta_propia === true ? { camiseta_propia } : {}),
           desde: fecha as string,
           creado_hasta: fecha as string,
         }
@@ -1087,14 +1123,30 @@ export async function POST(req: NextRequest) {
     const { partido_id, fecha, hora, cupos_total, hora_apertura, dias_antes_apertura, lugar, camiseta_propia } = body
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     if (!isDate(fecha)) return NextResponse.json({ error: 'Fecha inválida' }, { status: 400 })
-    if (!isIntInRange(cupos_total, 2, 40)) return NextResponse.json({ error: 'Cupos debe ser entre 2 y 40' }, { status: 400 })
+    if (!isIntInRange(cupos_total, 2, MAX_CUPOS)) return NextResponse.json({ error: `Cupos debe ser entre 2 y ${MAX_CUPOS}` }, { status: 400 })
     if (!isIntInRange(dias_antes_apertura, 0, 14)) return NextResponse.json({ error: 'Días antes debe ser entre 0 y 14' }, { status: 400 })
+
+    // Sin `colores` no se tocan. Con equipos o puntos guardados ya no se cambia cuántos son.
+    let colores: string[] | null = null
+    if (body.colores !== undefined) {
+      const [{ data: antes }, { count: armados }] = await Promise.all([
+        admin.from('partidos').select('tipo, colores, puntos').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle(),
+        admin.from('equipos').select('id', { count: 'exact', head: true }).eq('partido_id', partido_id as string).eq('club_id', clubId),
+      ])
+      if (!antes) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+      const p = antes as { tipo: string; colores: string[]; puntos: number[] | null }
+      colores = leerColores(body.colores, p.tipo === 'minitorneo')
+      if (!colores) return ERR_COLORES()
+      if (colores.length !== p.colores.length && (armados || p.puntos)) {
+        return NextResponse.json({ error: `Ya hay ${p.colores.length} equipos armados. Bórralos en Equipos para cambiar cuántos son.` }, { status: 409 })
+      }
+    }
 
     const date = new Date((fecha as string) + 'T12:00:00')
     const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
     const dia_semana = dias[date.getDay()]
 
-    const { error } = await admin.from('partidos').update({
+    const { data: editado, error } = await admin.from('partidos').update({
       fecha: fecha as string,
       dia_semana,
       hora: isString(hora, 4, 8) ? (hora as string) : '19:00:00',
@@ -1103,9 +1155,19 @@ export async function POST(req: NextRequest) {
       dias_antes_apertura: parseInt(String(dias_antes_apertura), 10),
       lugar: isString(lugar, 1, 120) ? (lugar as string).trim() : null,
       ...(typeof camiseta_propia === 'boolean' ? { camiseta_propia } : {}),
-    }).eq('id', partido_id as string).eq('club_id', clubId)
+      ...(colores ? { colores } : {}),
+    }).eq('id', partido_id as string).eq('club_id', clubId).select('id')
 
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+    if (!editado?.length) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
+    // Los equipos ya armados cambian de color con el partido.
+    if (colores) {
+      const pinta = await Promise.all(colores.map((color, i) => admin.from('equipos')
+        .update({ color })
+        .eq('partido_id', partido_id as string).eq('club_id', clubId).eq('nombre', NOMBRES_EQUIPO[i])))
+      const mal = pinta.find(r => r.error)?.error
+      if (mal) return NextResponse.json({ error: safeError(mal) }, { status: 500 })
+    }
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'editar_partido', detalles: { partido_id, fecha, dia_semana, hora, cupos_total }, ip })
     return NextResponse.json({ ok: true, mensaje: `Partido del ${dia_semana} ${fecha} actualizado.` })
   }
@@ -1178,6 +1240,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, uniform: nuevoValor, mensaje: nuevoValor ? 'Uniforme activado.' : 'Uniforme desactivado.' })
   }
 
+  // ── Número de camiseta ─────────────────────────────────────────────────────
+  if (accion === 'guardar_numero') {
+    const { player_id } = body
+    if (!isUUID(player_id)) return NextResponse.json({ error: 'player_id inválido' }, { status: 400 })
+    const vacio = body.numero === '' || body.numero === null
+    if (!vacio && !isIntInRange(body.numero, 0, 99)) return NextResponse.json({ error: 'El número va de 0 a 99' }, { status: 400 })
+    const numero = vacio ? null : parseInt(String(body.numero), 10)
+    const { data, error } = await admin.from('profiles').update({ numero }).eq('club_id', clubId).eq('id', player_id as string).select('username')
+    if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+    if (!data?.length) return NextResponse.json({ error: 'Jugador no encontrado' }, { status: 404 })
+    await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_numero', detalles: { player_id, username: data[0].username, numero }, ip })
+    return NextResponse.json({ ok: true, mensaje: numero === null ? `${data[0].username} quedó sin número.` : `${data[0].username} lleva el ${numero}.` })
+  }
+
   // ── Ausencia (viaje, lesión) ──────────────────────────────────────────────
   // Admin-only on purpose: if players set it themselves, anyone could shield
   // their rating on a whim. It only waives the "no se inscribió" penalty and
@@ -1222,20 +1298,28 @@ export async function POST(req: NextRequest) {
 
   // ── ¿Se jugó el partido? — answer, score and evaluaciones in one step ─────
   // Posted by the card that appears an hour after kickoff (and by Historial).
-  // "Sí" opens evaluaciones right away — they used to wait for a next-day cron —
-  // and stores the score when one is sent. "No" closes everything and undoes
+  // Stores the score and goals when they're sent; evaluaciones open once score,
+  // goals and photo are all in (abrirSiListo). "No" closes everything and undoes
   // any rating already applied for the match.
   if (accion === 'cerrar_partido') {
     const { partido_id, jugado } = body
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     if (typeof jugado !== 'boolean') return NextResponse.json({ error: 'jugado inválido' }, { status: 400 })
 
-    const { data: pOwn } = await admin.from('partidos').select('id, tipo').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
+    const { data: pOwn } = await admin.from('partidos').select('id, tipo, colores').eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
     if (!pOwn) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
     // Antes de tocar nada: un marcador malo dejaba el partido cerrado y los avisos enviados.
     if (jugado && traeResultado(body)) {
-      const r = leerResultado((pOwn as { tipo?: string }).tipo === 'minitorneo', body)
+      const r = leerResultado(pOwn as { tipo: string; colores: string[] }, body)
       if ('error' in r) return NextResponse.json({ error: r.error }, { status: 400 })
+    }
+    let goles: GolesDe[] | null = null
+    if (jugado && body.goles !== undefined) {
+      if (!(await cuentaGoles(admin, clubId, pOwn.tipo))) return moduloApagado()
+      goles = leerGoles(body.goles)
+      if (!goles || !traeResultado(body)) return NextResponse.json({ error: 'Goles inválidos' }, { status: 400 })
+      const mal = await golesNoCuadran(admin, clubId, partido_id, goles, Number(body.goles_a), Number(body.goles_b))
+      if (mal) return NextResponse.json({ error: mal }, { status: 400 })
     }
 
     if (!jugado) {
@@ -1253,12 +1337,6 @@ export async function POST(req: NextRequest) {
       .eq('id', partido_id as string).eq('club_id', clubId)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
 
-    // Open before saving the score: with votes open the rating step waits for
-    // them to close, instead of applying now and missing the recognitions.
-    let evals: Awaited<ReturnType<typeof abrirEvaluaciones>>
-    try { evals = await abrirEvaluaciones(admin, partido_id as string, clubId, { soloPrimeraVez: true }) }
-    catch (e) { return NextResponse.json({ error: safeError(e as Error) }, { status: 500 }) }
-
     let resultado: string | null = null
     if (traeResultado(body)) {
       const res = await guardarResultado(admin, partido_id as string, clubId, body)
@@ -1266,15 +1344,26 @@ export async function POST(req: NextRequest) {
       resultado = res.resultado
     }
 
+    let evals: Awaited<ReturnType<typeof abrirEvaluaciones>>
+    try {
+      if (goles) await guardarGoles(admin, clubId, partido_id as string, goles)
+      evals = await despuesDelMarcador(admin, partido_id as string, clubId, !!goles)
+    } catch (e) { return NextResponse.json({ error: safeError(e as Error) }, { status: 500 }) }
+
     await logActivity({
       club_id: clubId, user_id: yo.id, username: yo.username, accion: 'partido_jugado',
-      detalles: { partido_id, resultado, evaluaciones_abiertas: evals.abiertas, push_enviados: evals.push_enviados },
+      detalles: { partido_id, resultado, ...(goles ? { goles } : {}), evaluaciones_abiertas: evals.abiertas, push_enviados: evals.push_enviados },
       ip,
     })
-    const partes = ['Partido jugado ✓']
-    if (resultado) partes.push(`resultado ${resultado}`)
-    if (evals.abiertas) partes.push(`votaciones abiertas (${evals.push_enviados} notificados)`)
-    return NextResponse.json({ ok: true, mensaje: partes.join(' · '), resultado, evaluaciones_abiertas: evals.abiertas })
+    let mensaje = resultado ? `Guardado: ${resultado}.` : 'Partido jugado.'
+    if (evals.abiertas) mensaje += ` Votación abierta, ${evals.push_enviados} avisados.`
+    else if (await moduloActivoClub(admin, clubId, 'usar_votacion')) {
+      const { data: p } = await admin.from('partidos').select('resultado, foto_url, goles_listos, evaluaciones_ya_abiertas')
+        .eq('id', partido_id as string).eq('club_id', clubId).maybeSingle()
+      const falta = p && !p.evaluaciones_ya_abiertas ? faltaParaVotar(p, await cuentaGoles(admin, clubId, pOwn.tipo)) : []
+      if (falta.length) mensaje += ` Para abrir la votación falta ${falta.join(' y ')}.`
+    }
+    return NextResponse.json({ ok: true, mensaje, resultado, evaluaciones_abiertas: evals.abiertas })
   }
 
   // ── Registrar resultado del partido ───────────────────────────────────────
@@ -1284,39 +1373,32 @@ export async function POST(req: NextRequest) {
     const res = await guardarResultado(admin, partido_id as string, clubId, body)
     if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status })
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'registrar_resultado', detalles: { partido_id, ...res.detalles }, ip })
-    return NextResponse.json({ ok: true, mensaje: res.mensaje })
+    // El marcador ya quedó: si esto falla, el cron lo reintenta.
+    let abiertas = false
+    try { abiertas = (await despuesDelMarcador(admin, partido_id as string, clubId, false)).abiertas } catch (e) { console.error('[admin] abrir tras marcador:', e) }
+    return NextResponse.json({ ok: true, mensaje: abiertas ? `${res.mensaje}. Votación abierta.` : res.mensaje })
   }
 
-  // ── Goles por jugador ─────────────────────────────────────────────────────
+  // ── Goles y asistencias por jugador ─────────────────────────────────────────────────────
   if (accion === 'guardar_goles') {
     const { partido_id } = body
     if (!isUUID(partido_id)) return NextResponse.json({ error: 'partido_id inválido' }, { status: 400 })
     const goles = leerGoles(body.goles)
     if (!goles) return NextResponse.json({ error: 'Goles inválidos' }, { status: 400 })
-    const [{ data: p }, { data: ins }] = await Promise.all([
-      admin.from('partidos').select('tipo, jugado, goles_a, goles_b').eq('id', partido_id).eq('club_id', clubId).maybeSingle(),
-      admin.from('inscripciones').select('player_id').eq('club_id', clubId).eq('partido_id', partido_id).eq('estado', 'confirmado'),
-    ])
+    const { data: p } = await admin.from('partidos').select('tipo, jugado, goles_a, goles_b').eq('id', partido_id).eq('club_id', clubId).maybeSingle()
     if (!p) return NextResponse.json({ error: 'Partido no encontrado' }, { status: 404 })
     if (p.tipo === 'minitorneo' || p.jugado === false || p.goles_a == null || p.goles_b == null) {
       return NextResponse.json({ error: 'Primero guarda el marcador del partido.' }, { status: 400 })
     }
-    const jugaron = new Set(((ins ?? []) as { player_id: string }[]).map(i => i.player_id))
-    if (goles.some(g => !jugaron.has(g.player_id))) return NextResponse.json({ error: 'Ese jugador no estuvo en el partido.' }, { status: 400 })
-    const suma = goles.reduce((s, g) => s + g.goles, 0)
-    if (suma > p.goles_a + p.goles_b) return NextResponse.json({ error: `El marcador solo tiene ${p.goles_a + p.goles_b} goles.` }, { status: 400 })
-
-    // Primero se escribe y después se borra lo que sobra: si algo falla, no se pierde lo anotado.
-    if (goles.length) {
-      const { error } = await admin.from('goles').upsert(goles.map(g => ({ ...g, partido_id, club_id: clubId })), { onConflict: 'partido_id,player_id' })
-      if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
-    }
-    let sobran = admin.from('goles').delete().eq('club_id', clubId).eq('partido_id', partido_id)
-    if (goles.length) sobran = sobran.not('player_id', 'in', `(${goles.map(g => g.player_id).join(',')})`)
-    const { error } = await sobran
-    if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+    let abiertas: boolean
+    try {
+      const mal = await golesNoCuadran(admin, clubId, partido_id, goles, p.goles_a, p.goles_b)
+      if (mal) return NextResponse.json({ error: mal }, { status: 400 })
+      await guardarGoles(admin, clubId, partido_id, goles)
+      abiertas = (await despuesDelMarcador(admin, partido_id, clubId, true)).abiertas
+    } catch (e) { return NextResponse.json({ error: safeError(e as Error) }, { status: 500 }) }
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_goles', detalles: { partido_id, goles }, ip })
-    return NextResponse.json({ ok: true, mensaje: 'Goles guardados.' })
+    return NextResponse.json({ ok: true, mensaje: abiertas ? 'Goles y asistencias guardados. Votación abierta.' : 'Goles y asistencias guardados.' })
   }
 
   // ── Forzar notif apertura (debug) ────────────────────────────────────────

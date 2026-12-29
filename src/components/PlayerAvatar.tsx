@@ -6,6 +6,8 @@ import { inicialONumero } from '@/lib/numeroCamiseta'
 interface PlayerAvatarProps {
   url: string | null
   username: string
+  /** El que guardó en su perfil; sin él, el de su username. */
+  numero?: number | null
   size?: number
   borderColor?: string
 }
@@ -24,13 +26,13 @@ interface PlayerAvatarProps {
  * lista de miembros con los avatares pesados a medio cargar: un hueco no dice
  * quién es, el dorsal sí.
  */
-export function PlayerAvatar({ url, username, size = 32, borderColor }: PlayerAvatarProps) {
+export function PlayerAvatar({ url, username, numero, size = 32, borderColor }: PlayerAvatarProps) {
   const [fallo, setFallo] = useState(false)
   // Si cambia la foto (por ejemplo tras subir una nueva, con `?t=` distinto),
   // hay que volver a intentarlo: si no, quedaría en el respaldo para siempre.
   useEffect(() => { setFallo(false) }, [url])
 
-  const etiqueta = inicialONumero(username)
+  const etiqueta = inicialONumero(username, numero)
   // El dorsal de dos cifras necesita más caja que una letra, o se sale.
   const escala = etiqueta.length >= 2 ? 0.34 : 0.4
   const muestraFoto = Boolean(url) && !fallo

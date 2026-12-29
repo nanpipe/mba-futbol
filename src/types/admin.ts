@@ -13,6 +13,7 @@ export interface Player {
   ip_registro: string | null
   created_at: string
   avatar_url: string | null
+  numero?: number | null
   habilidad: number | null
   ausente_desde?: string | null
   ausente_hasta?: string | null
@@ -52,6 +53,7 @@ export interface JugadorEquipo {
   id: string
   username: string
   avatar_url: string | null
+  numero?: number | null
   posicion: string
   habilidad: number
 }
@@ -78,9 +80,9 @@ export interface Partido {
   tipo?: 'normal' | 'minitorneo'
   lugar?: string | null
   camiseta_propia?: boolean
-  puntos_blanco?: number | null
-  puntos_negro?: number | null
-  puntos_morado?: number | null
+  /** Un color por equipo: dos, o de 3 a 6 en un minitorneo. */
+  colores: string[]
+  puntos?: number[] | null
 }
 
 export interface HistorialPartido {
@@ -92,13 +94,13 @@ export interface HistorialPartido {
   resultado: string | null
   goles_a: number | null
   goles_b: number | null
-  puntos_blanco: number | null
-  puntos_negro: number | null
-  puntos_morado: number | null
+  puntos: number[] | null
+  votacion_desde: string | null
   equipos_confirmados: boolean
   evaluaciones_abiertas: boolean
   foto_url: string | null
   cupos_total: number
+  colores: string[]
   tipo?: 'normal' | 'minitorneo'
   inscripciones: { estado: string }[]
   player_badges: {
@@ -112,4 +114,4 @@ export interface HistorialPartido {
 }
 
 /** Callback type used by tabs to run admin API actions */
-export type AdminAction = (accion: string, extra: Record<string, string | boolean>, deshacer?: { accion: string; extra: Record<string, string | boolean> }) => Promise<boolean>
+export type AdminAction = (accion: string, extra: Record<string, string | boolean | string[] | number[] | number>, deshacer?: { accion: string; extra: Record<string, string | boolean> }) => Promise<boolean>

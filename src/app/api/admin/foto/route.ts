@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
 import { isUUID } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
+import { abrirSiListo } from '@/lib/partidoCierre'
 import { listarCarpeta, sobrantes, PAGINA_STORAGE } from '@/lib/fotosStorage'
 
 export const dynamic = 'force-dynamic'
@@ -88,5 +89,8 @@ export async function POST(req: NextRequest) {
   }
 
   await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_foto_partido', detalles: { partido_id } })
-  return NextResponse.json({ ok: true, foto_url: publicUrl })
+  // La foto ya quedó: si esto falla, el cron lo reintenta.
+  let votacion_abierta = false
+  try { votacion_abierta = (await abrirSiListo(admin, partido_id, clubId)).abiertas } catch (e) { console.error('[foto] abrirSiListo:', e) }
+  return NextResponse.json({ ok: true, foto_url: publicUrl, votacion_abierta })
 }

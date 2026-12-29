@@ -1,5 +1,6 @@
 'use client'
 
+import { cierreAutomatico } from '@/lib/reconocimientos'
 import { useState, useEffect, use } from 'react'
 import { cargarMiembro } from '@/lib/miembroCliente'
 import { ErrorReintentar } from '@/components/ErrorReintentar'
@@ -33,6 +34,8 @@ interface Resultado {
   ganador: string
   ganadores: Ganador[]
   votos: number
+  /** "3 goles": lo que decidió, cuando no hubo voto. */
+  cuenta?: string
   abstenciones: number
   asignado: boolean
   empate: boolean
@@ -65,7 +68,7 @@ function ResultadosPanel({ resultados, votantes }: { resultados: Resultado[]; vo
             <div style={{ fontSize: 16, fontWeight: 600 }}>{r.ganador}</div>
           </div>
           <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', flexShrink: 0, textAlign: 'right' }}>
-            {r.votos} voto{r.votos !== 1 ? 's' : ''}
+            {r.cuenta ?? `${r.votos} voto${r.votos !== 1 ? 's' : ''}`}
             {r.empate && <div style={{ fontSize: 13 }}>c/u</div>}
           </div>
         </div>
@@ -134,7 +137,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
   // Sentinel for "nobody deserves this one". Deliberately not a UUID, so even if
   // it ever reached the API the votado_id validation would reject it.
   const NO_APLICA = '__no_aplica__'
-  const [partido, setPartido] = useState<{ fecha: string; dia_semana: string } | null>(null)
+  const [partido, setPartido] = useState<{ fecha: string; dia_semana: string; votacion_desde?: string | null } | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [paso, setPaso] = useState(0)
   const [atras, setAtras] = useState(false)
@@ -357,7 +360,7 @@ export default function EvaluarPage({ params }: { params: Promise<{ partido_id: 
         {/* Cuándo cierra: sin esto nadie sabe que tiene horas y no días. */}
         {paso === 0 && partido && (
           <div style={{ fontSize: 15, color: 'var(--text-muted)', marginBottom: 20, lineHeight: 1.5 }}>
-            Es anónimo. Cierra a la medianoche, {cierreLegible(partido.fecha)}, o antes, si votan todos
+            Es anónimo. Cierra a la medianoche, {cierreLegible(cierreAutomatico(partido.fecha, partido.votacion_desde)?.ultimoDia ?? partido.fecha)}, o antes, si votan todos
             {progreso && <> ({progreso.votaron} de {progreso.total} ya votaron)</>}.
           </div>
         )}

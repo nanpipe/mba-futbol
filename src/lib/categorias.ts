@@ -27,6 +27,11 @@ export const DEFAULT_BADGES: Badge[] = [
   { id: 'discutidor',   emoji: '🗣️', nombre: 'Más Discutidor',     signo: 'negativo' },
 ]
 
+/** Sale de contar asistencias, nunca del voto: por eso no va en la lista de fábrica. */
+export const ASISTIDOR: Badge = { id: 'asistidor', emoji: '👟', nombre: 'Mejor Asistidor', signo: 'positivo' }
+/** Los que reparte la cuenta de goles cuando el club la lleva. */
+export const esPorGoles = (id: string) => id === 'goleador' || id === ASISTIDOR.id
+
 const VALID_SIGNOS = new Set<BadgeSigno>(['positivo', 'negativo', 'neutral'])
 
 export interface BadgeAgrupado {

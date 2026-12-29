@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
-import { safeError, isString } from '@/lib/validation'
+import { safeError, isString, isIntInRange } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 import { isPosicion } from '@/lib/posiciones'
 import { getClientIp } from '@/lib/rateLimit'
@@ -21,7 +21,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'JSON inválido' }, { status: 400 })
   }
 
-  const { avatar_url, posicion, posiciones, username } = body
+  const { avatar_url, posicion, posiciones, username, numero } = body
   const clientIp = getClientIp(req)
   const ip = clientIp === 'unknown' ? null : clientIp
   const updates: Record<string, unknown> = {}
@@ -69,6 +69,14 @@ export async function PATCH(req: NextRequest) {
     }
     updates.posicion = posicion
     updates.posiciones = [posicion]
+  }
+
+  // ── Número de camiseta (null lo quita) ─────────────────────────────────────
+  if (numero !== undefined) {
+    if (numero !== null && !(typeof numero === 'number' && isIntInRange(numero, 0, 99))) {
+      return NextResponse.json({ error: 'El número va de 0 a 99.' }, { status: 400 })
+    }
+    updates.numero = numero
   }
 
   // ── Avatar URL ────────────────────────────────────────────────────────────

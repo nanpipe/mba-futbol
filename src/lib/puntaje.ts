@@ -22,12 +22,13 @@ export const STEP = 0.02
 // reconocimiento + un escalón de pulgares, que es un partidazo, y sigue sin
 // haber forma de saltar medio punto en una fecha.
 export const CAP_NORMAL = 0.075
-// El minitorneo reparte más señales (tres equipos, más reconocimientos), así
+// El minitorneo reparte más señales (tres equipos o más, más reconocimientos), así
 // que su tope va al doble.
 export const CAP_MINI = 0.15
 export const MIN_RATING = 1.0
 export const MAX_RATING = 5.0
-export const BASE_RATING = 3.0
+/** Con cuánto arranca cada temporada, y quien llega nuevo. */
+export const BASE_RATING = 2.5
 
 export type Resultado = 'ganó' | 'perdió' | 'empató'
 

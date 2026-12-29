@@ -138,7 +138,7 @@ Todas las claves se guardan en `app_settings` (salvo nombre y ciudad). "Sin guar
 | `usar_votacion` | Evaluar y votar reconocimientos | `api/evaluaciones/route.ts:132,295,445,488`; `lib/partidoCierre.ts:41`; cron `:293,449`; `api/admin/route.ts:50`; `app/page.tsx:789,845`; `perfil`, `CierrePartidoCard`, `TabEquipos`, `TabHistorial`, `MatchResultCard` | Prendido | Prendido | Lo ya ganado se oculta, no se borra |
 | `usar_pulgares` | Pulgar arriba o abajo | `api/evaluaciones/route.ts:279,370`; `TabAjustes.tsx` | Prendido | Apagado | `lib/rating.ts` no consulta la clave: un recálculo sigue contando los pulgares viejos |
 | `usar_rating` | Calcular y mostrar el puntaje | `lib/rating.ts:108,350`; `api/puntaje/route.ts:29`; `api/historial/route.ts:93`; `api/admin/route.ts:51`; `api/evaluaciones/route.ts:280`; `MenuInferior.tsx:25`; `perfil`, panel, `MatchResultCard`, `notifyBadge.ts:74` | Prendido | Prendido | Apagado, `revertMatchRatings` tampoco revierte |
-| `usar_minitorneo` | Partidos de tres equipos | `api/admin/route.ts:964`; cron `:171,186`; `TabPartidos.tsx:135,900` | Prendido | Apagado | La recurrencia convierte la plantilla en partido normal pero conserva sus cupos de minitorneo |
+| `usar_minitorneo` | Tres equipos o más, por puntos | `api/admin/route.ts:964`; cron `:171,186`; `TabPartidos.tsx:135,900` | Prendido | Apagado | La recurrencia convierte la plantilla en partido normal pero conserva sus cupos de minitorneo |
 | `usar_uniforme` → "Exigir uniforme propio" | Regla propia | `api/inscripciones` | Prendido | Apagado | Lo normal es que la cancha preste petos |
 | `usar_faltas` | Regla propia: faltar seguido baja el puntaje | `lib/faltas.ts` | Prendido | Apagado | — |
 
@@ -160,7 +160,7 @@ Lo marca un admin en la ficha de cada jugador, también a otros admins y superad
 | `hora_promo_invitados` | Admin | Hora de promoción de invitados | cron `:800`; `app/page.tsx:531,779`; `api/club` | 2:00 PM | Texto inválido cae en 2 PM sin avisar |
 | `ubicaciones` | Admin | Una cancha por línea | `TabPartidos.tsx:132-133` | Cancha fija solo para el club original; vacío en otros | La recurrencia usa el lugar guardado en la plantilla |
 | `cupos_default` | Superadmin | Cupos partido normal | `TabPartidos.tsx:138` | 14 | Fuera de 2-40 se acepta al guardar y falla al crear partido (`route.ts:954`) |
-| `cupos_minitorneo` | Superadmin | Cupos minitorneo | `TabPartidos.tsx:139` | 21 | Igual |
+| `equipos_minitorneo`, `jugadores_minitorneo` | Superadmin | Equipos por minitorneo (3 a 6) y jugadores por equipo | `TabPartidos.tsx` | 3 y 7 | Igual; solo salen con `usar_minitorneo` |
 | `max_invitados` | Superadmin | Invitados por jugador | `api/invitados/route.ts:29`; `api/club` → `app/page.tsx:551` | 3 | **Con 0 el inicio muestra 3** (`parseInt(...) \|\| 3`); el servidor sí aplica 0 |
 | `hora_partido_default` | Superadmin | Hora de partido | `TabPartidos.tsx:140` | 19:00 | Sin validar formato |
 | `hora_apertura_default` | Superadmin | Hora de apertura | `TabPartidos.tsx:141` | 10:00 | Sin validar formato |

@@ -3,14 +3,15 @@
 import { moduloActivo } from '@/lib/modulos'
 import { useClub } from '@/hooks/useClub'
 import { useCallback, useEffect, useState } from 'react'
-import { GolesPartido } from '@/components/admin/GolesPartido'
+import { GolesPartido, type ListaGoles } from '@/components/admin/GolesPartido'
 import { RecorteFotoModal } from '@/components/admin/RecorteFotoModal'
-import { CamisetaEquipo, Icono } from '@/components/Icono'
+import { CamposMarcador, cuerpoMarcador, marcadorCompleto, marcadorDe } from '@/components/admin/CamposMarcador'
+import { Icono } from '@/components/Icono'
 
 // "¿Se jugó el partido?" — shown to admins one hour after kickoff, on the home
-// screen and at the top of the admin panel, until the match has an answer and
-// a score. One place for the whole close-out: played or not, score, photo.
-// Answering "Sí" opens the evaluaciones immediately.
+// screen and at the top of the admin panel, until the match is complete. One
+// place for the whole close-out: played or not, score, goals, photo. The
+// server opens the votación by itself once all of it is in.
 
 interface PartidoCierre {
   id: string
@@ -20,7 +21,11 @@ interface PartidoCierre {
   jugado: boolean | null
   resultado: string | null
   foto_url: string | null
-  evaluaciones_abiertas: boolean
+  goles_a: number | null
+  goles_b: number | null
+  puntos: number[] | null
+  colores: string[]
+  evaluaciones_ya_abiertas: boolean
 }
 
 interface Pendiente {
@@ -43,19 +48,13 @@ async function postAdmin(payload: Record<string, unknown>): Promise<{ ok: boolea
   }
 }
 
-const scoreInput: React.CSSProperties = { width: '4rem', padding: '8px 10px', textAlign: 'center', fontSize: 22, fontWeight: 700 }
-const scoreLabel: React.CSSProperties = { fontSize: 13, color: 'var(--text-dim)', marginBottom: 4 }
-
 export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
   const ajustes = useClub().settings
   const conVotacion = moduloActivo(ajustes, 'usar_votacion')
-  const [golesDe, setGolesDe] = useState<string | null>(null)
+  const conGoles = moduloActivo(ajustes, 'usar_goles')
+  const [goles, setGoles] = useState<ListaGoles | null>(null)
   const [pendiente, setPendiente] = useState<Pendiente | null>(null)
-  const [golesA, setGolesA] = useState('')
-  const [golesB, setGolesB] = useState('')
-  const [ptsB, setPtsB] = useState('')
-  const [ptsN, setPtsN] = useState('')
-  const [ptsM, setPtsM] = useState('')
+  const [valores, setValores] = useState<string[]>([])
   const [foto, setFoto] = useState<File | null>(null)
   // El archivo recién elegido, esperando que el admin lo encuadre. `foto` es
   // el resultado ya recortado y comprimido, que es lo único que se sube.
@@ -71,6 +70,9 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
       if (!res.ok) { setPendiente(null); return }
       const data = await res.json()
       setPendiente(data.partido ? data as Pendiente : null)
+      // Si ya hay marcador y solo falta la foto, no se vuelve a escribir.
+      const p = data.partido as PartidoCierre | null
+      setValores(p ? marcadorDe(p) : [])
     } catch {
       setPendiente(null)
     }
@@ -92,7 +94,6 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
         background: 'var(--pos-soft)', border: '1px solid var(--pos-line)', color: 'var(--pos)', lineHeight: 1.5,
       }}>
         {hecho}
-        {golesDe && <div style={{ color: 'var(--text)', marginTop: 16 }}><GolesPartido partidoId={golesDe} /></div>}
       </div>
     )
   }
@@ -103,6 +104,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
   const esMini = p.tipo === 'minitorneo'
   const yaJugado = p.jugado === true
   const lleno = pendiente.confirmados >= pendiente.auto_jugado_min
+  const repartir = conGoles && !esMini && marcadorCompleto(valores)
   const fechaTxt = new Date(p.fecha + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
 
   const responderSi = async () => {
@@ -127,8 +129,7 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
   }
 
   const guardarResultado = async () => {
-    const completo = esMini ? [ptsB, ptsN, ptsM].every(v => v !== '') : golesA !== '' && golesB !== ''
-    if (!completo) { setError('Pon el marcador de todos los equipos.'); return }
+    if (!marcadorCompleto(valores)) { setError('Pon el marcador de todos los equipos.'); return }
     setSaving(true)
     setError('')
     try {
@@ -147,12 +148,10 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
         accion: 'cerrar_partido',
         partido_id: p.id,
         jugado: true,
-        ...(esMini
-          ? { puntos_blanco: ptsB, puntos_negro: ptsN, puntos_morado: ptsM }
-          : { goles_a: golesA, goles_b: golesB }),
+        ...cuerpoMarcador(p.tipo, valores),
+        ...(repartir && goles ? { goles } : {}),
       })
       if (!r.ok) { setError(r.error ?? 'No se pudo guardar.'); return }
-      if (!esMini && moduloActivo(ajustes, 'usar_goles')) setGolesDe(p.id)
       setHecho(r.mensaje ?? 'Resultado guardado.')
       onDone?.()
     } finally {
@@ -168,12 +167,11 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
         <span style={{ fontSize: 18, lineHeight: 1 }}><Icono n={yaJugado ? 'listo' : 'balon'} size={24} /></span>
         <div className="mono" style={{ fontSize: 13, color: 'var(--amber)' }}>
-          {yaJugado ? 'Partido jugado — falta el marcador' : '¿Se jugó el partido?'}
+          {yaJugado ? 'Partido jugado: cierra los datos' : '¿Se jugó el partido?'}
         </div>
       </div>
       <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16, lineHeight: 1.6 }}>
         {p.dia_semana} {fechaTxt} · {pendiente.confirmados} confirmados
-        {yaJugado && p.evaluaciones_abiertas && <span style={{ color: 'var(--mini)' }}> · votaciones abiertas</span>}
       </div>
 
       {!yaJugado ? (
@@ -197,38 +195,14 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
             </button>
           </div>
           <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.5 }}>
-            {conVotacion ? '"Sí" abre las votaciones y avisa a los confirmados.' : '"Sí" cierra el partido.'}
+            {`Sigue el marcador${conGoles && !esMini ? ', los goles' : ''} y la foto.${conVotacion ? ' Al guardar todo se abre la votación sola.' : ''}`}
           </div>
         </>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Score */}
-          {esMini ? (
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              {([
-                { color: 'blanco', label: 'Blancos', val: ptsB, set: setPtsB },
-                { color: 'negro', label: 'Negros', val: ptsN, set: setPtsN },
-                { color: 'morado', label: 'Morados', val: ptsM, set: setPtsM },
-              ] as { color: 'blanco' | 'negro' | 'morado'; label: string; val: string; set: (v: string) => void }[]).map(({ color, label, val, set }) => (
-                <div key={label}>
-                  <div className="mono" style={scoreLabel}><CamisetaEquipo color={color} /> {label}</div>
-                  <input type="number" inputMode="numeric" min="0" max="99" value={val} onChange={e => set(e.target.value)} style={scoreInput} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div>
-                <div className="mono" style={scoreLabel}><CamisetaEquipo color="blanco" /> Blancos</div>
-                <input type="number" inputMode="numeric" min="0" max="99" value={golesA} onChange={e => setGolesA(e.target.value)} style={scoreInput} />
-              </div>
-              <div className="mono" style={{ fontSize: 20, color: 'var(--text-dim)', paddingBottom: 8 }}>–</div>
-              <div>
-                <div className="mono" style={scoreLabel}><CamisetaEquipo color="negro" /> Negros</div>
-                <input type="number" inputMode="numeric" min="0" max="99" value={golesB} onChange={e => setGolesB(e.target.value)} style={scoreInput} />
-              </div>
-            </div>
-          )}
+          <CamposMarcador colores={p.colores} valores={valores} onChange={setValores} />
+
+          {repartir && <GolesPartido partidoId={p.id} total={Number(valores[0]) + Number(valores[1])} onCambio={setGoles} />}
 
           {/* Photo */}
           <div>
@@ -258,6 +232,10 @@ export function CierrePartidoCard({ onDone }: { onDone?: () => void }) {
               />
             </label>
           </div>
+
+          {conVotacion && !p.evaluaciones_ya_abiertas && !foto && !p.foto_url && (
+            <div style={{ fontSize: 14, color: 'var(--amber)', lineHeight: 1.5 }}>Sin foto se guarda igual, pero la votación no se abre hasta que la subas.</div>
+          )}
 
           {porRecortar && (
             <RecorteFotoModal

@@ -3,6 +3,7 @@
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { lineasDe, titularesDe } from '@/lib/formacion'
 import type { JugadorEquipo } from '@/types/admin'
+import { COLORES_CAMISETA, esColorCamiseta } from '@/lib/camiseta'
 
 export interface EquipoCancha {
   color: string
@@ -55,8 +56,8 @@ export function Cancha({ equipos, yoId, elegido, onTocar }: {
           )
           const resalta = j.id === elegido || j.id === yoId
           const ficha = <>
-            <span style={{ borderRadius: '50%', padding: 2, transition: 'background 0.25s', background: resalta ? 'var(--primary)' : e.color === 'blanco' ? '#fff' : '#000', boxShadow: j.id === elegido ? '0 0 0 5px var(--primary)' : e.color === 'negro' && !resalta ? '0 0 0 1px var(--text-muted)' : undefined }}>
-              <PlayerAvatar url={j.avatar_url} username={j.username} size={40} borderColor="transparent" />
+            <span style={{ borderRadius: '50%', padding: 3, transition: 'background 0.25s', background: resalta ? 'var(--primary)' : esColorCamiseta(e.color) ? COLORES_CAMISETA[e.color] : 'var(--border)', boxShadow: j.id === elegido ? '0 0 0 5px var(--primary)' : e.color === 'negro' && !resalta ? '0 0 0 1px var(--text-muted)' : undefined }}>
+              <PlayerAvatar url={j.avatar_url} username={j.username} numero={j.numero} size={38} borderColor="transparent" />
             </span>
             {nombre}
           </>

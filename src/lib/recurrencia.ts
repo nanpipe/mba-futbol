@@ -19,6 +19,9 @@
 // correr cada minuto sin duplicar nada, y un partido que el admin borre no
 // vuelve a aparecer solo — que es justo lo que uno espera al borrarlo.
 
+import { MAX_TITULARES } from '@/lib/formacion'
+import { leerColores, MAX_EQUIPOS } from '@/lib/camiseta'
+
 export const RECURRENCIA_KEY = 'partidos_recurrentes'
 
 /** Cuántos partidos de cada serie se mantienen creados por delante. */
@@ -38,6 +41,9 @@ export interface PlantillaRecurrente {
   cupos: number
   tipo: 'normal' | 'minitorneo'
   lugar: string
+  /** Faltan en las series de antes de 2027: valen los de la base. */
+  colores?: string[]
+  camiseta_propia?: boolean
   /** YYYY-MM-DD del primer partido de la serie. */
   desde: string
   /** YYYY-MM-DD del último partido que ya generó. */
@@ -86,16 +92,20 @@ export function parsePlantillas(value: unknown): PlantillaRecurrente[] {
     const dias_antes = Number(r.dias_antes)
     if (!id || vistos.has(id) || !desde) continue
     if (!Number.isInteger(dia) || dia < 0 || dia > 6) continue
-    if (!Number.isInteger(cupos) || cupos < 2 || cupos > 40) continue
+    if (!Number.isInteger(cupos) || cupos < 2 || cupos > MAX_EQUIPOS * MAX_TITULARES) continue
     if (!Number.isInteger(dias_antes) || dias_antes < 0 || dias_antes > 14) continue
     const hora = typeof r.hora === 'string' && HORA_RE.test(r.hora) ? r.hora : '19:00:00'
     const hora_apertura = typeof r.hora_apertura === 'string' && HORA_RE.test(r.hora_apertura) ? r.hora_apertura : '10:00:00'
+    const tipo = r.tipo === 'minitorneo' ? 'minitorneo' : 'normal'
+    const colores = leerColores(r.colores, tipo === 'minitorneo')
     vistos.add(id)
     out.push({
       id, dia, hora, hora_apertura, dias_antes, cupos,
-      tipo: r.tipo === 'minitorneo' ? 'minitorneo' : 'normal',
+      tipo,
       lugar: typeof r.lugar === 'string' ? r.lugar.trim().slice(0, 120) : '',
       desde, creado_hasta,
+      ...(colores ? { colores } : {}),
+      ...(r.camiseta_propia === true ? { camiseta_propia: true } : {}),
     })
   }
   return out.slice(0, MAX_PLANTILLAS)

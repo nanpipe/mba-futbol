@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { fechaColombia } from '@/lib/promoHora'
 
 // ── Quórum de reconocimientos ────────────────────────────────────────────────
 // Un reconocimiento solo se asigna si la votación tuvo respaldo suficiente.
@@ -258,16 +259,21 @@ export function explicarSinAsignar(d: DecisionCategoria, votantes: number, q: Qu
  * tenía fresco. El recordatorio se movió en consecuencia a las 10 PM del mismo
  * día, dos horas después de que abren.
  *
- * Devuelve el último día en que se puede votar (el del partido) y el día en que
+ * Desde 2027 la votación abre cuando llega la foto, que puede ser al otro día: el
+ * plazo cuenta desde que abrió. Si abre pasadas las 10 PM quedarían menos de dos
+ * horas, así que va hasta la noche siguiente.
+ *
+ * Devuelve el último día en que se puede votar y el día en que
  * el cron cierra. En UTC porque `partidos.fecha` es un DATE sin zona:
  * construirlo en local correría un día según dónde esté quien mire.
  */
-export function cierreAutomatico(fechaPartido: string): { ultimoDia: string; cierra: string } | null {
+export function cierreAutomatico(fechaPartido: string, abrio?: string | null): { ultimoDia: string; cierra: string } | null {
   if (!FECHA_RE.test(fechaPartido)) return null
-  const base = new Date(`${fechaPartido}T00:00:00Z`)
+  const ultimoDia = abrio ? fechaColombia(new Date(new Date(abrio).getTime() + 2 * 3600000)) : fechaPartido
+  const base = new Date(`${ultimoDia}T00:00:00Z`)
   if (Number.isNaN(base.getTime())) return null
   const iso = (d: Date) => d.toISOString().slice(0, 10)
-  return { ultimoDia: fechaPartido, cierra: iso(new Date(base.getTime() + 86400000)) }
+  return { ultimoDia, cierra: iso(new Date(base.getTime() + 86400000)) }
 }
 
 /** Hora de Colombia a la que sale el recordatorio, el mismo día del partido. */

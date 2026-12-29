@@ -5,6 +5,9 @@ import { miembroActual } from '@/lib/miembro'
 import { getClubBadges } from '@/lib/categorias'
 import { getQuorum, getThumbsPaso, getCastigoNoVotar } from '@/lib/reconocimientos'
 import { getFaltasGap } from '@/lib/faltas'
+import { temporadaDesde } from '@/lib/temporada'
+import { conAutomaticos } from '@/lib/goles'
+import { esPorGoles } from '@/lib/categorias'
 import { STEP, CAP_NORMAL, CAP_MINI, MIN_RATING, MAX_RATING, BASE_RATING } from '@/lib/puntaje'
 
 export const dynamic = 'force-dynamic'
@@ -28,17 +31,19 @@ export async function GET(req: NextRequest) {
   const admin = createAdminClient()
   if (!(await moduloActivoClub(admin, clubId, 'usar_rating'))) return moduloApagado()
 
+  const temporada = await temporadaDesde(admin, clubId) ?? '1970-01-01'
+  const [conGoles, conVotacion] = await Promise.all([moduloActivoClub(admin, clubId, 'usar_goles'), moduloActivoClub(admin, clubId, 'usar_votacion')])
+
   // La tabla del club y mis últimos diez movimientos (del más viejo al más nuevo).
   const [{ data: perfiles }, { data: eventos }] = await Promise.all([
-    admin.from('profiles').select('id, username, avatar_url, habilidad')
+    admin.from('profiles').select('id, username, avatar_url, numero, habilidad')
       .eq('club_id', clubId).eq('aprobado', true).eq('baneado', false)
       .order('habilidad', { ascending: false }).order('username'),
     admin.from('rating_events').select('delta, rating_after, partidos!inner(fecha)')
-      .eq('club_id', clubId).eq('player_id', yo.id),
-
+      .eq('club_id', clubId).eq('player_id', yo.id).gte('partidos.fecha', temporada),
   ])
-  const filas = ((perfiles ?? []) as { id: string; username: string; avatar_url: string | null; habilidad: number | null }[])
-    .map(p => ({ id: p.id, username: p.username, avatar_url: p.avatar_url, puntaje: p.habilidad ?? BASE_RATING }))
+  const filas = ((perfiles ?? []) as { id: string; username: string; avatar_url: string | null; numero: number | null; habilidad: number | null }[])
+    .map(p => ({ id: p.id, username: p.username, avatar_url: p.avatar_url, numero: p.numero, puntaje: p.habilidad ?? BASE_RATING }))
   // Quien va empatado comparte puesto: 1, 2, 2, 4.
   const tabla = filas.map(f => ({ ...f, puesto: 1 + filas.filter(o => o.puntaje > f.puntaje).length }))
   const mios = ((eventos ?? []) as unknown as { delta: number | string; rating_after: number | string; partidos: { fecha: string } }[])
@@ -66,11 +71,11 @@ export async function GET(req: NextRequest) {
       thumbsPaso,
       faltasGap,
     },
-    castigo,
+    castigo: { ...castigo, activo: castigo.activo && conVotacion },
     quorum,
     // Solo los que mueven el puntaje: un reconocimiento neutral no entra en la
     // cuenta y ponerlo en el simulador haría creer que sí.
-    badges: badges.filter(b => b.signo !== 'neutral'),
+    badges: (conGoles ? conAutomaticos(badges) : badges).filter(b => b.signo !== 'neutral' && (conVotacion || (conGoles && esPorGoles(b.id)))),
     mi_puntaje: filas.find(f => f.id === yo.id)?.puntaje ?? BASE_RATING,
     mi_id: yo.id,
     tabla,

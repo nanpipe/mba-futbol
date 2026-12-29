@@ -31,8 +31,7 @@ export interface PlanAlineacion {
   sueltos: { username: string; equipo_id: string; color: string }[]
 }
 
-const COLOR_LABEL: Record<string, string> = { blanco: 'Blanco', negro: 'Negro', morado: 'Morado' }
-export const nombreColor = (c: string | null) => (c && COLOR_LABEL[c]) || 'su equipo'
+export const nombreColor = (c: string | null) => (c ? c[0].toUpperCase() + c.slice(1) : 'su equipo')
 
 /**
  * Calcula qué cambiar. Pura: no toca la base, así se puede probar sola.

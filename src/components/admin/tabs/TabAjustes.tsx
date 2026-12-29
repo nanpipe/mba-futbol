@@ -1,6 +1,7 @@
 'use client'
 
 import { useClub, refrescarClub } from '@/hooks/useClub'
+import { BASE_RATING } from '@/lib/puntaje'
 import { FONDO_CONFIG } from '@/lib/fondoConfig'
 import { MODULOS, moduloActivo, type ModuloKey } from '@/lib/modulos'
 import { MBAFC_CLUB_ID } from '@/lib/club'
@@ -190,7 +191,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
     // El diff es lo único que importa de verdad acá.
     const antesPorNombre = new Map(antes.map(a => [a.username, a.rating]))
     const cambios = despues
-      .map(d => ({ username: d.username, antes: antesPorNombre.get(d.username) ?? 3, despues: d.rating }))
+      .map(d => ({ username: d.username, antes: antesPorNombre.get(d.username) ?? BASE_RATING, despues: d.rating }))
       .filter(c => c.antes !== c.despues)
       .map(c => ({ ...c, delta: Math.round((c.despues - c.antes) * 1000) / 1000 }))
       .sort((a, b) => b.delta - a.delta)
@@ -248,7 +249,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
 
   const modulos = (regla: boolean) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {MODULOS.filter(m => ('regla' in m) === regla).map(m => interruptor(m.key, m.nombre, m.descripcion, on(m.key)))}
+      {MODULOS.filter(m => ('regla' in m) === regla && (!('requiere' in m) || on(m.requiere))).map(m => interruptor(m.key, m.nombre, m.descripcion, on(m.key)))}
     </div>
   )
 
@@ -301,7 +302,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             {isSuperAdmin && (
               <Bloque titulo="Cupos y horarios" icono="reloj">
                 <Nota>Lo que sale puesto al crear un partido. En cada uno se puede cambiar.</Nota>
-                {campos(GAME_CONFIG.filter(c => (c.key !== 'cupos_minitorneo' || on('usar_minitorneo')) && (c.key !== 'max_invitados' || on('usar_invitados'))))}
+                {campos(GAME_CONFIG.filter(c => !('modulo' in c) || on(c.modulo)))}
               </Bloque>
             )}
 
@@ -336,7 +337,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
               </>
             )}
 
-            {on('usar_votacion') && on('usar_pulgares') && (
+            {on('usar_pulgares') && (
               <Bloque titulo="Pulgares" icono="pulgar">
                 <Nota>Mueven el puntaje por grupos, no de a uno. Los de arriba y los de abajo cuentan por separado.</Nota>
                 {campos(THUMBS_CONFIG)}
@@ -347,7 +348,7 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
               <Bloque titulo="Nombres según el puntaje" icono="estrella"><TiersEditor tiers={tiers} onChange={setTiers} /></Bloque>
             )}
 
-            {on('usar_rating') && on('usar_faltas') && (
+            {on('usar_faltas') && (
               <Bloque titulo="Faltas" icono="baja">
                 <Nota>Jugar, quedar en espera o una ausencia marcada por un admin devuelven la cuenta a cero.</Nota>
                 {campos(FALTAS_CONFIG)}
@@ -375,9 +376,9 @@ export function TabAjustes({ active, isSuperAdmin = false }: Props) {
             {isSuperAdmin && on('usar_rating') && (
               <Bloque titulo="Recalcular puntajes" icono="recargar">
                 <Nota>
-                  Rehace el puntaje de todo el club, partido por partido, con las reglas de hoy. Úsalo solo si
+                  Rehace el puntaje de este año, partido por partido, con las reglas de hoy. Úsalo solo si
                   cambiaste una regla y quieres que valga hacia atrás: los números de todos van a cambiar.
-                  Quien esté suspendido o sin aprobar queda en 3.00.
+                  Quien esté suspendido o sin aprobar queda en {BASE_RATING.toFixed(2)}.
                 </Nota>
                 <button onClick={recalcular} disabled={recalculando} className="btn btn-ghost">
                   {recalculando ? 'Recalculando...' : <><Icono n="recargar" /> Recalcular todo</>}

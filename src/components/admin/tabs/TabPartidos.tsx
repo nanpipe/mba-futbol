@@ -20,7 +20,11 @@ import {
 import {
   parsePlantillas, plantillaDe, nombreDia, diaDeFecha, DIAS_SEMANA, SEMANAS_ADELANTE,
 } from '@/lib/recurrencia'
-import { Icono } from '@/components/Icono'
+import { CamisetaEquipo, Icono } from '@/components/Icono'
+import { coloresBase, MAX_EQUIPOS, MIN_EQUIPOS_MINI } from '@/lib/camiseta'
+import { MAX_TITULARES } from '@/lib/formacion'
+import { Contador } from '@/components/Contador'
+import { nombreColor } from '@/lib/planAlineacion'
 
 /** Venue selector: saved list + "Otro…" free text. */
 function LugarPicker({ ubicaciones, value, custom, onValue, onCustom }: {
@@ -149,7 +153,6 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
   const eligeCamiseta = !moduloActivo(ajustes, 'usar_uniforme')
 
   const defCupos = () => String(gameNumber(gameCfg, 'cupos_default'))
-  const defCuposMini = () => String(gameNumber(gameCfg, 'cupos_minitorneo'))
   const defHora = () => gameString(gameCfg, 'hora_partido_default')
   const defHoraApertura = () => gameString(gameCfg, 'hora_apertura_default')
   const defDiasAntes = () => String(gameNumber(gameCfg, 'dias_antes_default'))
@@ -166,6 +169,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
   const [nuevoLugar, setNuevoLugar] = useState('')
   const [lugarCustom, setLugarCustom] = useState(false)
   const [camisetaPropia, setCamisetaPropia] = useState(false)
+  const [colores, setColores] = useState(['blanco', 'negro'])
   const [repetirSemanal, setRepetirSemanal] = useState(false)
   const [notifAperturaAt, setNotifAperturaAt] = useState('')
   const [notifRecordatorioAt, setNotifRecordatorioAt] = useState('')
@@ -292,6 +296,39 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
   const fechasOcupadas = new Set(partidos.map(x => x.fecha))
   const primeraOcupada = !!nuevaFecha && fechasOcupadas.has(nuevaFecha)
 
+  const esMini = nuevoTipo === 'minitorneo'
+  const porEquipo = Math.max(1, Math.round((Number(nuevosCupos) || 0) / colores.length))
+  const ponerMini = (equipos: number, jugadores: number) => {
+    setColores(cs => [...cs, ...coloresBase(99).filter(c => !cs.includes(c))].slice(0, equipos))
+    setNuevosCupos(String(equipos * jugadores))
+  }
+  const eligeEquipos = esMini && (
+    <div>
+      <FormLabel label="Equipos y cupos" />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Contador label="Equipos" de="equipos" min={MIN_EQUIPOS_MINI} max={MAX_EQUIPOS} valor={colores.length} set={n => ponerMini(n, porEquipo)} />
+        <Contador label="Jugadores por equipo" de="jugadores por equipo" min={3} max={MAX_TITULARES} valor={porEquipo} set={n => ponerMini(colores.length, n)} />
+      </div>
+      <div key={nuevosCupos} className="salta" style={{ fontWeight: 700, marginTop: 8 }}>{nuevosCupos} cupos en total</div>
+    </div>
+  )
+  const eligeColores = (
+    <div className="form-2col">
+      {colores.map((c, i) => (
+        <div key={i} style={{ minWidth: 0 }}>
+          <label htmlFor={`color-${i}`} className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
+            <CamisetaEquipo color={c} /> Equipo {i + 1}
+          </label>
+          {/* Escoger el de otro equipo los intercambia: nunca quedan iguales. */}
+          <select id={`color-${i}`} value={c}
+            onChange={e => { const n = e.target.value; setColores(cs => cs.map((x, k) => (k === i ? n : x === n ? cs[i] : x))) }}>
+            {coloresBase(99).map(o => <option key={o} value={o}>{nombreColor(o)}</option>)}
+          </select>
+        </div>
+      ))}
+    </div>
+  )
+
   const casillaCamiseta = (
     <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, cursor: 'pointer' }}>
       <input type="checkbox" checked={camisetaPropia} onChange={e => setCamisetaPropia(e.target.checked)}
@@ -314,6 +351,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
       tipo: nuevoTipo,
       lugar: nuevoLugar.trim(),
       camiseta_propia: camisetaPropia,
+      colores,
       notif_apertura_at: notifAperturaAt ? new Date(notifAperturaAt).toISOString() : '',
       notif_recordatorio_at: notifRecordatorioAt ? new Date(notifRecordatorioAt).toISOString() : '',
       // Como el resto del formulario, va en texto: `AdminAction` manda
@@ -359,6 +397,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
     const lug = p.lugar ?? ''
     setNuevoLugar(lug)
     setCamisetaPropia(p.camiseta_propia ?? false)
+    setColores(p.colores)
     setLugarCustom(!!lug && !ubicaciones.includes(lug))
   }
 
@@ -373,6 +412,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
       dias_antes_apertura: nuevosDiasAntes,
       lugar: nuevoLugar.trim(),
       ...(camisetaPropia !== (editPartidoModal.camiseta_propia ?? false) ? { camiseta_propia: camisetaPropia } : {}),
+      colores,
     })
     if (ok) {
       setEditPartidoModal(null)
@@ -597,6 +637,8 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
                 setNuevosDiasAntes(defDiasAntes())
                 setNuevoLugar(defLugar())
                 setCamisetaPropia(false)
+                setNuevoTipo('normal')
+                setColores(coloresBase(2))
                 setLugarCustom(false)
                 setCrearModal(true)
               }}
@@ -924,7 +966,11 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
                   {(['normal', 'minitorneo'] as const).map(t => (
                     <button
                       key={t}
-                      onClick={() => { setNuevoTipo(t); setNuevosCupos(t === 'minitorneo' ? defCuposMini() : defCupos()) }}
+                      onClick={() => {
+                        setNuevoTipo(t)
+                        if (t === 'minitorneo') ponerMini(gameNumber(gameCfg, 'equipos_minitorneo'), gameNumber(gameCfg, 'jugadores_minitorneo'))
+                        else { setColores(coloresBase(2)); setNuevosCupos(defCupos()) }
+                      }}
                       className="btn btn-ghost mono"
                       style={{
                         flex: 1, fontSize: 13, padding: '8px',
@@ -962,13 +1008,14 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
                   <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>días previos al partido</div>
                 </div>
               </div>
-              <div>
-                <label className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>
-                  Cupos {nuevoTipo === 'minitorneo' && <span style={{ color: 'var(--mini)' }}>(3 × 7)</span>}
-                </label>
-                <input type="number" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
-              </div>
+              {eligeEquipos || (
+                <div>
+                  <FormLabel label="Cupos" />
+                  <input type="number" inputMode="numeric" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
+                </div>
+              )}
               <LugarPicker ubicaciones={ubicaciones} value={nuevoLugar} custom={lugarCustom} onValue={setNuevoLugar} onCustom={setLugarCustom} />
+              {eligeColores}
               {eligeCamiseta && casillaCamiseta}
               {/* Repetir semanal. El club juega los mismos días todas las
                   semanas y crearlos de a uno era la tarea manual que más se
@@ -1042,11 +1089,14 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
                   <input type="number" min="0" max="7" value={nuevosDiasAntes} onChange={e => setNuevosDiasAntes(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
                 </div>
               </div>
-              <div>
-                <FormLabel label="Cupos" />
-                <input type="number" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
-              </div>
+              {eligeEquipos || (
+                <div>
+                  <FormLabel label="Cupos" />
+                  <input type="number" inputMode="numeric" min="2" max="40" value={nuevosCupos} onChange={e => setNuevosCupos(e.target.value)} />
+                </div>
+              )}
               <LugarPicker ubicaciones={ubicaciones} value={nuevoLugar} custom={lugarCustom} onValue={setNuevoLugar} onCustom={setLugarCustom} />
+              {eligeColores}
               {eligeCamiseta && casillaCamiseta}
             </div>
             <ButtonGroup gap={12} marginTop={24}>

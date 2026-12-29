@@ -39,42 +39,47 @@ interface Datos {
   badges: Badge[]
   mi_puntaje: number
   mi_id: string
-  tabla: { id: string; username: string; avatar_url: string | null; puntaje: number; puesto: number }[]
+  tabla: { id: string; username: string; avatar_url: string | null; numero: number | null; puntaje: number; puesto: number }[]
   mios: { delta: number; puntaje: number }[]
 }
 
+type FilaGoles = { id: string; username: string; avatar_url: string | null; numero: number | null; goles: number; asistencias: number; puesto: number }
 interface Goleadores {
   anio: string
   mi_id: string
-  tabla: { id: string; username: string; avatar_url: string | null; goles: number; puesto: number }[]
+  tabla: FilaGoles[]
+  asistidores: FilaGoles[]
 }
 
 function TablaGoleadores() {
   const [d, setD] = useState<Goleadores | null>(null)
   const [error, setError] = useState(false)
+  const [que, setQue] = useState<'goles' | 'asistencias'>('goles')
   useEffect(() => {
     fetch('/api/goles').then(r => (r.ok ? r.json() : Promise.reject())).then(setD).catch(() => setError(true))
   }, [])
   if (error) return <div style={{ color: 'var(--amber)' }}>No se pudieron cargar los goleadores.</div>
   if (!d) return <LoadingSpinner text="Cargando..." />
+  const lista = que === 'goles' ? d.tabla : d.asistidores
   return (
     <div className="entra-der">
-      <h2 className="subtitulo" style={{ marginBottom: 12 }}>Goleadores {d.anio}</h2>
-      {d.tabla.length === 0 && <div style={{ color: 'var(--text-muted)' }}>Aún no hay goles anotados este año.</div>}
-      <div className="cascada">
-        {d.tabla.map(f => (
-          <Fila key={f.id} mio={f.id === d.mi_id} puesto={f.puesto} url={f.avatar_url} username={f.username} valor={String(f.goles)} />
+      <div style={{ marginBottom: 20 }}><Segmentado label="Qué contar" opciones={[['goles', 'Goles'], ['asistencias', 'Asistencias']]} valor={que} onChange={setQue} /></div>
+      <h2 className="subtitulo" style={{ marginBottom: 12 }}>{que === 'goles' ? 'Goleadores' : 'Asistidores'} {d.anio}</h2>
+      {lista.length === 0 && <div style={{ color: 'var(--text-muted)' }}>Aún no hay {que === 'goles' ? 'goles anotados' : 'asistencias anotadas'} este año.</div>}
+      <div key={que} className="cascada">
+        {lista.map(f => (
+          <Fila key={f.id} mio={f.id === d.mi_id} puesto={f.puesto} url={f.avatar_url} numero={f.numero} username={f.username} valor={String(f[que])} />
         ))}
       </div>
     </div>
   )
 }
 
-function Fila({ mio, puesto, url, username, valor }: { mio: boolean; puesto: number; url: string | null; username: string; valor: string }) {
+function Fila({ mio, puesto, url, numero, username, valor }: { mio: boolean; puesto: number; url: string | null; numero: number | null; username: string; valor: string }) {
   return (
     <div className="fila" style={mio ? { background: 'var(--primary)', color: 'var(--on-primary)', borderRadius: 16, border: 0, padding: '8px 12px', margin: '0 -12px', width: 'calc(100% + 24px)', fontWeight: 700 } : undefined}>
       <span className="mono" style={{ width: 28, fontWeight: 700, flexShrink: 0 }}>{puesto}</span>
-      <PlayerAvatar url={url} username={username} size={34} />
+      <PlayerAvatar url={url} username={username} numero={numero} size={34} />
       <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{username}</span>
       <span className="mono" style={{ fontWeight: 700 }}>{valor}</span>
     </div>
@@ -122,7 +127,10 @@ export default function PuntajePage() {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState('')
   const [vista, setVista] = useState<'tabla' | 'goles' | 'reglas'>('tabla')
-  const conGoles = moduloActivo(useClub().settings, 'usar_goles')
+  const ajustes = useClub().settings
+  const conGoles = moduloActivo(ajustes, 'usar_goles')
+  const conMini = moduloActivo(ajustes, 'usar_minitorneo')
+  const conPulgares = moduloActivo(ajustes, 'usar_pulgares')
 
   // ── Estado del simulador ──
   const [esMini, setEsMini] = useState(false)
@@ -229,7 +237,7 @@ export default function PuntajePage() {
             )}
             <div className="cascada">
             {datos.tabla.map(f => (
-              <Fila key={f.id} mio={f.id === datos.mi_id} puesto={f.puesto} url={f.avatar_url} username={f.username} valor={formatRating(f.puntaje)} />
+              <Fila key={f.id} mio={f.id === datos.mi_id} puesto={f.puesto} url={f.avatar_url} numero={f.numero} username={f.username} valor={formatRating(f.puntaje)} />
             ))}
             </div>
           </>
@@ -240,10 +248,10 @@ export default function PuntajePage() {
           <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             Todos arrancan en <strong style={{ color: 'var(--text)' }}>{BASE_RATING.toFixed(2)}</strong> y el número se mueve
             de a poquito: cada señal de un partido vale <strong style={{ color: 'var(--text)' }}>{paso}</strong>.
-            Sube y baja entre 1.00 y 5.00.
+            Sube y baja entre 1.00 y 5.00, y cada año se empieza de nuevo.
           </div>
           <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8 }}>
-            Se aplica una sola vez, cuando cierran las votaciones del partido. Antes de eso nada se mueve.
+            {castigoActivo || reglas.faltasGap > 0 ? 'Se aplica una sola vez, cuando cierran las votaciones del partido.' : 'Faltar no baja nada: solo cuenta lo que pasa en la cancha.'}
           </div>
         </div>
 
@@ -300,15 +308,15 @@ export default function PuntajePage() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ display: 'flex', gap: 6 }}>
+            {conMini && <div style={{ display: 'flex', gap: 6 }}>
               <Chip flex activo={!esMini} onClick={() => setEsMini(false)}>Partido normal</Chip>
               <Chip flex activo={esMini} color="var(--mini)" onClick={() => setEsMini(true)}><Icono n="trofeo" /> Minitorneo</Chip>
-            </div>
+            </div>}
 
-            <div style={{ display: 'flex', gap: 6 }}>
+            {reglas.faltasGap > 0 && <div style={{ display: 'flex', gap: 6 }}>
               <Chip flex activo={jugo} onClick={() => setJugo(true)}>Jugué</Chip>
               <Chip flex activo={!jugo} color="var(--amber)" onClick={() => setJugo(false)}>No me inscribí</Chip>
-            </div>
+            </div>}
 
             {jugo ? (
               <>
@@ -318,7 +326,7 @@ export default function PuntajePage() {
                   <Chip flex activo={resultado === 'perdió'} color={ROJO} onClick={() => setResultado('perdió')}>Perdí</Chip>
                 </div>
 
-                <div>
+                {badges.length > 0 && <div>
                   <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 8 }}>
                     Reconocimientos que te ganaste
                   </div>
@@ -334,9 +342,9 @@ export default function PuntajePage() {
                       </Chip>
                     ))}
                   </div>
-                </div>
+                </div>}
 
-                <div>
+                {conPulgares && <div>
                   <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 8 }}>
                     Pulgares que te dieron — cada {reglas.thumbsPaso} valen {paso}
                   </div>
@@ -344,7 +352,7 @@ export default function PuntajePage() {
                     <Contador valor={likes} set={setLikes} max={30} label="👍 a favor" />
                     <Contador valor={dislikes} set={setDislikes} max={30} label="👎 en contra" />
                   </div>
-                </div>
+                </div>}
 
                 {castigoActivo && (
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -369,13 +377,15 @@ export default function PuntajePage() {
             <Regla valor={0} texto="Jugar" detalle="Presentarse no suma por sí solo: el número mide cómo juegas, no cuántas veces apareciste." />
             <Regla valor={+STEP} texto="Ganar" detalle="El empate no mueve nada." />
             <Regla valor={-STEP} texto="Perder" />
-            <Regla valor={+STEP} texto="Cada reconocimiento bueno"
-              detalle={positivos.map(b => `${b.emoji} ${b.nombre}`).join(' · ')} />
-            <Regla valor={-STEP} texto="Cada reconocimiento malo"
-              detalle={negativos.map(b => `${b.emoji} ${b.nombre}`).join(' · ')} />
+            {positivos.length > 0 && <Regla valor={+STEP} texto="Cada reconocimiento bueno"
+              detalle={positivos.map(b => `${b.emoji} ${b.nombre}`).join(' · ')} />}
+            {negativos.length > 0 && <Regla valor={-STEP} texto="Cada reconocimiento malo"
+              detalle={negativos.map(b => `${b.emoji} ${b.nombre}`).join(' · ')} />}
+            {conPulgares && <>
             <Regla valor={+STEP} texto={`Cada ${reglas.thumbsPaso} 👍 que te den`}
               detalle={`Sueltos no mueven nada. Con ${reglas.thumbsPaso * 2} son dos escalones. Los 👍 y los 👎 se cuentan por separado, no se restan entre sí. Si votan menos de ${datos.quorum.minVotantes}, no cuentan: así nadie adivina quién votó.`} />
             <Regla valor={-STEP} texto={`Cada ${reglas.thumbsPaso} 👎 que te den`} />
+            </>}
             {castigoActivo && (
               <Regla valor={-STEP} texto="Jugar y no evaluar a nadie"
                 detalle={`Solo si la votación de ese partido se quedó corta (menos de ${datos.quorum.minVotantes} votantes). Si votó suficiente gente los reconocimientos se repartieron igual, y no se le cobra a nadie.`} />
@@ -388,8 +398,8 @@ export default function PuntajePage() {
 
           <div className="mono" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 12, lineHeight: 1.7, padding: '10px 12px', background: 'var(--bg-card)', borderRadius: 10, border: '1px solid var(--border)' }}>
             <strong style={{ color: 'var(--amber)' }}>Hay un tope por partido.</strong> Sumes lo que sumes, un partido
-            normal no te mueve más de <strong style={{ color: 'var(--text)' }}>±{CAP_NORMAL.toFixed(3)}</strong> y
-            un minitorneo más de <strong style={{ color: 'var(--text)' }}>±{CAP_MINI.toFixed(2)}</strong>.
+            normal no te mueve más de <strong style={{ color: 'var(--text)' }}>±{CAP_NORMAL.toFixed(3)}</strong>{conMini && <> y
+            un minitorneo más de <strong style={{ color: 'var(--text)' }}>±{CAP_MINI.toFixed(2)}</strong></>}.
             Nadie pega un salto en una sola fecha.
           </div>
         </Seccion>

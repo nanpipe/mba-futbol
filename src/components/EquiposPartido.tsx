@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useDeslizar } from '@/hooks/useDeslizar'
 import { Cancha, cabenLosDos, type EquipoCancha } from '@/components/Cancha'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
+import { CamisetaEquipo } from '@/components/Icono'
 import { Segmentado } from '@/components/Segmentado'
 import { titularesDe } from '@/lib/formacion'
 import { nombreColor } from '@/lib/planAlineacion'
@@ -50,11 +51,11 @@ export function EquiposPartido({ equipos, yoId, borrador }: {
           const lista = e.jugadores.slice(t)
           return (
             <div key={e.id}>
-              <h2 className="subtitulo" style={{ marginBottom: 6 }}>{conCancha ? `Banca de ${nombreColor(e.color)}` : nombreColor(e.color)}</h2>
+              <h2 className="subtitulo" style={{ marginBottom: 6 }}><CamisetaEquipo color={e.color} /> {conCancha ? `Banca de ${nombreColor(e.color)}` : nombreColor(e.color)}</h2>
               {lista.length === 0 && <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>{conCancha ? 'Sin suplentes: juegan todos.' : 'Todavía sin jugadores.'}</div>}
               {lista.map((j, i) => (
                 <div key={j.id} data-ficha={j.id} className="fila" style={j.id === yoId ? { color: 'var(--primary)' } : undefined}>
-                  <PlayerAvatar url={j.avatar_url} username={j.username} size={32} />
+                  <PlayerAvatar url={j.avatar_url} username={j.username} numero={j.numero} size={32} />
                   <span style={{ flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.id === yoId ? 'Tú' : j.username}</span>
                   {conCancha && <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>{i + 1}.º</span>}
                 </div>

@@ -1,6 +1,11 @@
 import { Resend } from 'resend'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
+const cliente = new Resend(process.env.RESEND_API_KEY)
+type Correo = { from: string; to: string; subject: string; html: string }
+/** Los jugadores de prueba (`…@demo.invalid`) no tienen buzón: escribirles gasta el cupo y daña la reputación del dominio. */
+const resend = {
+  emails: { send: async (c: Correo) => (c.to.endsWith('.invalid') ? { data: null, error: null } : cliente.emails.send(c)) },
+}
 // Fijo y no por variable: el dominio verificado en Resend es uno solo.
 const FROM = 'noreply@futbolmba.com'
 

@@ -108,9 +108,10 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261229_quitar_balanceador.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | Borra `player_knowledge`, `balancer_feedback`, `notif_digest`, `alineacion_votos`, 2 columnas de `partidos` y 5 funciones sin uso. Código primero; en producción solo cuando el rediseño esté en `main` |
 | `20261230_formacion.sql` | **staging: corrida** (2026-12-27) · **producción: pendiente** | `equipos.formacion` y `equipos.alineacion`. Va ANTES del código; el código viejo no las mira. |
 | `20261231_permisos.sql` | **staging: corrida** (2026-12-28) · **producción: pendiente** | El navegador deja de poder leer motivos de suspensión y correos de invitados; tope y tipo de las fotos; el usuario se limpia al registrarse; lo nuevo nace cerrado. Da igual antes o después del código. **No volver a correr `20261227` después.** |
-| `20270103_goles.sql` | **staging: pendiente** · **producción: pendiente** | Tabla `goles`, solo del servidor. Sin él la app funciona, pero guardar goles da error y no sale ninguno. |
-| `20270102_camiseta_por_partido.sql` | **staging: pendiente** · **producción: pendiente** | `partidos.camiseta_propia`. Sin él la app funciona, pero la casilla "Sin petos" da error al guardar. |
-| `20270101_arranque_en_3.sql` | **staging: opcional** · **producción: pendiente** | Año nuevo: en MBA, quien está bajo 3.0 sube a 3.0 (el valor viejo queda en `activity_log`). UNA vez, antes del primer partido de 2027. `recalcularRatings` ya lo respeta, pero ese cambio está en `staging`: hasta que llegue a `main`, NO usar "recalcular puntajes" en producción. |
+| `20270103_goles.sql` | staging: corrido (2026-12-28) · **producción: pendiente** | Tabla `goles`, solo del servidor. Sin él la app funciona, pero guardar goles da error y no sale ninguno. |
+| `20270102_camiseta_por_partido.sql` | staging: corrido (2026-12-28) · **producción: pendiente** | `partidos.camiseta_propia`. Sin él la app funciona, pero la casilla "Sin petos" da error al guardar. |
+| `20270104_colores_numeros_asistencias.sql` | **staging: pendiente** · **producción: pendiente** | ANTES del código. `partidos.colores` (uno por equipo), `puntos`, `goles_listos`, `votacion_desde`; `profiles.numero`; `goles.asistencias`. Sin él la app nueva NO funciona. `puntos_blanco/negro/morado` quedan sin uso: se borran después. |
+| `20270105_temporada_2027.sql` | **staging: pendiente** · **producción: pendiente** | Todos a 2.5, sin restar por faltar ni por no votar. UNA vez, con el código ya publicado, después del último partido de 2026 y antes del primero de 2027. Reemplaza a `20270101_arranque_en_3.sql` (borrado). |
 
 ---
 
@@ -232,14 +233,19 @@ Idea sin aprobar: `docs/v2-canchas.md`.
 - **Calendario** (`lib/calendario.ts`): iPhone usa `/api/calendario` (.ics, sin sesión y sin leer la base a propósito); el resto, Google Calendar.
 - **Camiseta** (`lib/camiseta.ts`): si el club exige uniforme, o el partido va "sin petos", el inicio dice qué color llevar; sin equipos confirmados, los dos. La repetición semanal no copia la casilla.
 - **Pulgares:** no mueven el puntaje si votaron menos de `reco_min_votantes` (decisión del usuario, 2026-12-28). Recalcular lo aplica también hacia atrás.
-- **Goles** (`usar_goles`, `lib/goles.ts`, `components/admin/GolesPartido.tsx`): el admin los anota tras el marcador; opcionales, sin minitorneos, sin invitados, y no mueven el puntaje. La tabla de goleadores es del año en curso.
+- **Goles y asistencias** (`usar_goles`, `lib/goles.ts`, `components/admin/GolesPartido.tsx`): el admin los anota con el marcador; sin minitorneos ni invitados. Reparten Goleador y Asistidor (empate: para todos los del tope) y esos sí suman puntaje. La tabla de goleadores es del año en curso.
 - **Remitente de correos:** `noreply@futbolmba.com`, fijo en `lib/email.ts`. `RESEND_FROM_EMAIL` ya no se lee y se puede borrar de Vercel. Producción sigue con el remitente viejo hasta que este código llegue a `main`: no borrar antes el dominio viejo de Resend. Supabase Auth (SMTP) tiene su propio remitente, en su panel.
+- **Votación automática** (`abrirSiListo` en `lib/partidoCierre.ts`): abre cuando están marcador, goles y foto, hasta 3 días después del partido. El plazo cuenta desde `votacion_desde`: cierra esa medianoche, o la siguiente si abrió después de las 10 PM.
+- **Colores y equipos**: `partidos.colores` lleva un color por equipo en orden A, B, C…; su largo dice cuántos equipos hay (2, o 3 a 6 en minitorneo). `partidos.puntos` va en el mismo orden. Con equipos armados ya no se cambia cuántos son.
+- **Número de camiseta** (`profiles.numero`): antes se adivinaba del final del usuario; ahora se guarda, y lo del usuario queda de respaldo.
+- **Temporada** (`temporada_desde` en `app_settings`, `lib/temporada.ts`): lo anterior a esa fecha queda congelado; corregirlo o recalcular no mueve el puntaje de hoy.
+- **Datos de ejemplo en staging:** `supabase/staging/datos_demo.sql` y `datos_demo_borrar.sql`.
 - Decidido que NO: equipos parejos automáticos. El usuario ve la app completa; el resto de `docs/investigacion-apps.md` queda sin aprobar.
 
 ## 6. Decisiones de producto vigentes
 
 - **Rating v2** (`lib/rating.ts`):
-  - Base 3.0, rango 1–5. Pasos de 0.02: ganó + / perdió −, reconocimientos ±, pulgares por escalones. Quien queda en espera está exento.
+  - Base 2.5 desde 2027 (antes 3.0), rango 1–5. Pasos de 0.02: ganó + / perdió −, reconocimientos ±, pulgares por escalones. Quien queda en espera está exento.
   - **Jugar vale 0, a propósito** (2026-09-17). Antes inscribirse daba +0.02 y era el único término sin contrapeso: ganar/perder es suma cero entre equipos, pero el premio por aparecer se lo llevaba todo el que jugaba, siempre. A dos partidos por semana eso son +2.0 al año — los habituales llegaban al techo de 5.0 en menos de un año y el rating dejaba de distinguir a nadie, el mismo problema que con todos clavados en 3.0 pero apilados arriba. El incentivo de ir no desapareció, cambió de lado: faltar tres seguidas resta. **No volver a agregar un premio por asistir sin resolver antes la deriva.**
   - Deriva que queda: los pulgares NO son de suma cero. Si el club da muchos más 👍 que 👎, todos suben. Se amortigua subiendo `reco_thumbs_paso`. Medir antes de tocar, con la consulta de §5.5. El sesgo de reconocimientos (5 positivos vs 3 negativos de fábrica) aporta +0.003 por partido.
   - **Castigo por no votar** (Ajustes → Puntaje): jugaste y no entregaste evaluación → −0.02. Cuenta como votar cualquier envío: votos, abstenciones ("No aplica") y pulgares — se castiga no abrir la pantalla, no el contenido. Tiene **tres condiciones, y las tres importan**:

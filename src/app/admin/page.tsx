@@ -44,6 +44,7 @@ const DEL_CLUB: { id: Tab; texto: string; detalle: string; icono: NombreIcono }[
 export default function AdminPage() {
   const supabase = createClient()
   const [tab, setTab] = useState<Tab | 'club'>('partidos')
+  const [partidoInicial, setPartidoInicial] = useState<string | null>(null)
   const [authed, setAuthed] = useState<boolean | null>(null)
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
   const club = useClub()
@@ -97,6 +98,9 @@ export default function AdminPage() {
       if (role !== 'admin' && role !== 'superadmin') { window.location.href = '/'; return }
       setIsSuperAdmin(role === 'superadmin')
       setAuthed(true)
+      // El botón "Armar los equipos" del inicio llega directo a ese partido.
+      const q = new URLSearchParams(window.location.search)
+      if (q.get('tab') === 'equipos') { setTab('equipos'); setPartidoInicial(q.get('partido')); window.history.replaceState(null, '', '/admin') }
       await cargarDatos()
       setLoading(false)
     }).catch(() => setFallo(true))
@@ -140,7 +144,7 @@ export default function AdminPage() {
   const titulo = deClub?.texto ?? SECCIONES.find(s => s.id === tab)?.texto ?? 'Panel'
   const ir = (a: Tab | 'club') => {
     if (a !== tab && sinGuardar && !confirm('Moviste los equipos y no los has guardado. ¿Salir y perder los cambios?')) return
-    setSinGuardar(false); setTab(a); window.scrollTo(0, 0)
+    setSinGuardar(false); setPartidoInicial(null); setTab(a); window.scrollTo(0, 0)
   }
   const proximo = partidos[0]
 
@@ -241,6 +245,7 @@ export default function AdminPage() {
         {tab === 'equipos' && (
           <TabEquipos
             onSinGuardar={setSinGuardar}
+            partidoInicial={partidoInicial}
             partidos={partidos}
             accionAdmin={accionAdmin}
             onFlash={flash}

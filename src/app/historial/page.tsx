@@ -17,7 +17,7 @@ interface PartidoHistorial extends MatchResult {
   mi_resultado: Resultado | null
   /** Cuánto subió o bajó cada quien con este partido. */
   movimientos: MovimientoPuntaje[]
-  goles: { player_id: string; username: string; goles: number }[]
+  goles: { player_id: string; username: string; goles: number; asistencias: number }[]
 }
 
 interface Respuesta {

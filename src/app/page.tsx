@@ -44,9 +44,8 @@ interface Partido {
   tipo?: string | null
   lugar?: string | null
   camiseta_propia?: boolean
-  puntos_blanco?: number | null
-  puntos_negro?: number | null
-  puntos_morado?: number | null
+  colores?: string[]
+  puntos?: number[] | null
 }
 
 // Era una copia de MatchBadge que ya se había quedado sin `votos` ni
@@ -59,7 +58,7 @@ interface Inscripcion {
   player_id: string
   estado: 'confirmado' | 'espera'
   posicion_espera: number | null
-  profiles: { username: string; avatar_url?: string | null }
+  profiles: { username: string; avatar_url?: string | null; numero?: number | null }
 }
 
 interface Invitado {
@@ -190,7 +189,7 @@ export default function HomePage() {
   const cargarDatosPartido = useCallback(async (partido: Partido, m: MiembroCliente) => {
     const { data: ins } = await supabase
       .from('inscripciones')
-      .select('id, player_id, estado, posicion_espera, profiles!player_id(username, avatar_url)')
+      .select('id, player_id, estado, posicion_espera, profiles!player_id(username, avatar_url, numero)')
       .eq('club_id', m.club.id)
       .eq('partido_id', partido.id)
       .order('estado', { ascending: true })
@@ -242,7 +241,7 @@ export default function HomePage() {
     const cargarUltimo = async () => {
       const { data: recientes } = await supabase
         .from('partidos')
-        .select('id, fecha, dia_semana, hora, evaluaciones_abiertas, foto_url, goles_a, goles_b, resultado, tipo, puntos_blanco, puntos_negro, puntos_morado')
+        .select('id, fecha, dia_semana, hora, evaluaciones_abiertas, foto_url, goles_a, goles_b, colores, puntos, resultado, tipo')
         .eq('club_id', clubId)
         .lte('fecha', hoy)
         .order('fecha', { ascending: false })
@@ -260,7 +259,7 @@ export default function HomePage() {
             .eq('estado', 'confirmado'),
           supabase
             .from('player_badges')
-            .select('badge_id, badge_emoji, badge_nombre, votos, player_id, profiles!player_badges_player_id_fkey(username, avatar_url)')
+            .select('badge_id, badge_emoji, badge_nombre, votos, player_id, profiles!player_badges_player_id_fkey(username, avatar_url, numero)')
             .eq('club_id', clubId)
             .eq('partido_id', ultimo.id),
           // Cuánto subió o bajó cada quien con este partido. Existe solo desde
@@ -757,7 +756,7 @@ export default function HomePage() {
                     {(ventana.partido.camiseta_propia || moduloActivo(club.settings, 'usar_uniforme')) && (
                       <div style={{ fontWeight: 600, fontSize: 15, marginTop: 10, display: 'flex', gap: 8 }}>
                         <Icono n="camiseta" />
-                        <span>{queLlevar(ventana.partido.equipos_confirmados ? misEquipos?.find(e => e.jugadores.some(j => j.id === yo.perfil.id))?.color : null, ventana.partido.tipo === 'minitorneo')}</span>
+                        <span>{queLlevar(ventana.partido.equipos_confirmados ? misEquipos?.find(e => e.jugadores.some(j => j.id === yo.perfil.id))?.color : null, ventana.partido.colores)}</span>
                       </div>
                     )}
                     {miInscripcion.estado === 'confirmado' && !enJuego && ventana.partido.hora && (
@@ -773,6 +772,12 @@ export default function HomePage() {
                   </button>
                 )}
               </Tiquete>
+            )}
+
+            {(profile?.role === 'admin' || profile?.role === 'superadmin') && ventana.partido && (
+              <Link href={`/admin?tab=equipos&partido=${ventana.partido.id}`} className="btn btn-ghost" style={{ width: '100%', margin: '16px 0' }}>
+                <Icono n="camiseta" /> {ventana.partido.equipos_confirmados ? 'Cambiar los equipos' : 'Armar los equipos'}
+              </Link>
             )}
 
             {/* Mis invitados */}
@@ -869,7 +874,7 @@ function FilaInscrito({ ins, yo, puesto }: { ins: Inscripcion; yo: boolean; pues
   return (
     <div className="fila" style={{ gap: 10, minHeight: 52 }}>
       {puesto ? <span style={{ color: 'var(--amber)', fontWeight: 700, width: 24 }}>{puesto}.º</span>
-        : <PlayerAvatar url={ins.profiles.avatar_url ?? null} username={ins.profiles.username} size={34} />}
+        : <PlayerAvatar url={ins.profiles.avatar_url ?? null} username={ins.profiles.username} numero={ins.profiles.numero} size={34} />}
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600, color: yo ? 'var(--primary)' : undefined }}>
         {ins.profiles.username}
       </span>

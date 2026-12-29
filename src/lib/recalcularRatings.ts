@@ -1,9 +1,9 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { applyMatchRatings } from '@/lib/rating'
+import { BASE_RATING } from '@/lib/puntaje'
+import { temporadaDesde } from '@/lib/temporada'
 
 type Admin = ReturnType<typeof createAdminClient>
-
-const BASE_RATING = 3.0
 
 /** Partidos por llamada. Cada uno son ~10 consultas; de a 12 no se acerca al
  *  timeout de la función ni con el historial completo. */
@@ -28,8 +28,6 @@ export interface ResultadoRecalculo {
   reseteados_a_base?: string[]
 }
 
-const ARRANQUE_2027 = '2027-01-01'
-
 /**
  * Reconstruye `rating_events` y `profiles.habilidad` replayando cada partido en
  * orden cronológico con el motor de rating actual.
@@ -47,12 +45,14 @@ const ARRANQUE_2027 = '2027-01-01'
  * ya tiene eventos, así que seguir desde `siguiente_fecha` continúa justo donde
  * quedó, y el acumulado sigue en orden.
  *
+ * Solo toca la temporada actual: los eventos de antes son historia y se quedan.
+ *
  * Es seguro re-correrlo desde el principio: el ledger es función pura de los
  * datos. Si algo falla a medias, reiniciar deja todo consistente.
  *
  * Consecuencia que hay que conocer: `applyMatchRatings` solo califica a quien
  * está aprobado y no baneado HOY, y no hay registro histórico de esos campos.
- * Un jugador baneado ahora no recibe eventos y queda en 3.0 — su historial no se
+ * Un jugador baneado ahora no recibe eventos y queda en la base — su historial no se
  * puede reconstruir. Van en `reseteados_a_base`.
  */
 export async function recalcularRatings(
@@ -67,6 +67,8 @@ export async function recalcularRatings(
     partidos_saltados: [],
     siguiente_fecha: null,
   }
+
+  const temporada = await temporadaDesde(admin, clubId) ?? '1970-01-01'
 
   if (opts.reiniciar) {
     const { data: antesRows } = await admin
@@ -85,8 +87,15 @@ export async function recalcularRatings(
     // El ledger completo, no por partido: `applyMatchRatings` corta con
     // 'ya_aplicado' si el partido tiene aunque sea un evento, así que dejar los
     // de un solo jugador saltearía el partido entero para todos.
-    const { error: delErr } = await admin.from('rating_events').delete().eq('club_id', clubId)
-    if (delErr) throw new Error(`No se pudo limpiar rating_events: ${delErr.message}`)
+    const { data: deLaTemporada, error: errTemp } = await admin
+      .from('partidos').select('id').eq('club_id', clubId).gte('fecha', temporada)
+    if (errTemp) throw new Error(`No se pudieron leer los partidos: ${errTemp.message}`)
+    const ids = ((deLaTemporada ?? []) as { id: string }[]).map(p => p.id)
+    // De a 100: los ids viajan en la URL.
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error: delErr } = await admin.from('rating_events').delete().eq('club_id', clubId).in('partido_id', ids.slice(i, i + 100))
+      if (delErr) throw new Error(`No se pudo limpiar rating_events: ${delErr.message}`)
+    }
 
     const { error: resetErr } = await admin
       .from('profiles').update({ habilidad: BASE_RATING }).eq('club_id', clubId)
@@ -100,27 +109,14 @@ export async function recalcularRatings(
     .from('partidos')
     .select('id, fecha')
     .eq('club_id', clubId)
-    .gte('fecha', opts.desdeFecha ?? '1970-01-01')
+    .gte('fecha', opts.desdeFecha && opts.desdeFecha > temporada ? opts.desdeFecha : temporada)
     .order('fecha', { ascending: true })
     .limit(lote + 1)
 
   const filas = (partidos ?? []) as { id: string; fecha: string }[]
   const aProcesar = filas.slice(0, lote)
 
-  // Año nuevo: quien cerró 2026 por debajo de 3.0 arranca 2027 en 3.0. Sin esto,
-  // rehacer el historial devolvería a todos al puntaje viejo.
-  const { data: primero, error: errPrimero } = await admin
-    .from('partidos').select('id').eq('club_id', clubId).gte('fecha', ARRANQUE_2027)
-    .order('fecha', { ascending: true }).limit(1).maybeSingle()
-  if (errPrimero) throw new Error(`No se pudo leer el primer partido de 2027: ${errPrimero.message}`)
-  const arrancar2027 = async () => {
-    const { error } = await admin
-      .from('profiles').update({ habilidad: BASE_RATING }).eq('club_id', clubId).lt('habilidad', BASE_RATING)
-    if (error) throw new Error(`No se pudo aplicar el arranque de 2027: ${error.message}`)
-  }
-
   for (const p of aProcesar) {
-    if (p.id === primero?.id) await arrancar2027()
     const r = await applyMatchRatings(admin, p.id)
     if (r.applied > 0) out.partidos_procesados++
     else out.partidos_saltados.push({ fecha: p.fecha, razon: r.skipped ?? 'sin_cambios' })
@@ -129,7 +125,6 @@ export async function recalcularRatings(
   out.siguiente_fecha = filas.length > lote ? filas[lote].fecha : null
 
   if (out.siguiente_fecha === null) {
-    if (!primero) await arrancar2027()
     const { data: despuesRows } = await admin
       .from('profiles').select('username, habilidad').eq('club_id', clubId)
     out.despues = ((despuesRows ?? []) as { username: string; habilidad: number | null }[])

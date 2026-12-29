@@ -8,6 +8,8 @@ import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { sendEvaluacionesEmail } from '@/lib/email'
 import { applyMatchRatings, revertMatchRatings } from '@/lib/rating'
 import { moduloActivoClub } from '@/lib/modulosServidor'
+import { cuentaGoles } from '@/lib/goles'
+import { fechaColombia } from '@/lib/promoHora'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -43,7 +45,7 @@ export async function abrirEvaluaciones(
   if (!(await moduloActivoClub(admin, clubId, 'usar_votacion'))) return { abiertas: false, push_enviados: 0, jugadores: 0 }
 
   let q = admin.from('partidos')
-    .update({ evaluaciones_abiertas: true, evaluaciones_ya_abiertas: true })
+    .update({ evaluaciones_abiertas: true, evaluaciones_ya_abiertas: true, votacion_desde: new Date().toISOString() })
     .eq('id', partidoId).eq('club_id', clubId)
   if (opts.soloPrimeraVez) q = q.eq('evaluaciones_ya_abiertas', false)
   const { data: abiertos, error } = await q.select('id, dia_semana')
@@ -100,35 +102,71 @@ export async function abrirEvaluaciones(
   return { abiertas: true, push_enviados: pushEnviados, jugadores: playerIds.length }
 }
 
+/** Días en que un partido viejo todavía puede abrir su votación solo. */
+export const DIAS_CIERRE = 3
+
+/** Qué le falta a un partido jugado para que la votación abra sola. */
+export function faltaParaVotar(
+  p: { resultado: string | null; foto_url: string | null; goles_listos: boolean }, conGoles: boolean
+): string[] {
+  return [
+    ...(p.resultado ? [] : ['el marcador']),
+    ...(conGoles && !p.goles_listos ? ['los goles'] : []),
+    ...(p.foto_url ? [] : ['la foto']),
+  ]
+}
+
+/**
+ * Abre la votación cuando ya está todo: marcador, goles y foto. Se llama después
+ * de guardar cualquiera de los tres y solo abre una vez por partido.
+ */
+export async function abrirSiListo(admin: AdminClient, partidoId: string, clubId: string): Promise<{ abiertas: boolean; push_enviados: number; jugadores: number }> {
+  const nada = { abiertas: false, push_enviados: 0, jugadores: 0 }
+  const { data, error } = await admin.from('partidos')
+    .select('fecha, tipo, jugado, resultado, foto_url, goles_listos, evaluaciones_ya_abiertas')
+    .eq('id', partidoId).eq('club_id', clubId).maybeSingle()
+  if (error) throw new Error(error.message)
+  const p = data as { fecha: string; tipo: string; jugado: boolean | null; resultado: string | null; foto_url: string | null; goles_listos: boolean; evaluaciones_ya_abiertas: boolean } | null
+  if (!p || p.jugado === false || p.evaluaciones_ya_abiertas) return nada
+  // Ponerle la foto a un partido de hace un mes no le avisa a nadie.
+  if (p.fecha < fechaColombia(new Date(Date.now() - DIAS_CIERRE * 86400000))) return nada
+  if (faltaParaVotar(p, await cuentaGoles(admin, clubId, p.tipo)).length) return nada
+  const r = await abrirEvaluaciones(admin, partidoId, clubId, { soloPrimeraVez: true })
+  // El puntaje se vuelve a calcular al cerrar, con los reconocimientos.
+  if (r.abiertas) await revertMatchRatings(admin, partidoId)
+  return r
+}
+
 export interface ResultadoInput {
   goles_a?: unknown
   goles_b?: unknown
-  puntos_blanco?: unknown
-  puntos_negro?: unknown
-  puntos_morado?: unknown
+  /** Minitorneo: uno por equipo, en el orden de `partidos.colores`. */
+  puntos?: unknown
 }
 
 const toInt = (v: unknown) => (typeof v === 'number' ? v : parseInt(String(v), 10))
 
 /** True when the body carries a score at all (the card lets admins skip it). */
 export function traeResultado(b: ResultadoInput): boolean {
-  const vacio = (v: unknown) => v === undefined || v === null || v === ''
-  return !vacio(b.goles_a) || !vacio(b.goles_b) || !vacio(b.puntos_blanco) || !vacio(b.puntos_negro) || !vacio(b.puntos_morado)
+  return [b.goles_a, b.goles_b, b.puntos].some(v => v !== undefined && v !== null && v !== '')
 }
 
 type Leido = { error: string } | { resultado: string; mensaje: string; update: Record<string, unknown>; detalles: Record<string, unknown> }
 
 /** Valida el marcador sin guardar nada. */
-export function leerResultado(esMinitorneo: boolean, input: ResultadoInput): Leido {
-  const valido = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999
-  if (esMinitorneo) {
-    const pB = toInt(input.puntos_blanco), pN = toInt(input.puntos_negro), pM = toInt(input.puntos_morado)
-    if (![pB, pN, pM].every(valido)) return { error: 'Puntos inválidos' }
-    const ganador = pB > pN && pB > pM ? 'blanco' : pN > pB && pN > pM ? 'negro' : pM > pB && pM > pN ? 'morado' : 'empate'
-    const resultado = `B${pB}-N${pN}-M${pM}`
+export function leerResultado(p: { tipo: string; colores: string[] }, input: ResultadoInput): Leido {
+  const valido = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 999
+  if (p.tipo === 'minitorneo') {
+    const puntos = input.puntos
+    if (!Array.isArray(puntos) || puntos.length !== p.colores.length || !puntos.every(valido)) return { error: 'Faltan los puntos de algún equipo.' }
+    const max = Math.max(...puntos)
+    const ganan = p.colores.filter((_, i) => puntos[i] === max)
+    const resultado = puntos.join('-')
+    const ganador = ganan.length === 1 ? ganan[0] : 'empate'
     return {
-      resultado, update: { resultado, puntos_blanco: pB, puntos_negro: pN, puntos_morado: pM },
-      mensaje: `Resultado minitorneo: ${resultado} — Ganó ${ganador}`, detalles: { resultado, ganador, tipo: 'minitorneo' },
+      resultado, update: { resultado, puntos },
+      mensaje: ganan.length === 1 ? `Guardado. Ganó ${ganador}` : `Guardado. Empate entre ${ganan.join(' y ')}`,
+      detalles: { resultado, ganador, tipo: 'minitorneo' },
     }
   }
   const gA = toInt(input.goles_a), gB = toInt(input.goles_b)
@@ -150,9 +188,9 @@ export async function guardarResultado(
   clubId: string,
   input: ResultadoInput
 ): Promise<{ ok: true; resultado: string; mensaje: string; detalles: Record<string, unknown> } | { ok: false; status: number; error: string }> {
-  const { data: pInfo } = await admin.from('partidos').select('tipo').eq('id', partidoId).eq('club_id', clubId).maybeSingle()
+  const { data: pInfo } = await admin.from('partidos').select('tipo, colores').eq('id', partidoId).eq('club_id', clubId).maybeSingle()
   if (!pInfo) return { ok: false, status: 404, error: 'Partido no encontrado' }
-  const leido = leerResultado((pInfo as { tipo?: string }).tipo === 'minitorneo', input)
+  const leido = leerResultado(pInfo as { tipo: string; colores: string[] }, input)
   if ('error' in leido) return { ok: false, status: 400, error: leido.error }
   const { resultado, mensaje, update, detalles } = leido
 

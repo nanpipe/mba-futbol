@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { COLORES_CAMISETA, esColorCamiseta } from '@/lib/camiseta'
 
 /** Los iconos de la app: de línea y en el color del texto que los lleva. */
 const TRAZOS = {
@@ -38,6 +39,7 @@ const TRAZOS = {
   mundo: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20',
   neutral: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M8 15h8M9 9h.01M15 9h.01',
   paleta: 'M12 2a10 10 0 0 0 0 20c1.5 0 2-1 2-2 0-1.5-1-1.5-1-2.5s1-1.5 2-1.5h2a5 5 0 0 0 5-5c0-5-4.5-9-10-9M7.500 10.500h.01M12 7h.01M16.500 10.500h.01',
+  pase: 'M4 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4M6 16C8 9 13 6 20 7M15 3l5 4-4 5',
   persona: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8',
   personas: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   prohibido: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M5 5l14 14',
@@ -66,9 +68,9 @@ export function CuadroIcono({ n }: { n: NombreIcono }) {
 }
 
 /** La camiseta de un equipo: aquí el color sí es el dato. */
-export function CamisetaEquipo({ color, size = 18 }: { color: 'blanco' | 'negro' | 'morado'; size?: number }) {
+export function CamisetaEquipo({ color, size = 18 }: { color: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" stroke="var(--text-muted)" strokeWidth="1.5" strokeLinejoin="round" aria-hidden
-      fill={{ blanco: '#fff', negro: '#0a0a0a', morado: '#8b5cf6' }[color]} style={{ flexShrink: 0, verticalAlign: '-0.2em' }}><path d={TRAZOS.camiseta} /></svg>
+      fill={esColorCamiseta(color) ? COLORES_CAMISETA[color] : 'none'} style={{ flexShrink: 0, verticalAlign: '-0.2em' }}><path d={TRAZOS.camiseta} /></svg>
   )
 }

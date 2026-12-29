@@ -4,13 +4,14 @@ import { moduloActivo } from '@/lib/modulos'
 import { useClub } from '@/hooks/useClub'
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useDeslizar } from '@/hooks/useDeslizar'
+import { useArrastre } from '@/hooks/useArrastre'
 import { festejo } from '@/lib/festejo'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { Cancha } from '@/components/Cancha'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { Segmentado } from '@/components/Segmentado'
 import { formatRating } from '@/lib/tier'
-import { FORMACIONES, MAX_TITULARES, MIN_TITULARES, formacionPara, lineasDe, sortear, titularesDe } from '@/lib/formacion'
+import { FORMACIONES, MAX_TITULARES, MIN_TITULARES, formacionPara, lineasDe, repartir, sortear, titularesDe } from '@/lib/formacion'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Card } from '@/components/Card'
 import { ButtonGroup } from '@/components/ButtonGroup'
@@ -105,9 +106,12 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
   /** Dos toques: el primero elige, el segundo cambia de puesto (aunque sea del otro equipo). */
   const tocar = (id: string) => {
     if (!elegido || elegido === id) { setElegido(elegido === id ? null : id); return }
-    const a = ladoDe(elegido), b = ladoDe(id)
+    intercambiar(elegido, id)
+  }
+  const intercambiar = (uno: string, otro: string) => {
+    const a = ladoDe(uno), b = ladoDe(otro)
     if (!a || !b) return
-    const pa = listas[a].find(p => p.id === elegido)!, pb = listas[b].find(p => p.id === id)!
+    const pa = listas[a].find(p => p.id === uno)!, pb = listas[b].find(p => p.id === otro)!
     const pon = (l: JugadorEquipo[]) => l.map(p => (p.id === pa.id ? pb : p.id === pb.id ? pa : p))
     cambiar({ [a]: pon(listas[a]), [b]: pon(listas[b]) })
   }
@@ -121,6 +125,23 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
       ...(destino ? { [destino]: [...listas[destino], jugador] } : {}),
     })
   }
+  /** Pone a los que faltan; con `todos`, vuelve a repartir a todo el mundo. */
+  const repartirAzar = (todos: boolean) => {
+    const vacio = todos || !hayEquipos
+    const nuevas = repartir(vacio ? confirmados : sinEquipo, lados.map(l => (vacio ? [] : listas[l])))
+    if (vacio) { barajar(); setPorteroFijo({ A: false, B: false }) }
+    // Los que ya tenían puesto lo conservan; de cero, cada quien va según su posición.
+    cambiar(Object.fromEntries(lados.map((l, i) => [l, vacio && !esMini ? sortear(nuevas[i], titularesDe(formas[l as 'A' | 'B']), false) : nuevas[i]])))
+  }
+  /** Soltar sobre un equipo lo lleva ahí; sobre otro jugador, los cambia de puesto. */
+  const soltar = (id: string, destino: string) => {
+    if (destino === 'fuera') return mover(id, null)
+    if (lados.includes(destino)) { if (ladoDe(id) !== destino) mover(id, destino); return }
+    const a = ladoDe(id), b = ladoDe(destino)
+    if (a && b) intercambiar(id, destino)
+    else if (b) mover(id, b)
+  }
+  const { arrastrando, sobre } = useArrastre(raiz, soltar, () => setElegido(null))
   const sortearTodo = () => {
     barajar()
     cambiar({
@@ -261,18 +282,26 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
           {sinEquipo.length > 0 && (
             <div style={{ marginBottom: 28 }}>
               <h2 className="subtitulo" style={{ marginBottom: 6, color: 'var(--amber)' }}>{sinEquipo.length === 1 ? 'Falta 1 por repartir' : `Faltan ${sinEquipo.length} por repartir`}</h2>
-              {sinEquipo.map(p => (
-                <div key={p.id} className="fila" style={muchos ? { flexWrap: 'wrap' } : undefined}>
-                  <span data-ficha={p.id}><PlayerAvatar url={p.avatar_url} username={p.username} numero={p.numero} size={32} /></span>
-                  <div style={{ flex: muchos ? '1 1 calc(100% - 60px)' : 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</div>
-                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{p.posicion}{conRating && ` · ${formatRating(p.habilidad)}`}</div>
+              <div style={{ color: 'var(--text-muted)', fontSize: 15, marginBottom: 12 }}>Toca la camiseta, o arrastra al jugador de su círculo hasta un equipo.</div>
+              <button onClick={() => repartirAzar(false)} className="btn btn-primary" style={{ width: '100%', marginBottom: 14 }}><Icono n="recargar" /> Repartir al azar</button>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10 }}>
+                {sinEquipo.map(p => (
+                  <div key={p.id} data-ficha={p.id} data-arrastra={p.id} style={{ minWidth: 0, padding: 10, borderRadius: 18, background: 'var(--bg-card)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <span data-agarre style={{ flexShrink: 0, padding: 4, margin: -4 }}><PlayerAvatar url={p.avatar_url} username={p.username} numero={p.numero} size={36} /></span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.username}</div>
+                        <div style={{ fontSize: 13, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.posicion}{conRating && ` · ${formatRating(p.habilidad)}`}</div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${lados.length === 4 ? 2 : Math.min(lados.length, 3)}, 1fr)`, gap: 6 }}>
+                      {lados.map(l => (
+                        <button key={l} onClick={() => mover(p.id, l)} aria-label={`${p.username} al equipo ${nombre[l]}`} className="btn btn-ghost" style={{ minWidth: 0, minHeight: 44, padding: 0 }}><CamisetaEquipo color={color[l]} size={22} /></button>
+                      ))}
+                    </div>
                   </div>
-                  {lados.map(l => (
-                    <button key={l} onClick={() => mover(p.id, l)} aria-label={`${p.username} al equipo ${nombre[l]}`} className="btn btn-ghost" style={{ minWidth: muchos ? 44 : 48, flex: muchos ? 1 : undefined, padding: muchos ? 0 : '0 10px', fontSize: 18 }}><CamisetaEquipo color={color[l]} size={24} /></button>
-                  ))}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
 
@@ -308,7 +337,7 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
                 </div>
               )}
 
-              <div style={{ color: 'var(--text-muted)', fontSize: 15, margin: '16px 0' }}>Toca a dos jugadores para cambiarlos de puesto.</div>
+              <div style={{ color: 'var(--text-muted)', fontSize: 15, margin: '16px 0' }}>Toca a dos jugadores para cambiarlos de puesto, o arrastra uno sobre el otro.</div>
               {/* Flotante: si empujara la cancha, el segundo toque caería en otro jugador. */}
               {elegido && (
                 <div className="tiquete" style={{ padding: 16, position: 'fixed', zIndex: 25, left: 16, right: 16, maxWidth: 560, margin: '0 auto', bottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
@@ -344,13 +373,14 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
                 {banca.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: 15 }}>{ladoF ? 'Sin suplentes.' : 'Todavía sin jugadores.'}</span>}
                 {banca.map((p, i) => (
-                  <button key={p.id} data-ficha={p.id} onClick={() => tocar(p.id)} aria-pressed={p.id === elegido} className={`btn ${p.id === elegido ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '0 16px' }}>
+                  <button key={p.id} data-ficha={p.id} data-arrastra={p.id} data-suelta={p.id} data-agarre onClick={() => tocar(p.id)} aria-pressed={p.id === elegido} className={`btn ${p.id === elegido ? 'btn-primary' : 'btn-ghost'}`} style={{ padding: '0 16px' }}>
                     {ladoF ? `${i + 1}. ` : ''}{p.username}
                   </button>
                 ))}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 32 }}>
+                {sinEquipo.length === 0 && <button onClick={() => repartirAzar(true)} className="btn btn-ghost"><Icono n="personas" />Repartir a todos otra vez</button>}
                 {!esMini && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                     <button onClick={sortearTodo} className="btn btn-ghost" style={{ flex: '1 1 200px' }}><Icono n="recargar" />Sortear titulares y banca</button>
@@ -371,6 +401,15 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
                 <button onClick={resetearEquiposAction} disabled={guardando} className="btn btn-danger"><Icono n="borrar" /> Borrar los equipos</button>
               </div>
             </>
+          )}
+
+          {arrastrando && (
+            <div className="zonas-soltar">
+              {lados.map(l => (
+                <div key={l} data-suelta={l} className={sobre === l ? 'encima' : undefined}><CamisetaEquipo color={color[l]} size={26} />{nombre[l]} ({listas[l].length})</div>
+              ))}
+              {ladoDe(arrastrando) && <div data-suelta="fuera" className={sobre === 'fuera' ? 'encima' : undefined}><Icono n="cerrar" size={22} />Sacar</div>}
+            </div>
           )}
 
           {/* Resultado */}

@@ -40,6 +40,31 @@ export function ordenar<T extends { id: string }>(gente: T[], orden: string[] | 
   return [...gente].sort((a, b) => (puesto.get(a.id) ?? Infinity) - (puesto.get(b.id) ?? Infinity) || 0)
 }
 
+function mezclar<T>(gente: T[], azar: () => number): T[] {
+  const bolsa = [...gente]
+  for (let i = bolsa.length - 1; i > 0; i--) {
+    const j = Math.floor(azar() * (i + 1));
+    [bolsa[i], bolsa[j]] = [bolsa[j], bolsa[i]]
+  }
+  return bolsa
+}
+
+/**
+ * Suma a `gente` al azar a los equipos: quedan del mismo tamaño (o con uno de
+ * diferencia) y los porteros separados. A quien ya está en un equipo no lo mueve.
+ */
+export function repartir<T extends { posicion: string }>(gente: T[], equipos: T[][], azar = Math.random): T[][] {
+  const listas = equipos.map(e => [...e])
+  const porteros = (l: T[]) => l.filter(p => p.posicion === 'portero').length
+  // En orden al azar: el que sobra no cae siempre en el primer equipo.
+  const turnos = mezclar(listas, azar)
+  const mezclados = mezclar(gente, azar)
+  for (const p of [...mezclados.filter(x => x.posicion === 'portero'), ...mezclados.filter(x => x.posicion !== 'portero')]) {
+    turnos.sort((a, b) => (p.posicion === 'portero' ? porteros(a) - porteros(b) : 0) || a.length - b.length)[0].push(p)
+  }
+  return listas
+}
+
 const ATRAS_ADELANTE: Record<string, number> = { portero: 0, defensa: 1, medio: 2, cualquiera: 2, delantero: 3 }
 
 /**
@@ -48,11 +73,10 @@ const ATRAS_ADELANTE: Record<string, number> = { portero: 0, defensa: 1, medio: 
  */
 export function sortear<T extends { posicion: string }>(gente: T[], titulares: number, porteroFijo: boolean, azar = Math.random): T[] {
   const fijo = porteroFijo ? gente.slice(0, 1) : []
-  const bolsa = gente.slice(fijo.length)
-  for (let i = bolsa.length - 1; i > 0; i--) {
-    const j = Math.floor(azar() * (i + 1));
-    [bolsa[i], bolsa[j]] = [bolsa[j], bolsa[i]]
-  }
+  const bolsa = mezclar(gente.slice(fijo.length), azar)
+  // Si hay portero, arranca uno: no se queda en la banca con un defensa en el arco.
+  const arquero = porteroFijo ? -1 : bolsa.findIndex(p => p.posicion === 'portero')
+  if (arquero > 0) bolsa.unshift(...bolsa.splice(arquero, 1))
   const corte = Math.max(0, titulares - fijo.length)
   const arrancan = bolsa.slice(0, corte).sort((a, b) => (ATRAS_ADELANTE[a.posicion] ?? 2) - (ATRAS_ADELANTE[b.posicion] ?? 2))
   return [...fijo, ...arrancan, ...bolsa.slice(corte)]

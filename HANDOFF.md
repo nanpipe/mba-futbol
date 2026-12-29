@@ -237,6 +237,7 @@ Idea sin aprobar: `docs/v2-canchas.md`.
 - **Remitente de correos:** `noreply@futbolmba.com`, fijo en `lib/email.ts`. `RESEND_FROM_EMAIL` ya no se lee y se puede borrar de Vercel. Producción sigue con el remitente viejo hasta que este código llegue a `main`: no borrar antes el dominio viejo de Resend. Supabase Auth (SMTP) tiene su propio remitente, en su panel.
 - **Votación automática** (`abrirSiListo` en `lib/partidoCierre.ts`): abre cuando están marcador, goles y foto, hasta 3 días después del partido. El plazo cuenta desde `votacion_desde`: cierra esa medianoche, o la siguiente si abrió después de las 10 PM.
 - **Colores y equipos**: `partidos.colores` lleva un color por equipo en orden A, B, C…; su largo dice cuántos equipos hay (2, o 3 a 6 en minitorneo). `partidos.puntos` va en el mismo orden. Con equipos armados ya no se cambia cuántos son.
+- **Repartir equipos** (`TabEquipos`): camiseta, arrastre (`hooks/useArrastre.ts`, dedo y mouse, sin librería) o "Repartir al azar" (`repartir` en `lib/formacion.ts`): parejo en cantidad y porteros separados, NO en puntaje.
 - **Número de camiseta** (`profiles.numero`): antes se adivinaba del final del usuario; ahora se guarda, y lo del usuario queda de respaldo.
 - **Temporada** (`temporada_desde` en `app_settings`, `lib/temporada.ts`): lo anterior a esa fecha queda congelado; corregirlo o recalcular no mueve el puntaje de hoy.
 - **Datos de ejemplo en staging:** `supabase/staging/datos_demo.sql` y `datos_demo_borrar.sql`.

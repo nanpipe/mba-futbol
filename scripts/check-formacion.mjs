@@ -1,6 +1,6 @@
 // npm run check:formacion — formaciones, sorteo y reemplazo en la alineación.
 import assert from 'node:assert/strict'
-import { FORMACIONES, lineasDe, titularesDe, formacionPara, ordenar, sortear } from '../src/lib/formacion.ts'
+import { FORMACIONES, lineasDe, titularesDe, formacionPara, ordenar, repartir, sortear } from '../src/lib/formacion.ts'
 import { planearAlineacion } from '../src/lib/planAlineacion.ts'
 
 for (const [n, lista] of Object.entries(FORMACIONES)) for (const f of lista) assert.equal(titularesDe(f), Number(n), f)
@@ -21,6 +21,20 @@ for (let i = 0; i < 200; i++) {
 }
 const conPortero = sortear([{ id: 'x', posicion: 'delantero' }, { id: 'p', posicion: 'portero' }], 5, false)
 assert.equal(conPortero[0].id, 'p')
+for (let i = 0; i < 100; i++) assert.equal(sortear([...g('abcdefg'), { id: 'p', posicion: 'portero' }], 5, false)[0].id, 'p')
+
+// Repartir: tamaños parejos, porteros separados, nadie se pierde ni se mueve de donde estaba.
+for (let i = 0; i < 300; i++) {
+  const n = 2 + (i % 5), gente = Array.from({ length: i % 23 }, (_, k) => ({ id: `g${k}`, posicion: k < n ? 'portero' : 'medio' }))
+  const antes = Array.from({ length: n }, () => [])
+  if (i % 2) antes[0].push({ id: 'ya', posicion: 'medio' })
+  const r = repartir(gente, antes)
+  assert.deepEqual(r.flat().map(p => p.id).sort(), [...gente, ...antes.flat()].map(p => p.id).sort())
+  const tam = r.map(e => e.length)
+  assert.ok(Math.max(...tam) - Math.min(...tam) <= 1 || gente.length < n, tam.join())
+  if (gente.length >= n) for (const e of r) assert.equal(e.filter(p => p.posicion === 'portero').length, 1)
+  if (i % 2) assert.equal(r[0][0].id, 'ya')
+}
 
 // Reemplazo: el que entra toma el puesto exacto; el invitado (i) no se toca.
 const equipo = (id, alineacion, portero_fijo = false) => ({ id, color: id === 'A' ? 'blanco' : 'negro', portero_fijo, alineacion })

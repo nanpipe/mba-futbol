@@ -56,13 +56,13 @@ export function Cancha({ equipos, yoId, elegido, onTocar }: {
           )
           const resalta = j.id === elegido || j.id === yoId
           const ficha = <>
-            <span style={{ borderRadius: '50%', padding: 3, transition: 'background 0.25s', background: resalta ? 'var(--primary)' : esColorCamiseta(e.color) ? COLORES_CAMISETA[e.color] : 'var(--border)', boxShadow: j.id === elegido ? '0 0 0 5px var(--primary)' : e.color === 'negro' && !resalta ? '0 0 0 1px var(--text-muted)' : undefined }}>
+            <span data-agarre={onTocar ? '' : undefined} style={{ borderRadius: '50%', padding: 3, transition: 'background 0.25s', background: resalta ? 'var(--primary)' : esColorCamiseta(e.color) ? COLORES_CAMISETA[e.color] : 'var(--border)', boxShadow: j.id === elegido ? '0 0 0 5px var(--primary)' : e.color === 'negro' && !resalta ? '0 0 0 1px var(--text-muted)' : undefined }}>
               <PlayerAvatar url={j.avatar_url} username={j.username} numero={j.numero} size={38} borderColor="transparent" />
             </span>
             {nombre}
           </>
           return onTocar
-            ? <button key={j.id} data-ficha={j.id} type="button" onClick={() => onTocar(j.id)} aria-pressed={j.id === elegido} aria-label={j.username} style={{ ...caja, cursor: 'pointer' }}>{ficha}</button>
+            ? <button key={j.id} data-ficha={j.id} data-arrastra={j.id} data-suelta={j.id} type="button" onClick={() => onTocar(j.id)} aria-pressed={j.id === elegido} aria-label={j.username} style={{ ...caja, cursor: 'pointer' }}>{ficha}</button>
             : <div key={j.id} data-ficha={j.id} style={caja}>{ficha}</div>
         }))
       })}

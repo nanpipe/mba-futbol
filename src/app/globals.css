@@ -425,6 +425,25 @@ details[open] > :not(summary) { animation: sube 0.35s cubic-bezier(.2, .9, .3, 1
 .btn:active:not(:disabled), .opcion:active, .segmentado button:active { transform: scale(.95); }
 button.fila:active, a.fila:active, summary.fila:active { opacity: 0.6; }
 
+/* Arrastrar jugadores (hooks/useArrastre.ts). El agarre no desliza la página ni abre el menú de iOS. */
+[data-arrastra] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: opacity 0.2s; }
+[data-agarre] { touch-action: none; }
+@media (hover: hover) { [data-arrastra] { cursor: grab !important; } }
+.en-la-mano { position: fixed !important; z-index: 60; transition: none !important; margin: 0; pointer-events: none; opacity: 0.95; filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.45)); }
+.zonas-soltar {
+  position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px;
+  padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border-light);
+  animation: sube 0.25s backwards;
+}
+.zonas-soltar > div {
+  flex: 1 1 28%; min-height: 76px; border: 2px dashed var(--border-light); border-radius: 18px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-weight: 600; font-size: 14px;
+  transition: transform 0.15s, background 0.15s, border-color 0.15s;
+}
+/* Con cuatro, dos por fila. */
+.zonas-soltar > div:first-child:nth-last-child(4), .zonas-soltar > div:first-child:nth-last-child(4) ~ div { flex-basis: 40%; }
+.zonas-soltar > .encima { transform: scale(1.05); background: var(--primary-soft); border: 2px solid var(--primary); }
+
 .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Quien pidió menos movimiento en su teléfono no ve ninguno. */

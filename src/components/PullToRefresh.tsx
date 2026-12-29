@@ -11,12 +11,13 @@ export function PullToRefresh({ children }: { children: React.ReactNode }) {
   // Un gesto que empieza dentro de un modal no es "bajar para actualizar":
   // arrastrar la foto hacia abajo en el recorte recargaba la página y se
   // perdía todo. Los modales van por portal, pero los eventos de React igual
-  // suben hasta acá, así que hay que mirar el destino.
+  // suben hasta acá, así que hay que mirar el destino. Igual al arrastrar a un
+  // jugador de su agarre.
   const ignorar = useRef(false)
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY
-    ignorar.current = (e.target as Element | null)?.closest?.('.modal-overlay') != null
+    ignorar.current = (e.target as Element | null)?.closest?.('.modal-overlay, [data-agarre]') != null
   }, [])
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {

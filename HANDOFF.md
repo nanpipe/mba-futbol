@@ -110,8 +110,8 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20261231_permisos.sql` | **staging: corrida** (2026-12-28) · **producción: pendiente** | El navegador deja de poder leer motivos de suspensión y correos de invitados; tope y tipo de las fotos; el usuario se limpia al registrarse; lo nuevo nace cerrado. Da igual antes o después del código. **No volver a correr `20261227` después.** |
 | `20270103_goles.sql` | staging: corrido (2026-12-28) · **producción: pendiente** | Tabla `goles`, solo del servidor. Sin él la app funciona, pero guardar goles da error y no sale ninguno. |
 | `20270102_camiseta_por_partido.sql` | staging: corrido (2026-12-28) · **producción: pendiente** | `partidos.camiseta_propia`. Sin él la app funciona, pero la casilla "Sin petos" da error al guardar. |
-| `20270104_colores_numeros_asistencias.sql` | **staging: pendiente** · **producción: pendiente** | ANTES del código. `partidos.colores` (uno por equipo), `puntos`, `goles_listos`, `votacion_desde`; `profiles.numero`; `goles.asistencias`. Sin él la app nueva NO funciona. `puntos_blanco/negro/morado` quedan sin uso: se borran después. |
-| `20270105_temporada_2027.sql` | **staging: pendiente** · **producción: pendiente** | Todos a 2.5, sin restar por faltar ni por no votar. UNA vez, con el código ya publicado, después del último partido de 2026 y antes del primero de 2027. Reemplaza a `20270101_arranque_en_3.sql` (borrado). |
+| `20270104_colores_numeros_asistencias.sql` | staging: corrido (2026-12-29) · **producción: pendiente** | ANTES del código. `partidos.colores` (uno por equipo), `puntos`, `goles_listos`, `votacion_desde`; `profiles.numero`; `goles.asistencias`. Sin él la app nueva NO funciona. `puntos_blanco/negro/morado` quedan sin uso: se borran después. |
+| `20270105_temporada_2027.sql` | staging: corrido (2026-12-29) · **producción: pendiente** | Todos a 2.5, sin restar por faltar ni por no votar. UNA vez, con el código ya publicado, después del último partido de 2026 y antes del primero de 2027. Reemplaza a `20270101_arranque_en_3.sql` (borrado). |
 
 ---
 

@@ -11,7 +11,8 @@ import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { ratingTierStyle, formatRating } from '@/lib/tier'
 import { fechaColombia } from '@/lib/promoHora'
 import { diasDesde } from '@/lib/asistencia'
-import { agruparBadges } from '@/lib/categorias'
+import { AniosJugador } from '@/components/AniosJugador'
+import type { TemporadasJugador } from '@/lib/temporadas'
 import { colorDeRol } from '@/lib/roles'
 import { Icono } from '@/components/Icono'
 
@@ -42,6 +43,7 @@ interface PerfilData {
   }
   faltas_gap: number
   badges: { badge_id: string; badge_emoji: string; badge_nombre: string; votos: number | null; fecha: string | null }[]
+  temporadas?: TemporadasJugador
 }
 
 const fechaCorta = (f: string | null) =>
@@ -92,6 +94,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
   const ajustes = useClub().settings
   const conRating = moduloActivo(ajustes, 'usar_rating')
   const conVotacion = moduloActivo(ajustes, 'usar_votacion')
+  const conGoles = moduloActivo(ajustes, 'usar_goles')
   const [data, setData] = useState<PerfilData | null>(null)
   const [error, setError] = useState('')
 
@@ -154,7 +157,7 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
   })()
 
   // Misma función que el perfil del jugador, para que no se vean distintos.
-  const agrupados = agruparBadges(data?.badges ?? [])
+  const esteAnio = data?.temporadas?.anios.find(x => x.anio === data.temporadas!.actual) ?? null
 
   return (
     <ModalOverlay onCerrar={onClose}>
@@ -207,9 +210,9 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
               padding: '16px 0',
               borderTop: '1px solid var(--border)', borderBottom: '1px solid var(--border)',
             }}>
-              <Stat valor={String(data.asistencia.jugados)} etiqueta="Partidos" color="var(--primary)" />
+              <Stat valor={String(esteAnio?.jugados ?? 0)} etiqueta={`Partidos ${data.temporadas?.actual ?? ''}`.trim()} color="var(--primary)" />
               <Stat valor={data.asistencia.porcentaje === null ? '—' : `${data.asistencia.porcentaje}%`} etiqueta="Asistencia" />
-              {conVotacion && <Stat valor={String(data.badges.length)} etiqueta="Reconocimientos" color="var(--amber)" />}
+              {conVotacion && <Stat valor={String(esteAnio?.premios ?? 0)} etiqueta={`Premios ${data.temporadas?.actual ?? ''}`.trim()} color="var(--amber)" />}
               {conRating && <Stat valor={formatRating(p.habilidad)} etiqueta={tier?.label.toUpperCase() ?? 'Rating'} />}
             </div>
 
@@ -246,12 +249,12 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
             )}
 
             {/* Reconocimientos */}
-            {conVotacion && <Bloque titulo={`Reconocimientos (${data.badges.length})`}>
-              {agrupados.length === 0 ? (
-                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>Todavía no tiene ninguno.</div>
+            {conVotacion && <Bloque titulo={`Premios de ${data.temporadas?.actual ?? 'este año'} (${esteAnio?.premios ?? 0})`}>
+              {!esteAnio?.premios_detalle.length ? (
+                <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)' }}>Todavía no tiene ninguno este año.</div>
               ) : (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {agrupados.map(t => (
+                  {esteAnio.premios_detalle.map(t => (
                     <span key={t.badge_id} className="mono" style={{
                       fontSize: 13, padding: '4px 9px', borderRadius: 14,
                       background: 'var(--bg-elevated)', border: '1px solid var(--border)',
@@ -263,6 +266,12 @@ export function PerfilJugadorModal({ playerId, onClose, onEditar }: {
                 </div>
               )}
             </Bloque>}
+
+            {data.temporadas && (
+              <div style={{ marginTop: 20 }}>
+                <AniosJugador t={data.temporadas} conGoles={conGoles} conVotacion={conVotacion} conRating={conRating} titulo="Años anteriores" />
+              </div>
+            )}
 
             {a && a.ultimo_jugado && (
               <div className="mono" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 18 }}>

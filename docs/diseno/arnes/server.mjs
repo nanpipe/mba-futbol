@@ -94,12 +94,14 @@ function rating_events() {
   rows.push({ id: uid(6200), club_id: CLUB, partido_id: ULT, player_id: P('camilo10').id, delta: '-0.020', motivos: ['inactivo'], created_at: '2026-10-28T05:00:00Z', profiles: { username: 'camilo10' }, partidos: pRef(ULT) })
   return rows
 }
-const activity_log = () => Array.from({ length: 12 }, (_, i) => ({ id: uid(4000 + i), club_id: CLUB, user_id: profiles[i % 5].id, username: profiles[i % 5].username, accion: ['inscripcion','cancelar_inscripcion','guardar_setting','login','voto'][i % 5], detalles: { partido: '2026-11-03' }, ip: '1.1.1.1', created_at: `2026-11-01T1${i % 10}:0${i % 6}:00Z` }))
+const activity_log = () => [...Array.from({ length: 12 }, (_, i) => ({ id: uid(4000 + i), club_id: CLUB, user_id: profiles[i % 5].id, username: profiles[i % 5].username, accion: ['inscripcion','cancelar_inscripcion','guardar_setting','login','voto'][i % 5], detalles: { partido: '2026-11-03' }, ip: '1.1.1.1', created_at: `2026-11-01T1${i % 10}:0${i % 6}:00Z` })),
+  // El SQL de la temporada 2027 deja el puntaje con que cerró cada uno.
+  { id: uid(4100), club_id: CLUB, user_id: null, username: 'sistema', accion: 'cierre_temporada_2026', detalles: Object.fromEntries(profiles.map((p, i) => [p.username, (2.6 + (i % 7) * 0.12).toFixed(2)])), ip: null, created_at: '2026-12-29T12:00:00Z' }]
 const push_subscriptions = () => profiles.slice(0, 10).map(p => ({ id: p.id, player_id: p.id, club_id: CLUB, endpoint: 'x' }))
 const clubs = () => [{ id: CLUB, nombre: 'MBA FC', slug: 'mba', timezone: 'America/Bogota', plan: 'free', subscription_status: 'active', ciudad: 'Bogotá', logo_url: null, color_primary: '#22c55e', dias_juego: ['martes'], hora_default: '19:00', hora_apertura_default: '10:00', dias_antes_apertura_default: 2 }]
 
-const goles = () => [['juli9', 2], ['alexis16', 1], ['pipes22', 1]].map(([u, n]) => ({ club_id: CLUB, partido_id: ULT, player_id: P(u).id, goles: n, asistencias: u === 'alexis16' ? 2 : 0, profiles: { username: u, avatar_url: null, aprobado: true, baneado: false }, partidos: { jugado: true } }))
-const TABLES = { goles, profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => (tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : []), votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], invitados_guardados: () => [] }
+const goles = () => [['juli9', 2], ['alexis16', 1], ['pipes22', 1]].map(([u, n]) => ({ club_id: CLUB, partido_id: ULT, player_id: P(u).id, goles: n, asistencias: u === 'alexis16' ? 2 : 0, profiles: { username: u, avatar_url: null, aprobado: true, baneado: false }, partidos: { ...pRef(ULT), jugado: true } }))
+const TABLES = { goles, profiles: () => profiles, partidos, inscripciones, invitados, equipos, equipo_jugadores, player_badges, rating_events, activity_log, push_subscriptions, clubs, app_settings: () => [{ club_id: CLUB, key: 'temporada_desde', value: '2027-01-01', updated_at: '2026-12-29T00:00:00Z' }, ...(tema ? [{ club_id: CLUB, key: 'tema', value: tema, updated_at: '2026-11-01T00:00:00Z' }] : [])], votos_reconocimiento: () => [], player_thumbs: () => [], badges_revocados: () => [], plataforma_operadores: () => [], invitados_guardados: () => [] }
 
 function parseVal(v) {
   if (v === 'null') return null; if (v === 'true') return true; if (v === 'false') return false

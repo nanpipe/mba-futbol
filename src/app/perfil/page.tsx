@@ -15,7 +15,8 @@ import { ErrorAlert } from '@/components/ErrorAlert'
 import { useClub } from '@/hooks/useClub'
 import { BASE_RATING } from '@/lib/puntaje'
 import { ratingTierStyle, formatRating } from '@/lib/tier'
-import { agruparBadges } from '@/lib/categorias'
+import { AniosJugador } from '@/components/AniosJugador'
+import type { TemporadasJugador } from '@/lib/temporadas'
 import { InvitadosGuardados } from '@/components/InvitadosGuardados'
 import { fechaColombia } from '@/lib/promoHora'
 import { AUSENCIA_MAX_DIAS } from '@/lib/ausencia'
@@ -38,14 +39,6 @@ interface ProfileData {
   role?: string
   ausente_desde?: string | null
   ausente_hasta?: string | null
-}
-
-interface Badge {
-  badge_id: string
-  badge_emoji: string
-  badge_nombre: string
-  partido_id: string | null
-  earned_at: string
 }
 
 /** Un ajuste por renglón, plegado: antes eran seis formularios abiertos en fila. */
@@ -85,12 +78,10 @@ export default function PerfilPage() {
   const club = useClub()
   const [yo, setYo] = useState<MiembroCliente | null>(null)
   const [profile, setProfile] = useState<ProfileData | null>(null)
-  const [badges, setBadges] = useState<Badge[]>([])
-  const [totalMatches, setTotalMatches] = useState(0)
   const [puntaje, setPuntaje] = useState<{ puesto: number; de: number; puntos: number[] } | null>(null)
-  const [ganados, setGanados] = useState<number | null>(null)
-  const [goles, setGoles] = useState<number | null>(null)
-  const [asistencias, setAsistencias] = useState<number | null>(null)
+  // Números año por año (lib/temporadas.ts). La tarjeta muestra solo el año en
+  // curso: cada enero todos arrancan en ceros, y lo de antes queda en "Tus años".
+  const [temporadas, setTemporadas] = useState<TemporadasJugador | null>(null)
   const [numero, setNumero] = useState('')
   const [loading, setLoading] = useState(true)
   const [fallo, setFallo] = useState(false)
@@ -137,6 +128,8 @@ export default function PerfilPage() {
   const hoy = fechaColombia()
   const conRating = moduloActivo(club.settings, 'usar_rating')
   const conVotacion = moduloActivo(club.settings, 'usar_votacion')
+  const conGoles = moduloActivo(club.settings, 'usar_goles')
+  const esteAnio = temporadas?.anios.find(x => x.anio === temporadas.actual) ?? null
   const esAdmin = profile?.role === 'admin' || profile?.role === 'superadmin'
   const ausenteActiva = !!profile?.ausente_hasta && profile.ausente_hasta >= hoy
   const fechaLarga = (f: string) => new Date(f + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })
@@ -168,25 +161,11 @@ export default function PerfilPage() {
     if (!m) return
     if (!user) { window.location.href = '/login'; return }
     setYo(m)
-    const [{ data: prof }, { data: badgesData }, { count }] = await Promise.all([
-      supabase
-        .from('profiles')
-        .select('username, avatar_url, numero, created_at, posicion, posiciones, habilidad, role, ausente_desde, ausente_hasta')
-        .eq('id', m.perfil.id)
-        .single(),
-      supabase
-        .from('player_badges')
-        .select('badge_id, badge_emoji, badge_nombre, partido_id, earned_at')
-        .eq('club_id', m.club.id)
-        .eq('player_id', m.perfil.id)
-        .order('earned_at', { ascending: false }),
-      supabase
-        .from('inscripciones')
-        .select('id', { count: 'exact', head: true })
-        .eq('club_id', m.club.id)
-        .eq('player_id', m.perfil.id)
-        .eq('estado', 'confirmado'),
-    ])
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('username, avatar_url, numero, created_at, posicion, posiciones, habilidad, role, ausente_desde, ausente_hasta')
+      .eq('id', m.perfil.id)
+      .single()
 
     if (prof) {
       setProfile({ ...prof, email: user.email ?? '' } as ProfileData)
@@ -195,24 +174,14 @@ export default function PerfilPage() {
       setNewEmail(user.email ?? '')
       setNumero(prof.numero == null ? '' : String(prof.numero))
     }
-    setBadges((badgesData as Badge[]) ?? [])
-    setTotalMatches(count ?? 0)
 
     // Adornos: si fallan, el perfil sale igual sin ellos.
     fetch('/api/puntaje').then(r => (r.ok ? r.json() : null)).then(d => {
       const yo = d?.tabla?.find((f: { id: string }) => f.id === d.mi_id)
       if (yo) setPuntaje({ puesto: yo.puesto, de: d.tabla.length, puntos: d.mios.map((x: { puntaje: number }) => x.puntaje) })
     }).catch(() => {})
-    fetch(`/api/historial?tam=1&jugador=${m.perfil.id}`).then(r => (r.ok ? r.json() : null))
-      .then(d => setGanados(d?.ficha?.ganados ?? null)).catch(() => {})
-
-    fetch('/api/goles').then(r => (r.ok ? r.json() : null))
-      .then(d => {
-        if (!d) return
-        const mio = (lista: { id: string; goles: number; asistencias: number }[]) => lista.find(f => f.id === d.mi_id)
-        setGoles(mio(d.tabla)?.goles ?? 0)
-        setAsistencias(mio(d.asistidores)?.asistencias ?? 0)
-      }).catch(() => {})
+    fetch('/api/perfil/temporadas').then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.ok) setTemporadas(d as TemporadasJugador) }).catch(() => {})
 
     setLoading(false)
   }, [supabase])
@@ -423,8 +392,9 @@ export default function PerfilPage() {
           </div>
         </div>
 
+        {esteAnio && <div style={{ color: 'var(--text-muted)', fontSize: 14, fontWeight: 600, marginBottom: 6 }}>Temporada {esteAnio.anio}</div>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))', gap: 8, marginBottom: 28 }}>
-          {([[totalMatches, 'Partidos'], [ganados, 'Ganados'], ...(moduloActivo(club.settings, 'usar_goles') ? [[goles, 'Goles del año'], [asistencias, 'Pases de gol del año']] as const : []), ...(conVotacion ? [[badges.length, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
+          {([[esteAnio?.jugados, 'Partidos'], [esteAnio?.ganados, 'Ganados'], ...(conGoles ? [[esteAnio?.goles, 'Goles'], [esteAnio?.asistencias, 'Pases de gol']] as const : []), ...(conVotacion ? [[esteAnio?.premios, 'Premios'] as const] : [])] as const).map(([n, texto]) => (
             <div key={texto}>
               <div className="titulo">{n == null ? '—' : <Numero valor={n} />}</div>
               <div style={{ color: 'var(--text-muted)', fontSize: 15 }}>{texto}</div>
@@ -434,11 +404,11 @@ export default function PerfilPage() {
 
         {conRating && puntaje && <Tendencia puntos={puntaje.puntos} />}
 
-        {conVotacion && badges.length > 0 && (
+        {conVotacion && esteAnio && esteAnio.premios_detalle.length > 0 && (
           <div style={{ marginBottom: 28 }}>
-            <h2 className="subtitulo" style={{ marginBottom: 12 }}>Tus premios</h2>
+            <h2 className="subtitulo" style={{ marginBottom: 12 }}>Tus premios de {esteAnio.anio}</h2>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {agruparBadges(badges).map(b => (
+              {esteAnio.premios_detalle.map(b => (
                 <div key={b.badge_id} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-card)', borderRadius: 22, padding: '8px 14px', fontSize: 15 }}>
                   <span style={{ fontSize: 18 }}>{b.emoji}</span>{b.nombre}
                   {b.veces > 1 && <strong style={{ color: 'var(--amber)' }}>×{b.veces}</strong>}
@@ -447,6 +417,8 @@ export default function PerfilPage() {
             </div>
           </div>
         )}
+
+        {temporadas && <AniosJugador t={temporadas} conGoles={conGoles} conVotacion={conVotacion} conRating={conRating} />}
 
         {esAdmin && (
           <Link href="/admin" className="fila" style={{ borderTop: '1px solid var(--border)', fontWeight: 600 }}>

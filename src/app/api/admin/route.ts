@@ -25,6 +25,7 @@ import { recalcularRatings } from '@/lib/recalcularRatings'
 import { avisarBadgeRemovido } from '@/lib/notifyBadge'
 import { sanitizeBadges, parseBadges, BADGES_SETTING_KEY } from '@/lib/categorias'
 import { sanitizeTiers, parseTiers, TIERS_SETTING_KEY } from '@/lib/tier'
+import { temporadasDeJugador } from '@/lib/temporadas'
 import { leerTodo } from '@/lib/paginar'
 import {
   calcularSaldo, calcularRanking,
@@ -290,6 +291,8 @@ export async function GET(req: NextRequest) {
       // Cuántas faltas seguidas hacen falta para que empiece a restar: sin eso,
       // "2 faltas seguidas" no le dice nada al admin.
       faltas_gap: await getFaltasGap(admin, clubId),
+      // Lo mismo que ve él en "Yo": el año en curso, cada año pasado y el histórico.
+      temporadas: await temporadasDeJugador(admin, clubId, playerId, (perfil as { username: string }).username),
       badges: ((badgesRes.data ?? []) as unknown as BadgeRow[]).map(b => ({
         badge_id: b.badge_id,
         badge_emoji: b.badge_emoji,

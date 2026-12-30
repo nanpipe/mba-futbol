@@ -111,6 +111,7 @@ export const CASOS = [
   env('PATCH', 'perfil', () => ({ posiciones: ['defensa'] }), { q: 'jug', cambia: true }),
   get('goles', undefined, { q: 'jug', ve: 'tabla' }),
   get('puntaje', undefined, { q: 'jug', ve: 'reglas' }),
+  get('perfil/temporadas', undefined, { q: 'jug', ve: 'historico' }),
   env('POST', 'push/subscribe', () => ({ endpoint: 'https://fcm.googleapis.com/nuevo', keys: { p256dh: 'p', auth: 'a' } }), { q: 'jug', cambia: true }),
   env('DELETE', 'push/subscribe', I => ({ endpoint: I.endpoint }), { q: 'jug', cambia: true }),
   env('POST', 'push/test', I => ({ player_id: I.jug }), { q: 'admin', nombre: 'jugador', espera: 400, intenta: 'aaa.push.test' }),

@@ -388,7 +388,18 @@ export default function PerfilPage() {
                 {(profile?.posiciones?.length ? profile.posiciones : [profile?.posicion ?? 'cualquiera']).join(', ')}
               </div>
             </div>
-            <PlayerAvatar url={profile?.avatar_url ?? null} username={profile?.username ?? ''} numero={profile?.numero} size={64} borderColor="transparent" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+              {/* El número de camiseta, grande como en la espalda: con foto, el
+                  avatar no lo muestra. */}
+              {profile?.numero != null && (
+                <div aria-label={`Camiseta número ${profile.numero}`} style={{ textAlign: 'center' }}>
+                  <div aria-hidden style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.75 }}>Camiseta</div>
+                  <div aria-hidden style={{ fontSize: 44, fontWeight: 800, fontStretch: '115%', lineHeight: 1, letterSpacing: '-0.04em' }}>{profile.numero}</div>
+                </div>
+              )}
+              {/* Sin foto, el avatar mostraría el número otra vez: ahí va la inicial. */}
+              <PlayerAvatar url={profile?.avatar_url ?? null} username={profile?.username ?? ''} numero={null} size={64} borderColor="transparent" />
+            </div>
           </div>
         </div>
 

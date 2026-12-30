@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   const admin = createAdminClient()
   const [{ data, error }, { data: op }] = await Promise.all([
     admin.from('profiles')
-      .select('id, club_id, username, role, avatar_url, baneado, aprobado, clubs(slug, nombre)')
+      .select('id, club_id, username, role, avatar_url, baneado, aprobado, uniform, clubs(slug, nombre)')
       .eq('user_id', user.id),
     admin.from('plataforma_operadores').select('user_id').eq('user_id', user.id).maybeSingle(),
   ])
@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
     estado,
     perfil: fila ? {
       id: fila.id, username: fila.username, role: fila.role, avatar_url: fila.avatar_url,
-      baneado: fila.baneado, aprobado: fila.aprobado,
+      baneado: fila.baneado, aprobado: fila.aprobado, uniform: fila.uniform === true,
     } : null,
     club,
     clubes: filas.map(f => ({

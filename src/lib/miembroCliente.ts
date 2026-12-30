@@ -5,6 +5,8 @@ export type RespuestaMiembro = {
   perfil: {
     id: string; username: string; role: 'player' | 'admin' | 'superadmin'
     avatar_url: string | null; baneado: boolean; aprobado: boolean
+    /** Tiene el uniforme propio marcado. Solo el suyo: el de otros no se publica. */
+    uniform: boolean
   } | null
   club: { id: string; slug: string; nombre: string } | null
   clubes: EstadoClub[]

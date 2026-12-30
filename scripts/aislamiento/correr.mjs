@@ -682,9 +682,13 @@ await paso('reglas: sin uniforme va a la espera y dice por qué; al admin tambi�
   await db.exec(`update profiles set uniform = false where id='${IA.super}'`)
   const r = await enA('POST', '/api/inscripciones', { partido_id: IA.futuro }, 'super')
   assert.deepEqual([json(r).estado, json(r).razon], ['espera', 'sin_uniforme'], r.texto)
+  // El inicio lo usa para decir por qué está en espera.
+  const mio = async () => json(await enA('GET', '/api/miembro', undefined, 'super')).perfil.uniform
+  assert.equal(await mio(), false)
   const t = await adminA({ accion: 'toggle_uniform', player_id: IA.super })
   assert.equal(t.status, 200, t.texto)
   assert.equal((await fila(`select uniform u from profiles where id='${IA.super}'`)).u, true)
+  assert.equal(await mio(), true)
 })
 await paso('reglas: rechazar no borra a quien ya está aprobado', async () => {
   assert.equal((await adminA({ accion: 'rechazar_jugador', player_id: IA.jug })).status, 409)

@@ -17,7 +17,7 @@ interface Paso { icono: NombreIcono; titulo: string; texto: string; si?: ModuloK
 const PASOS: Record<Rol, Paso[]> = {
   player: [
     { icono: 'celular', titulo: 'Instala la app', texto: 'Ábrela desde el icono en tu celular y activa las notificaciones con la campana del inicio. Así te enteras cuando abren las inscripciones.' },
-    { icono: 'cancha', titulo: 'Inscríbete', texto: 'Cuando abre la inscripción, toca "Inscribirme" en Partido. Si ya no hay cupo quedas en la espera, y entras solo cuando alguien se sale. Ya adentro, puedes agregarlo a tu calendario.' },
+    { icono: 'cancha', titulo: 'Inscríbete', texto: 'Cuando abre la inscripción, toca "Inscribirme" en Partido. Si ya no hay cupo quedas en la espera, y entras solo cuando alguien se sale. Ahí mismo dice por qué quedaste en espera. Ya adentro, puedes agregarlo a tu calendario.' },
     { icono: 'camiseta', titulo: 'Trae tu uniforme', texto: 'Este club pide uniforme propio: sin él vas a la lista de espera. Cuando lo tengas, dile a un admin que te lo marque. En Partido ves qué color llevar.', si: 'usar_uniforme' },
     { icono: 'camiseta', titulo: 'No necesitas uniforme', texto: 'Se juega con los petos que presta la cancha. Si un partido es sin petos, ahí mismo te dice qué color llevar.', no: 'usar_uniforme' },
     { icono: 'baja', titulo: '¿No puedes ir?', texto: 'Suelta el cupo lo antes posible, antes de la hora del partido. El primero de la espera entra y le avisamos.' },

@@ -478,9 +478,7 @@ export default function HomePage() {
       } else {
         const texto = data.estado === 'confirmado'
           ? '¡Estás dentro! Cupo confirmado.'
-          : data.razon === 'sin_uniforme'
-            ? `Vas a la espera (puesto ${data.posicion_espera}): este club pide uniforme propio y a ti no te lo han marcado. Si ya lo tienes, dile a un admin.`
-            : `En lista de espera — posición #${data.posicion_espera}`
+          : 'Quedaste en la espera.'
         setMensaje({ tipo: 'ok', texto })
         if (data.estado === 'confirmado') festejo()
         cargarDatos(yo)
@@ -557,6 +555,12 @@ export default function HomePage() {
     ? enEspera.findIndex(i => i.id === miInscripcion.id) + 1
     : null
   const cuposLibres = cuposTotal - totalConfirmados
+  const sinUniforme = moduloActivo(club.settings, 'usar_uniforme') && yo?.perfil.uniform === false
+  const porQueEspera = sinUniforme
+    ? 'Estás en la espera porque este club pide uniforme propio y no tienes uno marcado. Si ya lo tienes, dile a un admin.'
+    : cuposLibres > 0
+      ? 'Ya hay cupo, pero la espera solo avanza sola cuando alguien se sale. Pídele a un admin que te pase.'
+      : 'Estás en la espera porque el partido está lleno. Si alguien se sale y te toca, entras y te avisamos.'
   const verEquipos = vista === 'equipos' && !!misEquipos
   // Between kickoff and kickoff + 1h: the list and lineups stay up, but there
   // is nothing left to sign up for, cancel, or invite.
@@ -751,7 +755,7 @@ export default function HomePage() {
                       {!enJuego && <button onClick={cancelar} className="btn btn-ghost" style={{ flexShrink: 0 }}>{miInscripcion.estado === 'confirmado' ? 'Soltar cupo' : 'Salir de la espera'}</button>}
                     </div>
                     {miInscripcion.estado !== 'confirmado' && (
-                      <div style={{ fontWeight: 500, fontSize: 15, marginTop: 8 }}>Te avisamos si entra un cupo.</div>
+                      <div style={{ fontWeight: 500, fontSize: 15, marginTop: 8 }}>{porQueEspera}</div>
                     )}
                     {(ventana.partido.camiseta_propia || moduloActivo(club.settings, 'usar_uniforme')) && (
                       <div style={{ fontWeight: 600, fontSize: 15, marginTop: 10, display: 'flex', gap: 8 }}>

@@ -16,6 +16,7 @@ import { useClub } from '@/hooks/useClub'
 import { BASE_RATING } from '@/lib/puntaje'
 import { ratingTierStyle, formatRating } from '@/lib/tier'
 import { AniosJugador } from '@/components/AniosJugador'
+import { numeroDeUsername } from '@/lib/numeroCamiseta'
 import type { TemporadasJugador } from '@/lib/temporadas'
 import { InvitadosGuardados } from '@/components/InvitadosGuardados'
 import { fechaColombia } from '@/lib/promoHora'
@@ -129,6 +130,8 @@ export default function PerfilPage() {
   const conRating = moduloActivo(club.settings, 'usar_rating')
   const conVotacion = moduloActivo(club.settings, 'usar_votacion')
   const conGoles = moduloActivo(club.settings, 'usar_goles')
+  // El número guardado, o el del username (la convención del club: `alexis16` → 16).
+  const dorsal = profile?.numero != null ? String(profile.numero) : numeroDeUsername(profile?.username)
   const esteAnio = temporadas?.anios.find(x => x.anio === temporadas.actual) ?? null
   const esAdmin = profile?.role === 'admin' || profile?.role === 'superadmin'
   const ausenteActiva = !!profile?.ausente_hasta && profile.ausente_hasta >= hoy
@@ -391,14 +394,14 @@ export default function PerfilPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
               {/* El número de camiseta, grande como en la espalda: con foto, el
                   avatar no lo muestra. */}
-              {profile?.numero != null && (
-                <div aria-label={`Camiseta número ${profile.numero}`} style={{ textAlign: 'center' }}>
+              {dorsal && (
+                <div aria-label={`Camiseta número ${dorsal}`} style={{ textAlign: 'center' }}>
                   <div aria-hidden style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.75 }}>Camiseta</div>
-                  <div aria-hidden style={{ fontSize: 44, fontWeight: 800, fontStretch: '115%', lineHeight: 1, letterSpacing: '-0.04em' }}>{profile.numero}</div>
+                  <div aria-hidden style={{ fontSize: 44, fontWeight: 800, fontStretch: '115%', lineHeight: 1, letterSpacing: '-0.04em' }}>{dorsal}</div>
                 </div>
               )}
               {/* Sin foto, el avatar mostraría el número otra vez: ahí va la inicial. */}
-              <PlayerAvatar url={profile?.avatar_url ?? null} username={profile?.username ?? ''} numero={null} size={64} borderColor="transparent" />
+              <PlayerAvatar url={profile?.avatar_url ?? null} username={dorsal ? (profile?.username ?? '').replace(/\d+$/, '') : (profile?.username ?? '')} numero={null} size={64} borderColor="transparent" />
             </div>
           </div>
         </div>
@@ -512,7 +515,7 @@ export default function PerfilPage() {
         <Section title="Mi número" icono="camiseta">
           <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 10 }}>El de tu camiseta. Sale en la cancha y en las listas cuando no tienes foto.</div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <input inputMode="numeric" maxLength={2} value={numero} onChange={e => setNumero(e.target.value.replace(/\D/g, ''))} placeholder="Sin número" aria-label="Número de camiseta" style={{ flex: 1, minWidth: 0 }} />
+            <input inputMode="numeric" maxLength={2} value={numero} onChange={e => setNumero(e.target.value.replace(/\D/g, ''))} placeholder={numeroDeUsername(profile?.username) ? `${numeroDeUsername(profile?.username)} (el de tu usuario)` : 'Sin número'} aria-label="Número de camiseta" style={{ flex: 1, minWidth: 0 }} />
             <button onClick={guardarNumero} disabled={numero === String(profile?.numero ?? '')} className="btn btn-ghost">Guardar</button>
           </div>
         </Section>

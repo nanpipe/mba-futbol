@@ -1,6 +1,6 @@
 // npm run check:formacion — formaciones, sorteo y reemplazo en la alineación.
 import assert from 'node:assert/strict'
-import { FORMACIONES, lineasDe, titularesDe, formacionPara, ordenar, repartir, sortear } from '../src/lib/formacion.ts'
+import { FORMACIONES, lineasDe, titularesDe, formacionPara, ordenar, acomodar, insertar, repartir, sortear, ubicar } from '../src/lib/formacion.ts'
 import { planearAlineacion } from '../src/lib/planAlineacion.ts'
 
 for (const [n, lista] of Object.entries(FORMACIONES)) for (const f of lista) assert.equal(titularesDe(f), Number(n), f)
@@ -15,13 +15,33 @@ assert.equal(ids(ordenar(g('abcd'), ['d', 'x', 'b'])), 'dbac')
 assert.equal(ids(ordenar(g('abc'), null)), 'abc')
 
 for (let i = 0; i < 200; i++) {
-  const s = sortear(g('abcdefgh'), 5, true)
+  const s = sortear(g('abcdefgh'), '2-2', true)
   assert.equal(s[0].id, 'a')
   assert.equal([...ids(s)].sort().join(''), 'abcdefgh')
 }
-const conPortero = sortear([{ id: 'x', posicion: 'delantero' }, { id: 'p', posicion: 'portero' }], 5, false)
+const conPortero = sortear([{ id: 'x', posicion: 'delantero' }, { id: 'p', posicion: 'portero' }], '2-2', false)
 assert.equal(conPortero[0].id, 'p')
-for (let i = 0; i < 100; i++) assert.equal(sortear([...g('abcdefg'), { id: 'p', posicion: 'portero' }], 5, false)[0].id, 'p')
+for (let i = 0; i < 100; i++) assert.equal(sortear([...g('abcdefg'), { id: 'p', posicion: 'portero' }], '2-2', false)[0].id, 'p')
+
+// Cada quien en su posición: d defensa, m medio, f delantero, p portero, c cualquiera.
+const POS = { d: 'defensa', m: 'medio', f: 'delantero', p: 'portero', c: 'cualquiera' }
+const e = t => t.split(' ').filter(Boolean).map(id => ({ id, posicion: POS[id[0]] }))
+const ver = l => l.map(x => x?.id ?? '_').join(' ')
+assert.equal(ver(acomodar(e('f1 m1 d1 p1 m2 d2'), '2-2-1', false)), 'p1 d1 d2 m1 m2 f1')
+assert.equal(ver(acomodar(e('f1 f2 f3 m1 d1 d2 p1 m2'), '2-2-1', false)), 'p1 d1 d2 m1 m2 f1 f2 f3')
+assert.equal(ver(acomodar(e('f1 p1 d1'), '2-2-1', true)), 'f1 d1 p1')
+// La segunda posición también cuenta: el que es medio y delantero va arriba si abajo ya hay dos medios.
+assert.equal(ver(acomodar([{ id: 'x', posicion: 'medio', posiciones: ['medio', 'delantero'] }, ...e('m1 m2 d1 d2 p1')], '2-2-1', false)), 'p1 d1 d2 m2 m1 x')
+// Incompleto: el hueco queda donde no hay nadie de esa posición.
+assert.equal(ver(ubicar(e('f1'), '2-2-1', false)), '_ _ _ _ _ f1')
+assert.equal(ver(ubicar(e('d1 m1 f1'), '2-2-1', false)), '_ d1 _ m1 _ f1')
+assert.equal(ver(ubicar(e('f1 d1'), '2-2-1', true)), 'f1 d1 _ _ _ _')
+assert.equal(ver(ubicar(e('f1 d1 m1 m2 p1'), '2-2', false)), 'f1 d1 m1 m2 p1')
+assert.equal(ver(insertar(e('d1 f1'), e('m1')[0], false)), 'd1 m1 f1')
+{
+  const r = repartir(e('d1 d2 m1 m2 m3 m4 f1 f2 p1 p2'), [[], []])
+  for (const l of r) assert.equal(l.map(x => x.id[0]).sort().join(''), 'dfmmp')
+}
 
 // Repartir: tamaños parejos, porteros separados, nadie se pierde ni se mueve de donde estaba.
 for (let i = 0; i < 300; i++) {

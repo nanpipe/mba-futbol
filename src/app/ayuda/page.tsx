@@ -32,7 +32,7 @@ const PASOS: Record<Rol, Paso[]> = {
     { icono: 'personas', titulo: 'Acepta a la gente', texto: 'Quien se registra queda esperando. En Jugadores lo aceptas o lo rechazas.' },
     { icono: 'mas', titulo: 'Crea el partido', texto: 'En Partido pones fecha, hora, cancha, cupos y el color de cada equipo. Puedes repetirlo cada semana, y la inscripción abre sola a su hora.' },
     { icono: 'editar', titulo: 'Ajusta la lista', texto: 'Ahí mismo agregas a alguien, lo pasas a la espera o lo quitas. Si te equivocas, toca "Deshacer".' },
-    { icono: 'camiseta', titulo: 'Arma los equipos', texto: 'En Equipos los repartes al azar o uno por uno (con la camiseta o arrastrando), eliges la formación y tocas a dos para cambiarlos de puesto. Guarda, y confirma cuando esté listo: ahí les llega el aviso.' },
+    { icono: 'camiseta', titulo: 'Arma los equipos', texto: 'En Equipos los repartes al azar o uno por uno (con la camiseta o arrastrando); cada quien cae en la posición de su perfil. Eliges la formación y tocas a dos para cambiarlos de puesto. Guarda, y confirma cuando esté listo: ahí les llega el aviso.' },
     { icono: 'trofeo', titulo: 'Cierra el partido', texto: 'Una hora después de empezar, el panel te pregunta si se jugó. Pones el marcador, los goles con sus asistencias y la foto. Al guardar todo, la votación se abre sola.' },
     { icono: 'medalla', titulo: 'Sigue la votación', texto: 'En Club → Partidos jugados ves cuántos votaron y quién falta. Nunca qué votó cada quien.', si: 'usar_votacion' },
     { icono: 'reloj', titulo: 'Lesiones y viajes', texto: 'En la ficha del jugador marcas hasta cuándo está ausente: no le llegan avisos ni le cuentan las faltas.' },

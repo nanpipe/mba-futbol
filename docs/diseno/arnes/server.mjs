@@ -16,7 +16,7 @@ const profiles = nombres.map((u, i) => ({
   role: roles[u] ?? 'player', baneado: false, aprobado: i !== 17, uniform: i % 3 !== 0,
   fecha_liberacion: null, razon_ban: null, ip_registro: '1.1.1.1', created_at: `2026-0${(i % 8) + 1}-10T12:00:00Z`,
   avatar_url: null, habilidad: hab[i], posicion: i === 5 ? 'portero' : ['defensa','medio','delantero'][i % 3],
-  posiciones: [['defensa','medio','delantero'][i % 3]], ausente_desde: i === 12 ? '2026-10-25' : null, ausente_hasta: i === 12 ? '2026-11-20' : null,
+  posiciones: [i === 5 ? 'portero' : ['defensa','medio','delantero'][i % 3]], ausente_desde: i === 12 ? '2026-10-25' : null, ausente_hasta: i === 12 ? '2026-11-20' : null,
 }))
 const P = u => profiles.find(p => p.username === u)
 const mini = p => ({ id: p.id, username: p.username, avatar_url: p.avatar_url, posicion: p.posicion, posiciones: p.posiciones, habilidad: p.habilidad })

@@ -1,7 +1,7 @@
 'use client'
 
 import { PlayerAvatar } from '@/components/PlayerAvatar'
-import { lineasDe, titularesDe } from '@/lib/formacion'
+import { lineasDe, titularesDe, ubicar } from '@/lib/formacion'
 import type { JugadorEquipo } from '@/types/admin'
 import { COLORES_CAMISETA, esColorCamiseta } from '@/lib/camiseta'
 
@@ -38,10 +38,11 @@ export function Cancha({ equipos, yoId, elegido, onTocar }: {
         const lineas = [1, ...(lineasDe(e.formacion) ?? [])]
         const arriba = !uno && nEquipo === 0
         const paso = (uno ? alto - 90 : 188) / (lineas.length - 1)
+        const puestos = ubicar(e.jugadores, e.formacion, e.portero_fijo)
         let n = -1
         return lineas.flatMap((cuantos, l) => Array.from({ length: cuantos }, (_, k) => {
           n++
-          const j = e.jugadores[n]
+          const j = puestos[n]
           const y = arriba ? 10 + l * paso : alto - 76 - l * paso
           const caja: React.CSSProperties = {
             position: 'absolute', top: y, left: `${((k + 0.5) / cuantos) * 100}%`, translate: '-50% 0',

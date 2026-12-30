@@ -11,7 +11,7 @@ import { Cancha } from '@/components/Cancha'
 import { ToggleSwitch } from '@/components/admin/ToggleSwitch'
 import { Segmentado } from '@/components/Segmentado'
 import { formatRating } from '@/lib/tier'
-import { FORMACIONES, MAX_TITULARES, MIN_TITULARES, formacionPara, lineasDe, repartir, sortear, titularesDe } from '@/lib/formacion'
+import { FORMACIONES, MAX_TITULARES, MIN_TITULARES, acomodar, formacionPara, insertar, lineasDe, repartir, sortear, titularesDe } from '@/lib/formacion'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { Card } from '@/components/Card'
 import { ButtonGroup } from '@/components/ButtonGroup'
@@ -42,6 +42,8 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
   const [listas, setListas] = useState<Record<Lado, JugadorEquipo[]>>(VACIAS)
   const [formas, setFormas] = useState({ A: '2-2', B: '2-2' })
   const [porteroFijo, setPorteroFijo] = useState({ A: false, B: false })
+  // Alguien ya eligió los puestos: no se vuelven a acomodar solos por posición.
+  const [aMano, setAMano] = useState({ A: false, B: false })
   const [lado, setLado] = useState<Lado>('A')
   const [otra, setOtra] = useState(false)
   const [elegido, setElegido] = useState<string | null>(null)
@@ -81,6 +83,7 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
     setLado('A')
     setFormas({ A: de('A')?.formacion ?? inicial, B: de('B')?.formacion ?? inicial })
     setPorteroFijo({ A: !!de('A')?.portero_fijo, B: !!de('B')?.portero_fijo })
+    setAMano({ A: !!de('A')?.jugadores?.length, B: !!de('B')?.jugadores?.length })
     setEquiposLoading(false)
   }, [onFlash])
 
@@ -114,24 +117,43 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
     const pa = listas[a].find(p => p.id === uno)!, pb = listas[b].find(p => p.id === otro)!
     const pon = (l: JugadorEquipo[]) => l.map(p => (p.id === pa.id ? pb : p.id === pb.id ? pa : p))
     cambiar({ [a]: pon(listas[a]), [b]: pon(listas[b]) })
+    setAMano(prev => ({ ...prev, [a]: true, [b]: true }))
   }
-  /** Lleva a alguien al final de otro equipo, o a "por repartir" si no hay destino. */
+  const conCancha = (l: Lado): l is 'A' | 'B' => !esMini && (l === 'A' || l === 'B')
+  /** La lista con uno más, en su posición. */
+  const sumar = (l: Lado, lista: JugadorEquipo[], nuevo: JugadorEquipo) => {
+    if (!conCancha(l)) return [...lista, nuevo]
+    if (!aMano[l]) return acomodar([...lista, nuevo], formas[l], porteroFijo[l])
+    return lista.length < titularesDe(formas[l]) ? insertar(lista, nuevo, porteroFijo[l]) : [...lista, nuevo]
+  }
+  /** La lista sin alguien: a su puesto entra el primero de la banca y los demás no se corren. */
+  const quitar = (l: Lado, id: string) => {
+    const lista = listas[l], sin = lista.filter(p => p.id !== id)
+    if (!conCancha(l)) return sin
+    const i = lista.findIndex(p => p.id === id), n = titularesDe(formas[l])
+    if (!aMano[l]) return acomodar(sin, formas[l], porteroFijo[l] && i > 0)
+    return i < n && lista.length > n ? [...lista.slice(0, i), lista[n], ...lista.slice(i + 1, n), ...lista.slice(n + 1)] : sin
+  }
+  /** Lleva a alguien a otro equipo, o a "por repartir" si no hay destino. */
   const mover = (id: string, destino: Lado | null) => {
     const jugador = confirmados.find(p => p.id === id) ?? lados.flatMap(l => listas[l]).find(p => p.id === id)
     const de = ladoDe(id)
     if (!jugador) return
     cambiar({
-      ...(de ? { [de]: listas[de].filter(p => p.id !== id) } : {}),
-      ...(destino ? { [destino]: [...listas[destino], jugador] } : {}),
+      ...(de ? { [de]: quitar(de, id) } : {}),
+      ...(destino ? { [destino]: sumar(destino, listas[destino], jugador) } : {}),
     })
+    // Se fue el portero fijo: el que entra no tiene por qué serlo.
+    if (de && conCancha(de) && listas[de][0].id === id) setPorteroFijo(prev => ({ ...prev, [de]: false }))
   }
   /** Pone a los que faltan; con `todos`, vuelve a repartir a todo el mundo. */
   const repartirAzar = (todos: boolean) => {
     const vacio = todos || !hayEquipos
     const nuevas = repartir(vacio ? confirmados : sinEquipo, lados.map(l => (vacio ? [] : listas[l])))
-    if (vacio) { barajar(); setPorteroFijo({ A: false, B: false }) }
-    // Los que ya tenían puesto lo conservan; de cero, cada quien va según su posición.
-    cambiar(Object.fromEntries(lados.map((l, i) => [l, vacio && !esMini ? sortear(nuevas[i], titularesDe(formas[l as 'A' | 'B']), false) : nuevas[i]])))
+    if (vacio) { barajar(); setPorteroFijo({ A: false, B: false }); setAMano({ A: false, B: false }) }
+    cambiar(Object.fromEntries(lados.map((l, i) => [l, !conCancha(l) ? nuevas[i]
+      : vacio ? sortear(nuevas[i], formas[l], false)
+      : nuevas[i].slice(listas[l].length).reduce((lista, p) => sumar(l, lista, p), listas[l])])))
   }
   /** Soltar sobre un equipo lo lleva ahí; sobre otro jugador, los cambia de puesto. */
   const soltar = (id: string, destino: string) => {
@@ -145,22 +167,26 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
   const sortearTodo = () => {
     barajar()
     cambiar({
-      A: sortear(listas.A, titularesDe(formas.A), porteroFijo.A),
-      B: sortear(listas.B, titularesDe(formas.B), porteroFijo.B),
+      A: sortear(listas.A, formas.A, porteroFijo.A),
+      B: sortear(listas.B, formas.B, porteroFijo.B),
     })
+    setAMano({ A: false, B: false })
     raiz.current?.querySelector('[data-cancha]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
   const invertirColores = () => {
     cambiar({ A: listas.B, B: listas.A })
     setFormas({ A: formas.B, B: formas.A }); setPorteroFijo({ A: porteroFijo.B, B: porteroFijo.A })
+    setAMano({ A: aMano.B, B: aMano.A })
   }
   /** Los dos equipos arrancan con los mismos: si cambia el número, cambia en ambos. */
   const ponerForma = (l: 'A' | 'B', f: string) => {
     const n = titularesDe(f)
     if (!n) return
     const acomoda = (x: string) => (titularesDe(x) === n ? x : FORMACIONES[n][0])
-    setFormas({ A: l === 'A' ? f : acomoda(formas.A), B: l === 'B' ? f : acomoda(formas.B) })
-    setEquiposDraft(true)
+    const nuevas = { A: l === 'A' ? f : acomoda(formas.A), B: l === 'B' ? f : acomoda(formas.B) }
+    setFormas(nuevas)
+    const lista = (x: 'A' | 'B') => (aMano[x] ? listas[x] : acomodar(listas[x], nuevas[x], porteroFijo[x]))
+    cambiar({ A: lista('A'), B: lista('B') })
   }
 
   const guardar = async (): Promise<boolean> => {
@@ -205,6 +231,7 @@ export function TabEquipos({ partidos, partidoInicial, onSinGuardar, accionAdmin
     if (res.ok) {
       onFlash(data.mensaje ?? 'Reseteado.')
       setListas(VACIAS()); setElegido(null)
+      setPorteroFijo({ A: false, B: false }); setAMano({ A: false, B: false })
       setEquiposConfirmado(false); setEquiposDraft(false)
       await onRecargarPartidos()
     } else {

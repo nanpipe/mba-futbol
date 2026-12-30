@@ -55,6 +55,7 @@ export interface JugadorEquipo {
   avatar_url: string | null
   numero?: number | null
   posicion: string
+  posiciones?: string[] | null
   habilidad: number
 }
 

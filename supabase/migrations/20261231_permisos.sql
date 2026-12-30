@@ -35,6 +35,14 @@ REVOKE SELECT ON public.profiles FROM anon, authenticated;
 GRANT SELECT (id, club_id, username, avatar_url, role, aprobado, baneado, created_at,
               posicion, posiciones, habilidad, ausente_desde, ausente_hasta)
   ON public.profiles TO authenticated;
+-- Si 20270104 ya corrió, el REVOKE de arriba también le quitó su permiso a `numero`.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = 'numero') THEN
+    GRANT SELECT (numero) ON public.profiles TO authenticated;
+  END IF;
+END $$;
 
 REVOKE SELECT ON public.invitados FROM anon, authenticated;
 GRANT SELECT (id, club_id, partido_id, player_id, nombre, estado, posicion_espera, created_at)

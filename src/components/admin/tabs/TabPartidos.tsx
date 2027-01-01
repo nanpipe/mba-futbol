@@ -194,7 +194,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
       .eq('club_id', clubId)
       .eq('partido_id', partidoId)
       .order('estado', { ascending: true })
-      .order('posicion_espera', { ascending: true, nullsFirst: false })
+      .order('posicion_espera', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
     setInscripciones((data as unknown as Inscripcion[]) ?? [])
 
     const { data: inv } = await supabase
@@ -203,7 +203,7 @@ export function TabPartidos({ vuelta, clubId, partidos, players, accionAdmin, on
       .eq('club_id', clubId)
       .eq('partido_id', partidoId)
       .order('estado', { ascending: true })
-      .order('posicion_espera', { ascending: true, nullsFirst: false })
+      .order('posicion_espera', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
     setInvitados((inv as unknown as Invitado[]) ?? [])
   }, [supabase, clubId])
 

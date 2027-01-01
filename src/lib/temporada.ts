@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ajuste } from '@/lib/ajustesClub'
 
 /**
  * Desde qué fecha cuenta el puntaje actual del club, o null si nunca se ha
@@ -7,10 +8,8 @@ import type { createAdminClient } from '@/lib/supabase/admin'
  * abre la temporada (20270105_temporada_2027.sql).
  */
 export async function temporadaDesde(admin: ReturnType<typeof createAdminClient>, clubId: string): Promise<string | null> {
-  const { data, error } = await admin
-    .from('app_settings').select('value').eq('club_id', clubId).eq('key', 'temporada_desde').maybeSingle()
-  // Sin este dato, un partido viejo movería el puntaje nuevo: mejor fallar.
-  if (error) throw new Error(`No se pudo leer la temporada: ${error.message}`)
-  const v = (data as { value?: unknown } | null)?.value
+  // Sin este dato, un partido viejo movería el puntaje nuevo: si la lectura
+  // falla, ajuste() lanza el error en vez de suponer.
+  const v = await ajuste(admin, clubId, 'temporada_desde')
   return typeof v === 'string' ? v : null
 }

@@ -20,7 +20,9 @@ const RATE_WINDOWS: Record<string, { limit: number; windowMs: number }> = {
   '/login':              { limit: 60,  windowMs: 600_000  },
   '/registro':           { limit: 40,  windowMs: 3_600_000 },
   '/recuperar':          { limit: 40,  windowMs: 3_600_000 },
-  '/api/inscripciones':  { limit: 20,  windowMs: 60_000 },
+  // En la apertura todos entran en el mismo minuto, a veces desde la misma IP.
+  // El tope por persona lo pone la ruta (auditoría de performance, punto 3).
+  '/api/inscripciones':  { limit: 200, windowMs: 60_000 },
   '/api/push/subscribe': { limit: 40,  windowMs: 60_000 },
   '/api/push/test':      { limit: 5,   windowMs: 60_000 },
   '/api/admin':          { limit: 60,  windowMs: 60_000 },
@@ -216,7 +218,13 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     }
   )
 
-  await supabase.auth.getUser()
+  // Solo para renovar la sesión cuando el token venció (escribe las cookies
+  // nuevas arriba). Nada aquí decide permisos con esto: cada ruta verifica la
+  // sesión por su cuenta (miembroActual → getUser). getSession no viaja a
+  // Supabase mientras el token siga vigente; getUser lo hacía en TODAS las
+  // peticiones, y cada llamada a la API pagaba dos viajes a Auth
+  // (docs/auditoria-performance.md, punto 2).
+  await supabase.auth.getSession()
 
   if (entrada) {
     const redireccion = NextResponse.redirect(entrada.destino)

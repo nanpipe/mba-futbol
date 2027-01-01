@@ -3,6 +3,21 @@
 Cómo se probó, qué se encontró y qué conviene arreglar, en orden.
 Para repetirla: `node scripts/carga/correr.mjs [--usuarios=100] [--latencia=30] [--pesos] [--detalle] [--sin-build]`.
 
+## Estado (2027-01-01, después de los arreglos)
+
+| # | Hallazgo | Estado | Medido antes → después |
+|---|---|---|---|
+| 1 | Puestos de espera repetidos | Arreglado: desempate por llegada en todo lo que ordena la espera (sin migración) + `inscribir_en_espera` con candado (**migración `20270106`, pendiente**) | 35–41 repetidos de 86 → 0 con la migración; sin ella siguen, pero quién sube va por orden de llegada |
+| 2 | Doble `getUser` por llamada | Arreglado: el middleware usa `getSession` (solo renueva la sesión; no decide permisos) | −1 consulta en cada llamada a la API y en cada página |
+| 3 | Límite por IP en inscripciones | Arreglado: 300/h por IP contra avalanchas + 20/h por persona; middleware 200/min | misma IP: 80 de 100 rebotaban → 100 de 100 entran |
+| 4 | `renumerarEspera` fila por fila | Arreglado con `renumerar_espera` (**migración `20270106`**) | bajarse con 86 en espera: 3,8 s / 112 consultas → 0,75 s / 24 |
+| 5 | `app_settings` leído muchas veces | Arreglado: `lib/ajustesClub.ts` lee la fila del club una vez por petición | `/api/puntaje`: 15 → 5 consultas, 319 → 147 ms |
+| 6 | Push a admins antes de responder | Arreglado: `after()` en inscribirse y bajarse. Agruparlos en la apertura queda pendiente | — |
+| 7 | Región Vercel vs. Supabase | **Pendiente de verificar** (lo ve el dueño en los paneles) | — |
+| 8 | El inicio encadena consultas | Mejorado: inscripciones, equipos e invitados a la vez; colores junto con el último partido; sesión sin viaje a Auth. La ruta única `/api/inicio` queda pendiente | −3 rondas de red desde el celular |
+
+Navegación con 100 a la vez: 5.000 → 3.300 consultas a Supabase. El código funciona con y sin la migración (probado de las dos formas).
+
 ## Cómo se probó
 
 - La app **compilada para producción** (`next build` + `next start`), no el modo desarrollo.

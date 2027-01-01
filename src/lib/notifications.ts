@@ -8,6 +8,7 @@
 // per event from the panel if wanted.
 
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ajustesDe } from '@/lib/ajustesClub'
 
 export interface NotifEvent {
   key: string
@@ -67,7 +68,6 @@ export function channelsFor(settings: Record<string, unknown>, eventKey: string)
 
 /** Lo mismo leyendo los ajustes del club. Sin lectura, valen los de fábrica. */
 export async function canalesClub(admin: ReturnType<typeof createAdminClient>, clubId: string, eventKey: string) {
-  const { data, error } = await admin.from('app_settings').select('key, value').eq('club_id', clubId).in('key', NOTIF_CHANNEL_KEYS)
-  if (error) console.error('[notifications] canales:', error.message)
-  return channelsFor(Object.fromEntries(((data ?? []) as { key: string; value: unknown }[]).map(r => [r.key, r.value])), eventKey)
+  const settings = await ajustesDe(admin, clubId, NOTIF_CHANNEL_KEYS).catch(e => { console.error('[notifications] canales:', (e as Error).message); return {} })
+  return channelsFor(settings, eventKey)
 }

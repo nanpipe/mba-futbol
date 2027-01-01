@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ajustesDe } from '@/lib/ajustesClub'
 import { fechaColombia } from '@/lib/promoHora'
 
 // ── Quórum de reconocimientos ────────────────────────────────────────────────
@@ -149,17 +150,8 @@ async function leerSettings(
   admin: ReturnType<typeof createAdminClient>,
   clubId: string
 ): Promise<Record<string, unknown>> {
-  const { data } = await admin
-    .from('app_settings')
-    .select('key, value')
-    .eq('club_id', clubId)
-    .in('key', RECO_CONFIG_KEYS as string[])
-
-  const settings: Record<string, unknown> = {}
-  for (const row of (data ?? []) as { key: string; value: unknown }[]) {
-    settings[row.key] = row.value
-  }
-  return settings
+  // Sin lectura, valen los de fábrica (como antes).
+  return ajustesDe(admin, clubId, RECO_CONFIG_KEYS as string[]).catch(() => ({}))
 }
 
 /** Lee el quórum configurado del club desde app_settings. */

@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ajuste } from '@/lib/ajustesClub'
 import { moduloActivoClub } from '@/lib/modulosServidor'
 
 // ── Faltas consecutivas ──────────────────────────────────────────────────────
@@ -50,13 +51,7 @@ export async function getFaltasGap(
   clubId: string
 ): Promise<number> {
   if (!(await moduloActivoClub(admin, clubId, 'usar_faltas'))) return 0
-  const { data } = await admin
-    .from('app_settings')
-    .select('value')
-    .eq('club_id', clubId)
-    .eq('key', GAP.key)
-    .maybeSingle()
-  return faltasGapDeSettings({ [GAP.key]: (data as { value?: unknown } | null)?.value })
+  return faltasGapDeSettings({ [GAP.key]: await ajuste(admin, clubId, GAP.key).catch(() => undefined) })
 }
 
 export interface PartidoRacha {

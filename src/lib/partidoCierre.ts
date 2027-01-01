@@ -3,6 +3,7 @@
 // match was clearly full), so both paths open votes and notify the same way.
 
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ajustesClub } from '@/lib/ajustesClub'
 import { channelsFor } from '@/lib/notifications'
 import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { sendEvaluacionesEmail } from '@/lib/email'
@@ -60,9 +61,7 @@ export async function abrirEvaluaciones(
   const playerIds = (ins ?? []).map((i: { player_id: string }) => i.player_id)
   if (playerIds.length === 0) return { abiertas: true, push_enviados: 0, jugadores: 0 }
 
-  const { data: sRows } = await admin.from('app_settings').select('key, value').eq('club_id', clubId)
-  const settings: Record<string, unknown> = {}
-  for (const r of (sRows ?? []) as { key: string; value: unknown }[]) settings[r.key] = r.value
+  const settings = Object.fromEntries(await ajustesClub(admin, clubId).catch(() => new Map<string, unknown>()))
   const ch = channelsFor(settings, 'evaluaciones')
 
   let pushEnviados = 0

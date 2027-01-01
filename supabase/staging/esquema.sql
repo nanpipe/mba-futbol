@@ -2942,3 +2942,51 @@ SELECT
 
 -- ─── de 20270105_temporada_2027.sql: una base nueva ya nace con el puntaje de 2027 ───
 ALTER TABLE public.profiles ALTER COLUMN habilidad SET DEFAULT 2.5;
+
+-- ── 20270106_espera_atomica.sql ───────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.inscribir_en_espera(p_club_id uuid, p_partido_id uuid, p_player_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_pos integer;
+BEGIN
+  -- Un candado por partido, hasta el final de la transacción: el siguiente
+  -- que llegue espera y ya ve la fila de este.
+  PERFORM pg_advisory_xact_lock(hashtextextended('espera:' || p_partido_id::text, 0));
+  SELECT COALESCE(MAX(posicion_espera), 0) + 1 INTO v_pos
+  FROM public.inscripciones
+  WHERE partido_id = p_partido_id AND estado = 'espera';
+  INSERT INTO public.inscripciones (club_id, partido_id, player_id, estado, posicion_espera)
+  VALUES (p_club_id, p_partido_id, p_player_id, 'espera', v_pos);
+  RETURN v_pos;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.renumerar_espera(p_partido_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('espera:' || p_partido_id::text, 0));
+  UPDATE public.inscripciones i
+  SET posicion_espera = o.n
+  FROM (
+    SELECT id, row_number() OVER (ORDER BY posicion_espera NULLS LAST, created_at, id)::integer AS n
+    FROM public.inscripciones
+    WHERE partido_id = p_partido_id AND estado = 'espera'
+  ) o
+  WHERE i.id = o.id AND i.posicion_espera IS DISTINCT FROM o.n;
+END;
+$$;
+
+-- Solo las llama el servidor (service_role).
+REVOKE EXECUTE ON FUNCTION public.inscribir_en_espera(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.renumerar_espera(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.inscribir_en_espera(uuid, uuid, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.renumerar_espera(uuid) TO service_role;
+

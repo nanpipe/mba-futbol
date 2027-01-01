@@ -187,40 +187,37 @@ export default function HomePage() {
   // Per-partido data: inscriptions, teams, invitees — reloaded when switching
   // between open matches via the selector pills.
   const cargarDatosPartido = useCallback(async (partido: Partido, m: MiembroCliente) => {
-    const { data: ins } = await supabase
-      .from('inscripciones')
-      .select('id, player_id, estado, posicion_espera, profiles!player_id(username, avatar_url, numero)')
-      .eq('club_id', m.club.id)
-      .eq('partido_id', partido.id)
-      .order('estado', { ascending: true })
-      .order('posicion_espera', { ascending: true, nullsFirst: false })
-
-    setInscripciones((ins as unknown as Inscripcion[]) ?? [])
-    setMiInscripcion((ins as unknown as Inscripcion[])?.find(i => i.player_id === m.perfil.id) ?? null)
-
-    // Load teams whenever they exist — a draft is shown as "sugerida".
-    {
-      const teamsRes = await fetch(`/api/equipos?partido_id=${partido.id}`)
-      const teamsData = await teamsRes.json()
-      setMisEquipos(teamsData.equipos ?? null)
-    }
-
-    // Load player's own invitees + all invitees for public waiting list
-    const [{ data: invs }, { data: todosInvs }] = await Promise.all([
+    // Las cuatro lecturas no dependen entre sí: van a la vez. En fila eran
+    // tres rondas de red desde el celular (auditoría de performance, punto 8).
+    const [{ data: ins }, teamsData, { data: invs }, { data: todosInvs }] = await Promise.all([
+      supabase
+        .from('inscripciones')
+        .select('id, player_id, estado, posicion_espera, profiles!player_id(username, avatar_url, numero)')
+        .eq('club_id', m.club.id)
+        .eq('partido_id', partido.id)
+        .order('estado', { ascending: true })
+        .order('posicion_espera', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true }),
+      // Load teams whenever they exist — a draft is shown as "sugerida".
+      fetch(`/api/equipos?partido_id=${partido.id}`).then(r => r.json()).catch(() => ({})),
+      // Load player's own invitees + all invitees for public waiting list
       supabase
         .from('invitados')
         .select('id, nombre, estado, posicion_espera')
         .eq('club_id', m.club.id)
         .eq('partido_id', partido.id)
         .eq('player_id', m.perfil.id)
-        .order('posicion_espera', { ascending: true }),
+        .order('posicion_espera', { ascending: true }).order('created_at', { ascending: true }),
       supabase
         .from('invitados')
         .select('id, nombre, estado, posicion_espera, player_id, profiles(username)')
         .eq('club_id', m.club.id)
         .eq('partido_id', partido.id)
-        .order('posicion_espera', { ascending: true, nullsFirst: false }),
+        .order('posicion_espera', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true }),
     ])
+
+    setInscripciones((ins as unknown as Inscripcion[]) ?? [])
+    setMiInscripcion((ins as unknown as Inscripcion[])?.find(i => i.player_id === m.perfil.id) ?? null)
+    setMisEquipos((teamsData as { equipos?: typeof misEquipos }).equipos ?? null)
     setMisInvitados((invs as Invitado[]) ?? [])
     setTodosInvitados((todosInvs as unknown as InvitadoPublico[]) ?? [])
   }, [supabase])
@@ -250,7 +247,7 @@ export default function HomePage() {
       const ahora = new Date()
       const ultimo = (recientes ?? []).find(p => ahora >= calcularVentanaPartido(p).termina)
       if (ultimo) {
-        const [{ data: ins }, { data: bdgs }, { data: evs }] = await Promise.all([
+        const [{ data: ins }, { data: bdgs }, { data: evs }, { data: eqj }] = await Promise.all([
           supabase
             .from('inscripciones')
             .select('id, player_id, estado, posicion_espera, profiles!player_id(username)')
@@ -270,15 +267,14 @@ export default function HomePage() {
             .select('player_id, delta, motivos, profiles!rating_events_player_id_fkey(username)')
             .eq('club_id', clubId)
             .eq('partido_id', ultimo.id),
+          // Color del equipo de cada premiado, para el punto de la tarjeta. Es
+          // un solo partido, así que una consulta basta; va con las otras tres.
+          supabase
+            .from('equipo_jugadores')
+            .select('player_id, equipos!inner(partido_id, color)')
+            .eq('club_id', clubId)
+            .eq('equipos.partido_id', ultimo.id),
         ])
-
-        // Color del equipo de cada premiado, para el punto de la tarjeta. Es
-        // un solo partido, así que una consulta basta.
-        const { data: eqj } = await supabase
-          .from('equipo_jugadores')
-          .select('player_id, equipos!inner(partido_id, color)')
-          .eq('club_id', clubId)
-          .eq('equipos.partido_id', ultimo.id)
         const color = new Map<string, string>()
         for (const f of (eqj ?? []) as unknown as { player_id: string; equipos: { color: string | null } | { color: string | null }[] | null }[]) {
           const e = Array.isArray(f.equipos) ? f.equipos[0] : f.equipos
@@ -369,8 +365,10 @@ export default function HomePage() {
   }, [supabase, cargarDatosPartido])
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) { setLoading(false); return }
+    // getSession lee la sesión guardada sin viajar a Supabase; quien decide si
+    // es válida es /api/miembro (cargarMiembro), que la verifica en el servidor.
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session?.user) { setLoading(false); return }
       // null: ya está redirigiendo (se deja el "cargando" puesto).
       cargarMiembro().then(m => {
         if (!m) return

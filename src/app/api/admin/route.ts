@@ -1,4 +1,5 @@
 import { moduloActivoClub, moduloApagado } from '@/lib/modulosServidor'
+import { olvidarAjustes } from '@/lib/ajustesClub'
 import { MODULO_KEYS, type ModuloKey } from '@/lib/modulos'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -1040,6 +1041,7 @@ export async function POST(req: NextRequest) {
           updated_at: new Date().toISOString(),
           updated_by: yo.id,
         }, { onConflict: 'club_id,key' })
+        olvidarAjustes(admin, clubId)
         extra = errRec
           ? ' (el partido quedó creado, pero no se pudo guardar la repetición)'
           : ` A partir de ahora ${nombreDia(plantilla.dia)} se crean solos.`
@@ -1084,6 +1086,7 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
       updated_by: yo.id,
     }, { onConflict: 'club_id,key' })
+    olvidarAjustes(admin, clubId)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
 
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'detener_recurrencia', detalles: { dia: d }, ip })
@@ -1802,6 +1805,7 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
       updated_by: yo.id,
     }, { onConflict: 'club_id,key' })
+    olvidarAjustes(admin, clubId)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_setting', detalles: { key, value }, ip })
     return NextResponse.json({ ok: true, mensaje: `${key} → ${value}` })
@@ -1820,6 +1824,7 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
       updated_by: yo.id,
     }, { onConflict: 'club_id,key' })
+    olvidarAjustes(admin, clubId)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_badges', detalles: { count: badges.length }, ip })
     return NextResponse.json({ ok: true, mensaje: `${badges.length} reconocimientos guardados.`, badges })
@@ -1838,6 +1843,7 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
       updated_by: yo.id,
     }, { onConflict: 'club_id,key' })
+    olvidarAjustes(admin, clubId)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_tiers', detalles: { count: tiers.length }, ip })
     return NextResponse.json({ ok: true, mensaje: `${tiers.length} rangos guardados.`, tiers })
@@ -1856,6 +1862,7 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString(),
       updated_by: yo.id,
     }, { onConflict: 'club_id,key' })
+    olvidarAjustes(admin, clubId)
     if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
     olvidarTemaClub(clubId)
     await logActivity({ club_id: clubId, user_id: yo.id, username: yo.username, accion: 'guardar_tema', detalles: { ...tema }, ip })

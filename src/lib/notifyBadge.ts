@@ -1,4 +1,5 @@
 import { moduloActivo } from '@/lib/modulos'
+import { ajustesClub } from '@/lib/ajustesClub'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { channelsFor } from '@/lib/notifications'
 import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
@@ -29,10 +30,7 @@ export async function avisarBadgeRemovido(
 ): Promise<{ push_enviados: number; email_enviado: boolean }> {
   const out = { push_enviados: 0, email_enviado: false }
   try {
-    const { data: sRows } = await admin
-      .from('app_settings').select('key, value').eq('club_id', opts.clubId)
-    const settings: Record<string, unknown> = {}
-    for (const r of (sRows ?? []) as { key: string; value: unknown }[]) settings[r.key] = r.value
+    const settings = Object.fromEntries(await ajustesClub(admin, opts.clubId))
     const ch = channelsFor(settings, 'badge_removido')
     if (!ch.email && !ch.push) return out
 

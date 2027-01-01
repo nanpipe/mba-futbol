@@ -1,4 +1,5 @@
 import { CASTIGO_NO_VOTAR_KEY } from '@/lib/reconocimientos'
+import { olvidarAjustes } from '@/lib/ajustesClub'
 import { leerTodo } from '@/lib/paginar'
 import { moduloActivo } from '@/lib/modulos'
 import { NextRequest, NextResponse } from 'next/server'
@@ -217,6 +218,7 @@ export async function GET(req: NextRequest) {
         value: actualizadas,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'club_id,key' })
+      olvidarAjustes(admin, fila.club_id)
       // Si esto falla, los partidos quedaron creados pero `creado_hasta` sigue
       // atrás. No se duplica nada — la próxima pasada ve esas fechas ocupadas
       // y las salta — pero conviene verlo en los logs.
@@ -808,7 +810,7 @@ export async function GET(req: NextRequest) {
             .select('id')
             .eq('partido_id', partido.id)
             .eq('estado', 'espera')
-            .order('posicion_espera', { ascending: true })
+            .order('posicion_espera', { ascending: true }).order('created_at', { ascending: true })
             .limit(cuposLibres)
 
           for (const inv of invitadosPendientes ?? []) {

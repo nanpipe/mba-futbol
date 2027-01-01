@@ -76,6 +76,11 @@ async function sembrarCarga() {
   for (const f of filas) await mock.enFila(() => db.exec(f)).catch(e => { console.log('siembra falló:', e.message, '\n', f.slice(0, 300)); process.exit(1) })
 }
 await sembrarCarga()
+// Para probar el camino de antes (sin 20270106 corrida).
+if (process.argv.includes('--sin-migracion')) {
+  await mock.enFila(() => db.exec('drop function if exists public.inscribir_en_espera(uuid, uuid, uuid); drop function if exists public.renumerar_espera(uuid);'))
+  console.log('(sin las funciones de 20270106: camino de antes)')
+}
 
 // ── Proxy que cuenta y demora ──────────────────────────────────────────────
 const destino = new URL(mock.url)

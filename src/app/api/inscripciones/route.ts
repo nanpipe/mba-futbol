@@ -1,12 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { miembroActual } from '@/lib/miembro'
 import { calcularVentanaPartido } from '@/lib/partidos'
-import { safeError, isUUID } from '@/lib/validation'
+import { safeError, isUUID, funcionNoExiste } from '@/lib/validation'
 import { logActivity } from '@/lib/activityLog'
 import { isRateLimited, getClientIp } from '@/lib/rateLimit'
 import { fechaColombia } from '@/lib/promoHora'
-import { liberarCupos } from '@/lib/cupos'
+import { liberarCupos, renumerarEspera } from '@/lib/cupos'
 import { contarConfirmados } from '@/lib/partidoCierre'
 import { sincronizarAlineacion } from '@/lib/alineacion'
 import { moduloActivoClub } from '@/lib/modulosServidor'
@@ -20,13 +20,20 @@ type InscripcionConUniform = { id: string; player_id: string; profiles: { unifor
 
 // POST /api/inscripciones — inscribirse a un partido
 export async function POST(req: NextRequest) {
+  // Por IP solo contra avalanchas: en la apertura muchos comparten conexión
+  // (el wifi de la oficina, el NAT del operador). Con 20 por hora por IP, la
+  // prueba de carga dejó por fuera a 80 de 100 (docs/auditoria-performance.md,
+  // punto 3). El tope real va por persona, ya identificada.
   const ip = getClientIp(req)
-  if (isRateLimited(`inscripciones-post:${ip}`, 20, 60 * 60 * 1000)) {
+  if (isRateLimited(`inscripciones-post:${ip}`, 300, 60 * 60 * 1000)) {
     return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
   }
 
   const m = await miembroActual(req); if (!m.ok) return m.res
   const { yo } = m
+  if (isRateLimited(`inscripciones-post:${yo.id}`, 20, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: 'Demasiados intentos. Intenta más tarde.' }, { status: 429 })
+  }
   const admin = createAdminClient()
   const clubId = yo.club_id
 
@@ -111,8 +118,10 @@ export async function POST(req: NextRequest) {
   const spotsLibres = totalConfirmados < partido.cupos_total
 
   // Admin alert → immediate, channel-gated (push on, email off by default).
+  // Después de responder: el jugador no espera a que salgan los push a los
+  // celulares de los admins (auditoría de performance, punto 6).
   const pushAdmins = async (titulo: string, cuerpo: string) => {
-    await notifyAdmins(admin, clubId, 'inscripcion', titulo, cuerpo)
+    after(() => notifyAdmins(admin, clubId, 'inscripcion', titulo, cuerpo))
   }
 
   const dia = partido.fecha
@@ -161,6 +170,8 @@ export async function POST(req: NextRequest) {
         if (rpcErr) console.error('[inscripciones] race-demote incrementar failed:', rpcErr.message)
         await admin.from('inscripciones').update({ estado: 'espera', posicion_espera: 1 }).eq('id', loser.id).eq('estado', 'confirmado')
       }
+      // Varias degradaciones a la vez dejan números repetidos: se ordena de nuevo.
+      await renumerarEspera(admin, partido_id, { soloRapido: true })
       const yoDemovido = losers.some(l => l.player_id === yo.id)
       if (yoDemovido) {
         await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'espera', razon: 'cupo_lleno_carrera' } })
@@ -200,6 +211,7 @@ export async function POST(req: NextRequest) {
         await pushAdmins('⏳ Nueva inscripción (espera)', `${profile.username} en lista de espera — ${dia}`)
         return NextResponse.json({ estado: 'espera', posicion_espera: 1 })
       }
+      await renumerarEspera(admin, partido_id, { soloRapido: true })
       await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'confirmado_prioridad' } })
       await sincronizarAlineacion(admin, partido_id, clubId)
       await logActivity({ club_id: clubId, user_id: toBump.player_id, accion: 'bumped_espera', detalles: { partido_id, fecha: partido.fecha, bumped_by: profile.username } })
@@ -210,12 +222,23 @@ export async function POST(req: NextRequest) {
   }
 
   // Fall-through: go to waiting list
-  const { data: posicion, error: posErr } = await admin.rpc('siguiente_posicion_espera', { p_partido_id: partido_id })
-  if (posErr) console.error('[inscripciones] siguiente_posicion_espera failed:', posErr.message)
-  const { error } = await admin.from('inscripciones').insert({
-    club_id: clubId, partido_id, player_id: yo.id, estado: 'espera', posicion_espera: posicion
-  })
-  if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+  // Con 20270106 corrida, número e inserción van juntos y con candado: dos que
+  // llegan a la vez ya no reciben el mismo puesto. Sin ella, el camino de antes.
+  let posicion: number | null = null
+  const { data: posAtomica, error: errAtomica } = await admin.rpc('inscribir_en_espera', { p_club_id: clubId, p_partido_id: partido_id, p_player_id: yo.id })
+  if (!errAtomica) {
+    posicion = posAtomica as number
+  } else if (funcionNoExiste(errAtomica)) {
+    const { data: pos, error: posErr } = await admin.rpc('siguiente_posicion_espera', { p_partido_id: partido_id })
+    if (posErr) console.error('[inscripciones] siguiente_posicion_espera failed:', posErr.message)
+    posicion = pos as number | null
+    const { error } = await admin.from('inscripciones').insert({
+      club_id: clubId, partido_id, player_id: yo.id, estado: 'espera', posicion_espera: posicion
+    })
+    if (error) return NextResponse.json({ error: safeError(error) }, { status: 500 })
+  } else {
+    return NextResponse.json({ error: safeError(errAtomica) }, { status: 500 })
+  }
   await logActivity({ club_id: clubId, user_id: yo.id, username: profile.username, accion: 'inscripcion', detalles: { partido_id, fecha: partido.fecha, estado: 'espera', posicion_espera: posicion } })
   await pushAdmins('⏳ Nueva inscripción (espera)', `${profile.username} en lista de espera #${posicion} — ${dia}`)
   return NextResponse.json({ estado: 'espera', posicion_espera: posicion, ...(tieneUniforme ? {} : { razon: 'sin_uniforme' }) })
@@ -285,7 +308,7 @@ export async function DELETE(req: NextRequest) {
     ? ` · invitado${invCancelados.nombres.length > 1 ? 's' : ''} cancelado${invCancelados.nombres.length > 1 ? 's' : ''}: ${invCancelados.nombres.join(', ')}`
     : ''
   const bajaMsg = `${username} se retiró (${estado})${dia ? ` — ${dia}` : ''}${invBody}${promoBody}`
-  await notifyAdmins(admin, clubId, 'baja', '⚠️ Baja en el partido', bajaMsg)
+  after(() => notifyAdmins(admin, clubId, 'baja', '⚠️ Baja en el partido', bajaMsg))
 
   return NextResponse.json({ ok: true })
 }

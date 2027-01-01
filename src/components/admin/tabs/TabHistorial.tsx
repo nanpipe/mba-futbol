@@ -254,7 +254,7 @@ export function TabHistorial({ active, clubId }: Props) {
         .eq('club_id', clubId)
         .eq('partido_id', partidoId)
         .order('estado')
-        .order('posicion_espera', { ascending: true, nullsFirst: false }),
+        .order('posicion_espera', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true }),
       supabase
         .from('equipo_jugadores')
         .select('player_id, equipos!inner(partido_id, color)')

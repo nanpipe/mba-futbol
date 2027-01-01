@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { olvidarAjustes } from '@/lib/ajustesClub'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { logActivity } from '@/lib/activityLog'
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
     const ajustes = Object.entries(AJUSTES_CLUB_NUEVO).map(([key, value]) => ({ club_id: club.id, key, value }))
     if (ajustes.length) {
       const { error: errAjustes } = await admin.from('app_settings').insert(ajustes)
+      olvidarAjustes(admin, club.id)
       if (errAjustes) {
         // Sin sus ajustes el club nacería con todos los módulos por defecto: mejor no dejarlo.
         const { error: errBorrar } = await admin.from('clubs').delete().eq('id', club.id)

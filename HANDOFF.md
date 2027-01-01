@@ -36,7 +36,7 @@ Ojo: `npm install` a secas **borra** el `playwright` que instaló el hook (va co
 `npm install --no-save playwright`.
 
 ### Auditoría de performance (2027-01-01)
-`docs/auditoria-performance.md`: prueba de carga con 100 usuarios (`node scripts/carga/correr.mjs`, la app compilada contra el Postgres de prueba, sin red). Cupos correctos; pendientes en orden: puestos de espera repetidos en la apertura, doble `getUser` por llamada, límite por IP en inscripciones, `renumerarEspera` fila por fila, `app_settings` leído 10 veces en `/api/puntaje`, push a admins antes de responder, verificar región Vercel vs. Supabase. **Nada de eso está arreglado todavía.**
+`docs/auditoria-performance.md`: prueba de carga con 100 usuarios (`node scripts/carga/correr.mjs`, la app compilada contra el Postgres de prueba, sin red; `--sin-migracion` prueba el camino sin `20270106`). Arreglado (ver tabla "Estado" del documento): espera ordenada por llegada, middleware con `getSession` en vez de `getUser`, límites de inscripción por persona, `lib/ajustesClub.ts` (ajustes una vez por petición: **quien guarde un ajuste llama `olvidarAjustes`**), push a admins con `after()`, inicio en paralelo. Pendiente: correr `20270106`, verificar región Vercel vs. Supabase, `/api/inicio` y agrupar push de la apertura.
 
 ## 2. Trampas conocidas (cada una ya rompió algo)
 
@@ -115,6 +115,7 @@ Estado según lo que el usuario confirmó en conversación. **Si no dice "corrid
 | `20270102_camiseta_por_partido.sql` | staging: corrido (2026-12-28) · producción: corrida (2026-12-29) | `partidos.camiseta_propia`. Sin él la app funciona, pero la casilla "Sin petos" da error al guardar. |
 | `20270104_colores_numeros_asistencias.sql` | staging: corrido (2026-12-29) · producción: corrida (2026-12-29) | ANTES del código. `partidos.colores` (uno por equipo), `puntos`, `goles_listos`, `votacion_desde`; `profiles.numero`; `goles.asistencias`. Sin él la app nueva NO funciona. `puntos_blanco/negro/morado` quedan sin uso: se borran después. |
 | `20270105_temporada_2027.sql` | staging: corrido (2026-12-29) · producción: corrida (2026-12-29) | Todos a 2.5, sin restar por faltar ni por no votar. UNA vez, con el código ya publicado, después del último partido de 2026 y antes del primero de 2027. Reemplaza a `20270101_arranque_en_3.sql` (borrado). |
+| `20270106_espera_atomica.sql` | staging: **pendiente** · producción: **pendiente** | `inscribir_en_espera` (número e inserción juntos, con candado) y `renumerar_espera` (una sola sentencia). El código funciona sin ella (camino de antes) y la usa apenas exista. Se puede correr en cualquier momento; idempotente. |
 
 ---
 

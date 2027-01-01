@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ajustesClub } from '@/lib/ajustesClub'
 import { channelsFor } from '@/lib/notifications'
 import { sendPush, isDeadPushError, slugDeClub } from '@/lib/push'
 import { sendAdminAlertEmail } from '@/lib/email'
@@ -18,9 +19,7 @@ export async function notifyAdmins(
   mensaje: string
 ): Promise<void> {
   try {
-    const { data: sRows } = await admin.from('app_settings').select('key, value').eq('club_id', clubId)
-    const settings: Record<string, unknown> = {}
-    for (const r of (sRows ?? []) as { key: string; value: unknown }[]) settings[r.key] = r.value
+    const settings = Object.fromEntries(await ajustesClub(admin, clubId))
     const ch = channelsFor(settings, eventKey)
     if (!ch.email && !ch.push) return
 

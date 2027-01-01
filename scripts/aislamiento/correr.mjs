@@ -170,6 +170,9 @@ async function pedir({ m = 'GET', url, body, form, quien, club, cabeceras = {} }
   const correosAntes = mock.correos.length
   const res = await fetch(APP + url, { method: m, headers, redirect: 'manual', body: form ?? (body && JSON.stringify(body)), signal: AbortSignal.timeout(180000) })
   const texto = await res.text()
+  // Los avisos de inscripciones salen después de responder (after()): sin esta
+  // espera, un push a un celular de otro club pasaría sin que la prueba lo vea.
+  if (m !== 'GET' && url.startsWith('/api/inscripciones')) await new Promise(r => setTimeout(r, 600))
   return {
     status: res.status, cookies: res.headers.getSetCookie(), texto: texto + (res.headers.get('location') ?? ''),
     intentos: bloqueos().slice(desde), correos: mock.correos.slice(correosAntes),

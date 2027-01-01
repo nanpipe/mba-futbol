@@ -79,3 +79,14 @@ export function verifyInternalSecret(req: Request | { headers: { get(k: string):
   if (!secret) return false // fail closed — missing env var blocks all calls
   return req.headers.get('x-internal-secret') === secret
 }
+
+/**
+ * ¿El error dice que la función SQL no existe? Sirve para publicar código que
+ * usa una función nueva antes de que se corra su migración: si no está, se
+ * sigue por el camino de antes. PostgREST responde PGRST202 cuando no la
+ * encuentra; Postgres directo, 42883.
+ */
+export function funcionNoExiste(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false
+  return error.code === 'PGRST202' || error.code === '42883' || /could not find the function|function .* does not exist|no existe la función/i.test(error.message ?? '')
+}

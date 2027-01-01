@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ajuste } from '@/lib/ajustesClub'
 
 // Post-match peer recognitions ("badges"). Configurable per club and stored in
 // app_settings under BADGES_SETTING_KEY. `signo` feeds the player rating:
@@ -70,9 +71,7 @@ export async function getClubBadges(
   admin: ReturnType<typeof createAdminClient>,
   clubId: string
 ): Promise<Badge[]> {
-  const { data } = await admin
-    .from('app_settings').select('value').eq('club_id', clubId).eq('key', BADGES_SETTING_KEY).maybeSingle()
-  return parseBadges((data as { value?: unknown } | null)?.value)
+  return parseBadges(await ajuste(admin, clubId, BADGES_SETTING_KEY).catch(() => undefined))
 }
 
 /** Parse a club's configured badges (app_settings value); fall back to defaults. */

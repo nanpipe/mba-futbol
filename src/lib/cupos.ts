@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { funcionNoExiste } from '@/lib/validation'
 import { internalFetch } from '@/lib/internalFetch'
 import { sincronizarAlineacion } from '@/lib/alineacion'
 import { contarConfirmados } from '@/lib/partidoCierre'
@@ -32,7 +33,7 @@ export async function liberarCupos(admin: Admin, partidoId: string, clubId: stri
         .from('inscripciones')
         .select('id, player_id, profiles!player_id(email, username, ausente_desde, ausente_hasta)')
         .eq('partido_id', partidoId).eq('estado', 'espera')
-        .order('posicion_espera', { ascending: true, nullsFirst: false })
+        .order('posicion_espera', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
       if (errCola) throw new Error(errCola.message)
 
       for (const i of (cola ?? []) as unknown as EnEspera[]) {
@@ -63,10 +64,18 @@ export async function liberarCupos(admin: Admin, partidoId: string, clubId: stri
 }
 
 /** Deja la espera en 1, 2, 3… */
-export async function renumerarEspera(admin: Admin, partidoId: string) {
+export async function renumerarEspera(admin: Admin, partidoId: string, { soloRapido = false } = {}) {
+  // Con 20270106 corrida, una sola sentencia; sin ella, una por persona
+  // (86 en espera eran 86 viajes a Supabase: auditoría de performance, punto 4).
+  const { error } = await admin.rpc('renumerar_espera', { p_partido_id: partidoId })
+  if (!error) return
+  if (!funcionNoExiste(error)) console.error('[cupos] renumerar_espera:', error.message)
+  // soloRapido: ordenar es un extra (tras una carrera); sin la función no vale
+  // la pena pagar una consulta por persona en plena apertura.
+  if (soloRapido) return
   const { data } = await admin
     .from('inscripciones').select('id').eq('partido_id', partidoId).eq('estado', 'espera')
-    .order('posicion_espera', { ascending: true, nullsFirst: false })
+    .order('posicion_espera', { ascending: true, nullsFirst: false }).order('created_at', { ascending: true })
   for (const [i, e] of ((data ?? []) as { id: string }[]).entries()) {
     await admin.from('inscripciones').update({ posicion_espera: i + 1 }).eq('id', e.id)
   }

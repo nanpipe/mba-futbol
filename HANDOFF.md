@@ -35,6 +35,9 @@ Ojo: `npm install` a secas **borra** el `playwright` que instaló el hook (va co
 `--no-save`). Si se pierden las capturas, reinstalarlo con
 `npm install --no-save playwright`.
 
+### Auditoría de performance (2027-01-01)
+`docs/auditoria-performance.md`: prueba de carga con 100 usuarios (`node scripts/carga/correr.mjs`, la app compilada contra el Postgres de prueba, sin red). Cupos correctos; pendientes en orden: puestos de espera repetidos en la apertura, doble `getUser` por llamada, límite por IP en inscripciones, `renumerarEspera` fila por fila, `app_settings` leído 10 veces en `/api/puntaje`, push a admins antes de responder, verificar región Vercel vs. Supabase. **Nada de eso está arreglado todavía.**
+
 ## 2. Trampas conocidas (cada una ya rompió algo)
 
 | Trampa | Regla |
